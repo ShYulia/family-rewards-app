@@ -1,6 +1,7 @@
 {
   "familyId": "our-family",
   "heartThreshold": 20,
+  "weeklyMaxIls": 20,
   "parents": [
     { "email": "mom@example.com", "displayName": "אמא" },
     { "email": "dad@example.com", "displayName": "אבא" }
@@ -8,5 +9,10 @@
   "children": [
     { "id": "arbel", "email": "arbel.tablet@example.com", "displayName": "ארבל" },
     { "id": "naomi", "email": "naomi.tablet@example.com", "displayName": "נעמי" }
+  ],
+  "tasks": [
+    { "id": "arbel-dishwasher", "childId": "arbel", "title": "לפרוק את מדיח הכלים", "time": "במהלך היום, לפני הערב", "reminder": false },
+    { "id": "arbel-playroom", "childId": "arbel", "title": "לבדוק ולסדר את חדר המשחקים", "time": "19:30", "reminder": true },
+    { "id": "naomi-living-bedroom", "childId": "naomi", "title": "לבדוק ולסדר את הסלון ואת חדר השינה", "time": "19:30", "reminder": true }
   ]
 }

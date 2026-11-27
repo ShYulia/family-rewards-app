@@ -93,3 +93,15 @@ export function SadFace({ size = 24, color = colors.sad }: { size?: number; colo
     </Svg>
   );
 }
+
+/** A friendly golden coin for the pocket-money wallet. */
+export function Coin({ size = 32 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 32 32">
+      <Circle cx={16} cy={16} r={15} fill="#F7C948" />
+      <Circle cx={16} cy={16} r={11.5} fill="#FBD96A" stroke="#E8B530" strokeWidth={1.2} />
+      <Path d="M11 11v7.5a2.5 2.5 0 0 0 2.5 2.5H15M21 21v-7.5a2.5 2.5 0 0 0-2.5-2.5H17M15 11v6M17 15v6" stroke="#C99419" strokeWidth={1.8} fill="none" strokeLinecap="round" />
+      <Ellipse cx={11} cy={9} rx={3} ry={1.6} fill="#FFFFFF" opacity={0.5} transform="rotate(-30 11 9)" />
+    </Svg>
+  );
+}

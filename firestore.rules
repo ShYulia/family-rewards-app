@@ -11,6 +11,10 @@ rules_version = '2';
 //   * Balances (summaries) and earned family choices are written only by Cloud Functions.
 //   * Children can read only their own data and can never read sad-face events.
 //   * Nothing is ever deleted by a client; mistakes are corrected by marking records removed.
+//   * Money is changed only by Cloud Functions; parents create entries that the server applies
+//     (never below zero). Weekly pay is always recalculated on the server.
+//   * Task confirmations and excused days are locked once their week has been paid.
+//   * Sad-face counts and consequences are parents-only; children can never read them.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -85,6 +89,114 @@ service cloud.firestore {
         && validOptionalText(data, 'removeReason');
     }
 
+    // "YYYY-MM-DD" → timestamp at 00:00 UTC of that calendar day.
+    function dateOf(value) {
+      let parts = value.split('-');
+      return timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+    }
+
+    // 0 = Sunday … 6 = Saturday (rules use 1 = Monday … 7 = Sunday).
+    function weekdayOf(value) {
+      let dow = dateOf(value).dayOfWeek();
+      return dow == 7 ? 0 : dow;
+    }
+
+    // Last day already covered by a weekly payment ('' if none). Earlier days are locked.
+    function paidThrough(familyId, childId) {
+      let path = /databases/$(database)/documents/families/$(familyId)/summaries/$(childId);
+      return exists(path) ? get(path).data.get('paidThrough', '') : '';
+    }
+
+    function stamped(data, byField, atField) {
+      return data[byField] == request.auth.uid && data[atField] == request.time;
+    }
+
+    // A parent marks one task on one day as done / not done (binary), until that week is paid.
+    function validTaskDone(familyId, docId) {
+      let data = request.resource.data;
+      let taskPath = /databases/$(database)/documents/families/$(familyId)/tasks/$(data.taskId);
+      return data.keys().hasOnly(['childId', 'date', 'taskId', 'done', 'updatedBy', 'updatedAt'])
+        && data.keys().hasAll(['childId', 'date', 'taskId', 'done', 'updatedBy', 'updatedAt'])
+        && data.done is bool
+        && validLocalDate(data.date)
+        && data.taskId is string
+        && docId == data.childId + '_' + data.date + '_' + data.taskId
+        && exists(taskPath)
+        && get(taskPath).data.childId == data.childId
+        && get(taskPath).data.days.hasAny([weekdayOf(data.date)])
+        && weekdayOf(data.date) != 6
+        && data.date >= get(taskPath).data.startDate
+        && (get(taskPath).data.get('endDate', null) == null || data.date <= get(taskPath).data.endDate)
+        && data.date > paidThrough(familyId, data.childId)
+        && stamped(data, 'updatedBy', 'updatedAt');
+    }
+
+    // A parent excuses a child's day (sick, holiday, trip), until that week is paid.
+    function validExcusedDay(familyId, docId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['childId', 'date', 'excused', 'updatedBy', 'updatedAt'])
+        && data.keys().hasAll(['childId', 'date', 'excused', 'updatedBy', 'updatedAt'])
+        && data.excused is bool
+        && validLocalDate(data.date)
+        && docId == data.childId + '_' + data.date
+        && childExists(familyId, data.childId)
+        && data.date > paidThrough(familyId, data.childId)
+        && stamped(data, 'updatedBy', 'updatedAt');
+    }
+
+    // Purchases, bonuses and corrections in agorot (integers). 'weekly' is server-only.
+    function validMoneyEntry(familyId, entryId) {
+      let data = request.resource.data;
+      let hasNote = 'note' in data && data.note is string && data.note.size() > 0 && data.note.size() <= 280;
+      return validId(entryId)
+        && data.keys().hasOnly(['childId', 'type', 'amount', 'note', 'localDate', 'createdAt', 'createdBy'])
+        && data.keys().hasAll(['childId', 'type', 'amount', 'localDate', 'createdAt', 'createdBy'])
+        && childExists(familyId, data.childId)
+        && data.amount is int
+        && (
+          (data.type == 'purchase' && data.amount > 0 && data.amount <= 100000 && hasNote)
+          || (data.type == 'bonus' && data.amount > 0 && data.amount <= 100000 && validOptionalText(data, 'note'))
+          || (data.type == 'correction' && data.amount != 0 && data.amount >= -100000 && data.amount <= 100000 && hasNote)
+        )
+        && validLocalDate(data.localDate)
+        && stamped(data, 'createdBy', 'createdAt');
+    }
+
+    // A parent confirms the weekly payment for one child, on or after that Friday.
+    function validPayoutRequest(familyId, payoutId) {
+      let data = request.resource.data;
+      return data.keys().hasOnly(['childId', 'periodId', 'requestedBy', 'requestedAt'])
+        && data.keys().hasAll(['childId', 'periodId', 'requestedBy', 'requestedAt'])
+        && childExists(familyId, data.childId)
+        && validLocalDate(data.periodId)
+        && payoutId == data.childId + '_' + data.periodId
+        && weekdayOf(data.periodId) == 5
+        // Israel is UTC+2/+3, so its Friday starts at most 3 hours before Friday 00:00 UTC.
+        && dateOf(data.periodId) <= request.time + duration.value(3, 'h')
+        && stamped(data, 'requestedBy', 'requestedAt');
+    }
+
+    // Parents choose the tablet-free day (may change it until completed)…
+    function isConsequenceSchedule() {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return resource.data.status in ['due', 'scheduled']
+        && changed.hasOnly(['status', 'scheduledDate', 'scheduledBy', 'scheduledAt'])
+        && data.status == 'scheduled'
+        && validLocalDate(data.scheduledDate)
+        && stamped(data, 'scheduledBy', 'scheduledAt');
+    }
+
+    // …and mark it Completed after it took place. Cancelling is server-only.
+    function isConsequenceCompletion() {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return resource.data.status in ['due', 'scheduled']
+        && changed.hasOnly(['status', 'completedBy', 'completedAt'])
+        && data.status == 'completed'
+        && stamped(data, 'completedBy', 'completedAt');
+    }
+
     match /families/{familyId} {
       allow read: if inFamily(familyId);
       allow write: if false;
@@ -131,6 +243,52 @@ service cloud.firestore {
       match /familyChoices/{choiceId} {
         allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
         allow write: if false;
+      }
+
+      // Household tasks (written by the bootstrap script).
+      match /tasks/{taskId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow write: if false;
+      }
+
+      // One document per child, day and task: done = true / false. Parents only, until paid.
+      match /taskDone/{docId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow create, update: if isParent(familyId) && validTaskDone(familyId, docId);
+        allow delete: if false;
+      }
+
+      match /excusedDays/{docId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow create, update: if isParent(familyId) && validExcusedDay(familyId, docId);
+        allow delete: if false;
+      }
+
+      // Wallet history. Parents create purchase / bonus / correction; the server applies them.
+      match /moneyEntries/{entryId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow create: if isParent(familyId) && validMoneyEntry(familyId, entryId);
+        allow update, delete: if false;
+      }
+
+      // Weekly pay confirmations. The amount is calculated by the server.
+      match /weeklyPayouts/{payoutId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow create: if isParent(familyId) && validPayoutRequest(familyId, payoutId);
+        allow update, delete: if false;
+      }
+
+      // Weekly sad-face counts: parents only, written by the server.
+      match /sadWeeks/{docId} {
+        allow read: if isParent(familyId);
+        allow write: if false;
+      }
+
+      // Tablet-free-day consequences: parents only. Created and cancelled by the server.
+      match /consequences/{consequenceId} {
+        allow read: if isParent(familyId);
+        allow update: if isParent(familyId) && (isConsequenceSchedule() || isConsequenceCompletion());
+        allow create, delete: if false;
       }
     }
   }

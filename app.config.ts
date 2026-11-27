@@ -34,6 +34,8 @@ const config: ExpoConfig = {
     ['expo-localization', { supportsRTL: true, forcesRTL: true }],
     '@react-native-firebase/app',
     '@react-native-firebase/auth',
+    // Local 19:30 reminders on the children's tablets (no push / server messages).
+    ['expo-notifications', { color: '#F36B9A' }],
   ],
   experiments: {
     typedRoutes: true,

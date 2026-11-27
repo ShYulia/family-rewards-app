@@ -2,12 +2,27 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
+import { sundayOf } from '@shared/week';
 import { t } from '@/i18n';
-import { useEvents, useSummary, type Child, type EventKind, type Member } from '@/lib/data';
+import {
+  setTaskDone,
+  useDoneRange,
+  useEvents,
+  useExcusedRange,
+  useSadWeekCount,
+  useSummary,
+  useTasks,
+  type Child,
+  type EventKind,
+  type Member,
+} from '@/lib/data';
+import { israelDate } from '@/lib/dates';
 import { relativeTime } from '@/lib/format';
+import { formatIls } from '@/lib/money';
 import { accentFor, colors, radius } from '@/theme';
-import { Flower, Heart, SadFace } from './Art';
+import { Coin, Flower, Heart, SadFace } from './Art';
 import { HeartBar } from './HeartGarden';
+import { TaskList } from './TaskList';
 import { Card, Txt } from './Ui';
 
 /** Ignore a second tap on the same button within this window (accidental double tap). */
@@ -18,18 +33,27 @@ export function ChildCard({
   child,
   threshold,
   members,
+  uid,
   onRecord,
 }: {
   familyId: string;
   child: Child;
   threshold: number;
   members: Record<string, Member>;
+  uid: string;
   onRecord: (kind: EventKind, child: Child) => void;
 }) {
   const accent = accentFor(child.order);
+  const today = israelDate();
   const { data: summary } = useSummary(familyId, child.id);
   const { data: recent } = useEvents(familyId, child.id, 'heart', 5);
+  const { data: recentSad } = useEvents(familyId, child.id, 'sad', 5);
+  const sadThisWeek = useSadWeekCount(familyId, child.id, sundayOf(today));
+  const tasks = useTasks(familyId, child.id).data;
+  const doneToday = useDoneRange(familyId, child.id, today, today).data;
+  const excusedToday = useExcusedRange(familyId, child.id, today, today).data;
   const last = recent.find((e) => !e.removed);
+  const lastSad = recentSad.find((e) => !e.removed);
   const lastTap = useRef<Record<EventKind, number>>({ heart: 0, sad: 0 });
   const [bursts, setBursts] = useState(0);
 
@@ -46,7 +70,7 @@ export function ChildCard({
       <Pressable onPress={() => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } })} style={styles.header}>
         <Flower size={34} petal={accent.main} />
         <Txt weight="bold" size={24} style={{ flex: 1 }}>{child.name}</Txt>
-        <Txt weight="medium" color={accent.deep}>{t('history')}</Txt>
+        <Txt weight="medium" color={accent.deep}>{t('childDetails')}</Txt>
       </Pressable>
 
       <View style={styles.progressRow}>
@@ -59,6 +83,35 @@ export function ChildCard({
           ? t('lastHeart', { who: members[last.createdBy]?.displayName ?? '', when: relativeTime(last.createdAt) })
           : t('noHeartsYet')}
       </Txt>
+
+      <View style={styles.infoRow}>
+        <View style={styles.info}>
+          <Coin size={22} />
+          <Txt weight="bold">{formatIls(summary.moneyAgorot)}</Txt>
+        </View>
+        <View style={styles.info}>
+          <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: sadThisWeek })}</Txt>
+        </View>
+      </View>
+      {lastSad ? (
+        <Txt size={14} color={colors.textSoft}>
+          {t('lastSad', { who: members[lastSad.createdBy]?.displayName ?? '', when: relativeTime(lastSad.createdAt) })}
+        </Txt>
+      ) : null}
+
+      <View style={{ gap: 6 }}>
+        <Txt weight="bold" color={colors.textSoft}>{t('todayTasks')}</Txt>
+        <TaskList
+          tasks={tasks}
+          date={today}
+          done={doneToday}
+          excused={excusedToday.has(today)}
+          editable
+          locked={today <= summary.paidThrough}
+          lockNote={t('weekLocked')}
+          onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
+        />
+      </View>
 
       <View style={styles.buttons}>
         <Pressable
@@ -108,6 +161,8 @@ const styles = StyleSheet.create({
   card: { gap: 10, borderWidth: 2 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  info: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 6 },
   bigButton: {
     height: 84,

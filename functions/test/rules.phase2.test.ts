@@ -1,0 +1,223 @@
+/**
+ * Phase 2 security rules: tasks, task confirmations, excused days, money, weekly pay,
+ * sad-face counts and consequences. Runs on the Firestore emulator (`npm test`).
+ */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  type Firestore,
+} from 'firebase/firestore';
+import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+
+const FAMILY = 'our-family';
+const F = `families/${FAMILY}`;
+let env: RulesTestEnvironment;
+
+const claims = {
+  mom: { familyId: FAMILY, role: 'parent' },
+  arbel: { familyId: FAMILY, role: 'child', childId: 'arbel' },
+  naomi: { familyId: FAMILY, role: 'child', childId: 'naomi' },
+  stranger: { familyId: 'other', role: 'parent' },
+} as const;
+const as = (who: keyof typeof claims): Firestore => env.authenticatedContext(who, claims[who]).firestore() as unknown as Firestore;
+
+// 2026-11-26 Thursday, 2026-11-27 Friday, 2026-11-28 Saturday. Naomi is paid through 2026-11-19.
+const done = (by: string, date: string, extra: Record<string, unknown> = {}) => ({
+  childId: 'naomi',
+  date,
+  taskId: 'naomi-rooms',
+  done: true,
+  updatedBy: by,
+  updatedAt: serverTimestamp(),
+  ...extra,
+});
+const money = (type: string, amount: number, note: string | null = 'מחברת') => ({
+  childId: 'naomi',
+  type,
+  amount,
+  note,
+  localDate: '2026-11-27',
+  createdAt: serverTimestamp(),
+  createdBy: 'mom',
+});
+
+beforeAll(async () => {
+  const [host, port] = (process.env.FIRESTORE_EMULATOR_HOST ?? '127.0.0.1:8080').split(':');
+  env = await initializeTestEnvironment({
+    projectId: 'demo-family-rewards-rules2',
+    firestore: { host, port: Number(port), rules: readFileSync(resolve(__dirname, '../../firestore.rules'), 'utf8') },
+  });
+});
+
+afterAll(async () => {
+  await env.cleanup();
+});
+
+beforeEach(async () => {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    const db = ctx.firestore();
+    await db.doc(`${F}/children/arbel`).set({ name: 'ארבל', order: 0 });
+    await db.doc(`${F}/children/naomi`).set({ name: 'נעמי', order: 1 });
+    await db.doc(`${F}/summaries/naomi`).set({ moneyAgorot: 500, paidThrough: '2026-11-19' });
+    await db.doc(`${F}/tasks/naomi-rooms`).set({ childId: 'naomi', title: 'סלון', days: [0, 1, 2, 3, 4, 5], startDate: '2026-11-01', endDate: null });
+    await db.doc(`${F}/tasks/arbel-playroom`).set({ childId: 'arbel', title: 'חדר משחקים', days: [0, 1, 2, 3, 4, 5], startDate: '2026-11-01', endDate: null });
+    await db.doc(`${F}/taskDone/naomi_2026-11-26_naomi-rooms`).set({ childId: 'naomi', date: '2026-11-26', taskId: 'naomi-rooms', done: true });
+    await db.doc(`${F}/moneyEntries/existing-naomi-1`).set({ childId: 'naomi', type: 'bonus', amount: 500, status: 'applied' });
+    await db.doc(`${F}/moneyEntries/existing-arbel-1`).set({ childId: 'arbel', type: 'bonus', amount: 500, status: 'applied' });
+    await db.doc(`${F}/sadWeeks/naomi_2026-11-22`).set({ childId: 'naomi', count: 3, consequencesActive: 1 });
+    await db.doc(`${F}/consequences/cons-naomi-1`).set({ childId: 'naomi', weekId: '2026-11-22', status: 'due', scheduledDate: null });
+  });
+});
+
+describe('tasks and task confirmations', () => {
+  it('a child reads her own tasks and confirmations, not her sibling’s', async () => {
+    await assertSucceeds(getDocs(query(collection(as('naomi'), `${F}/tasks`), where('childId', '==', 'naomi'))));
+    await assertFails(getDocs(query(collection(as('naomi'), `${F}/tasks`), where('childId', '==', 'arbel'))));
+    await assertSucceeds(getDocs(query(collection(as('naomi'), `${F}/taskDone`), where('childId', '==', 'naomi'))));
+    await assertFails(getDocs(query(collection(as('arbel'), `${F}/taskDone`), where('childId', '==', 'naomi'))));
+  });
+
+  it('a parent marks a task done and corrects it back to not done', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_naomi-rooms`), done('mom', '2026-11-25')));
+    await assertSucceeds(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_naomi-rooms`), done('mom', '2026-11-25', { done: false })));
+  });
+
+  it('children cannot confirm tasks', async () => {
+    await assertFails(setDoc(doc(as('naomi'), `${F}/taskDone/naomi_2026-11-25_naomi-rooms`), done('naomi', '2026-11-25')));
+  });
+
+  it('rejects Saturdays, wrong ids, other children’s tasks and dates before the task started', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-28_naomi-rooms`), done('mom', '2026-11-28')));
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_other`), done('mom', '2026-11-25')));
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_arbel-playroom`), done('mom', '2026-11-25', { taskId: 'arbel-playroom' })));
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-10-30_naomi-rooms`), done('mom', '2026-10-30')));
+  });
+
+  it('locks days that were already paid', async () => {
+    await assertFails(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-19_naomi-rooms`), done('mom', '2026-11-19')));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-20_naomi-rooms`), done('mom', '2026-11-20')));
+  });
+
+  it('nobody deletes confirmations or writes tasks', async () => {
+    await assertFails(deleteDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-26_naomi-rooms`)));
+    await assertFails(setDoc(doc(as('mom'), `${F}/tasks/new-task-1`), { childId: 'naomi', days: [0] }));
+  });
+});
+
+describe('excused days', () => {
+  const excused = (date: string, by = 'mom') => ({ childId: 'naomi', date, excused: true, updatedBy: by, updatedAt: serverTimestamp() });
+
+  it('a parent excuses and un-excuses a day until it is paid', async () => {
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-24`), excused('2026-11-24')));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-24`), { ...excused('2026-11-24'), excused: false }));
+    await assertFails(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-18`), excused('2026-11-18')));
+  });
+
+  it('children cannot excuse days', async () => {
+    await assertFails(setDoc(doc(as('naomi'), `${F}/excusedDays/naomi_2026-11-24`), excused('2026-11-24', 'naomi')));
+  });
+});
+
+describe('money entries', () => {
+  it('a parent records purchases, bonuses and corrections', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/purchase-0001`), money('purchase', 1290)));
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/bonus-00001`), money('bonus', 500, null)));
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/correct-0001`), money('correction', -200, 'נרשם פעמיים')));
+  });
+
+  it('requires a description for purchases and corrections, and sane amounts', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/purchase-0002`), money('purchase', 1290, null)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/purchase-0003`), money('purchase', -100)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/purchase-0004`), money('purchase', 12.5)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/correct-0002`), money('correction', 0, 'x')));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/bonus-00002`), money('bonus', 200000)));
+  });
+
+  it('parents cannot create weekly pay or set a status, and nobody edits or deletes entries', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/weekly-00001`), money('weekly', 2000)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/bonus-00003`), { ...money('bonus', 100), status: 'applied' }));
+    await assertFails(updateDoc(doc(db, `${F}/moneyEntries/existing-naomi-1`), { amount: 5000 }));
+    await assertFails(deleteDoc(doc(db, `${F}/moneyEntries/existing-naomi-1`)));
+  });
+
+  it('children read only their own money history and cannot add entries', async () => {
+    await assertSucceeds(getDocs(query(collection(as('naomi'), `${F}/moneyEntries`), where('childId', '==', 'naomi'))));
+    await assertFails(getDoc(doc(as('naomi'), `${F}/moneyEntries/existing-arbel-1`)));
+    await assertFails(setDoc(doc(as('naomi'), `${F}/moneyEntries/bonus-00004`), { ...money('bonus', 100), createdBy: 'naomi' }));
+  });
+
+  it('nobody can write a balance directly', async () => {
+    await assertFails(updateDoc(doc(as('mom'), `${F}/summaries/naomi`), { moneyAgorot: 99999 }));
+    await assertFails(updateDoc(doc(as('mom'), `${F}/summaries/naomi`), { paidThrough: '2020-01-01' }));
+  });
+});
+
+describe('weekly pay confirmation', () => {
+  const request = (periodId: string, childId = 'naomi', by = 'mom') => ({ childId, periodId, requestedBy: by, requestedAt: serverTimestamp() });
+
+  it('a parent confirms a past Friday once', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20')));
+    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20')));
+  });
+
+  it('rejects non-Fridays, future Fridays, mismatched ids and amounts from the phone', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-19`), request('2026-11-19')));
+    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2099-01-02`), request('2099-01-02')));
+    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/arbel_2026-11-20`), request('2026-11-20')));
+    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-13`), { ...request('2026-11-13'), amountAgorot: 2000 }));
+  });
+
+  it('children cannot confirm pay', async () => {
+    await assertFails(setDoc(doc(as('naomi'), `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20', 'naomi', 'naomi')));
+  });
+});
+
+describe('sad-face counts and consequences', () => {
+  it('children can never read counts or consequences', async () => {
+    await assertFails(getDoc(doc(as('naomi'), `${F}/sadWeeks/naomi_2026-11-22`)));
+    await assertFails(getDoc(doc(as('naomi'), `${F}/consequences/cons-naomi-1`)));
+    await assertFails(getDocs(query(collection(as('naomi'), `${F}/consequences`), where('childId', '==', 'naomi'))));
+  });
+
+  it('parents read them; strangers cannot', async () => {
+    await assertSucceeds(getDoc(doc(as('mom'), `${F}/sadWeeks/naomi_2026-11-22`)));
+    await assertSucceeds(getDocs(query(collection(as('mom'), `${F}/consequences`), where('status', 'in', ['due', 'scheduled']))));
+    await assertFails(getDoc(doc(as('stranger'), `${F}/consequences/cons-naomi-1`)));
+  });
+
+  it('a parent selects the tablet-free date, may change it, then marks it completed', async () => {
+    const db = as('mom');
+    const ref = doc(db, `${F}/consequences/cons-naomi-1`);
+    await assertSucceeds(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-11-27', scheduledBy: 'mom', scheduledAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-11-29', scheduledBy: 'mom', scheduledAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(ref, { status: 'completed', completedBy: 'mom', completedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-12-01', scheduledBy: 'mom', scheduledAt: serverTimestamp() }));
+  });
+
+  it('parents cannot create, cancel, delete or count', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/consequences/new-cons-1`), { childId: 'naomi', status: 'due' }));
+    await assertFails(updateDoc(doc(db, `${F}/consequences/cons-naomi-1`), { status: 'cancelled' }));
+    await assertFails(deleteDoc(doc(db, `${F}/consequences/cons-naomi-1`)));
+    await assertFails(updateDoc(doc(db, `${F}/sadWeeks/naomi_2026-11-22`), { count: 0 }));
+  });
+});

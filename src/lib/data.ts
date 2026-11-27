@@ -16,6 +16,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useState } from 'react';
+import { DEFAULT_WEEKLY_MAX_AGOROT, doneKey, type TaskSchedule } from '@shared/week';
 import { israelDate } from './dates';
 import { db } from './firebase';
 
@@ -31,6 +32,9 @@ export interface Summary {
   heartProgress: number;
   heartsLifetime: number;
   choicesEarned: number;
+  moneyAgorot: number;
+  /** last day already covered by a weekly payment ('' if none) — earlier days are locked */
+  paidThrough: string;
 }
 
 export type EventKind = 'heart' | 'sad';
@@ -110,35 +114,43 @@ interface Live<T> {
   error: string | null;
 }
 
+/**
+ * Live query keyed by `key` (which must capture everything the query depends on; null = off).
+ * Results are tagged with the key they belong to, so a changed key reads as "loading" until
+ * its first snapshot arrives — without resetting state inside the effect.
+ */
 function useLiveQuery<T>(key: string | null, build: () => Query<DocumentData>, map: (s: DocumentSnapshot<DocumentData>) => T): Live<T[]> {
-  const [state, setState] = useState<Live<T[]>>({ data: [], loading: true, error: null });
+  const [state, setState] = useState<{ key: string | null; data: T[]; error: string | null }>({ key: null, data: [], error: null });
   useEffect(() => {
     if (!key) return;
-    setState((s) => ({ ...s, loading: true }));
     return onSnapshot(
       build(),
       { includeMetadataChanges: true },
-      (snap) => setState({ data: snap.docs.map(map), loading: false, error: null }),
-      (err) => setState({ data: [], loading: false, error: err.message }),
+      (snap) => setState({ key, data: snap.docs.map(map), error: null }),
+      (err) => setState({ key, data: [], error: err.message }),
     );
-    // `key` captures everything the query depends on.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
-  return state;
+  const current = key != null && state.key === key;
+  return { data: current ? state.data : [], loading: key != null && !current, error: current ? state.error : null };
 }
 
 function useLiveDoc<T>(path: string | null, map: (d: DocumentData | undefined) => T): Live<T> {
-  const [state, setState] = useState<Live<T>>({ data: map(undefined), loading: true, error: null });
+  const [state, setState] = useState<{ path: string | null; data: DocumentData | undefined; error: string | null }>({
+    path: null,
+    data: undefined,
+    error: null,
+  });
   useEffect(() => {
     if (!path) return;
     return onSnapshot(
       doc(db, path),
-      (snap) => setState({ data: map(snap.data()), loading: false, error: null }),
-      (err) => setState((s) => ({ ...s, loading: false, error: err.message })),
+      (snap) => setState({ path, data: snap.data(), error: null }),
+      (err) => setState({ path, data: undefined, error: err.message }),
     );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [path]);
-  return state;
+  const current = path != null && state.path === path;
+  return { data: map(current ? state.data : undefined), loading: path != null && !current, error: current ? state.error : null };
 }
 
 export function useChildren(familyId: string): Live<Child[]> {
@@ -162,6 +174,8 @@ export function useSummary(familyId: string, childId: string): Live<Summary> {
     heartProgress: d?.heartProgress ?? 0,
     heartsLifetime: d?.heartsLifetime ?? 0,
     choicesEarned: d?.choicesEarned ?? 0,
+    moneyAgorot: d?.moneyAgorot ?? 0,
+    paidThrough: typeof d?.paidThrough === 'string' ? d.paidThrough : '',
   }));
 }
 
@@ -263,4 +277,281 @@ export function useWaitingChoices(familyId: string): Live<FamilyChoice[]> {
     () => query(collection(db, `${familyPath(familyId)}/familyChoices`), where('status', '==', 'waiting')),
     toChoice,
   );
+}
+
+// ---------- Phase 2: tasks, calendar, money, weekly pay, sad-face consequences ----------
+
+export interface Task extends TaskSchedule {
+  title: string;
+  time: string;
+  reminder: boolean;
+  order: number;
+}
+
+export interface MoneyEntry {
+  id: string;
+  childId: string;
+  type: 'weekly' | 'purchase' | 'bonus' | 'correction';
+  amount: number;
+  /** signed change once applied by the server */
+  delta: number | null;
+  note: string | null;
+  localDate: string;
+  createdAt: Date | null;
+  createdBy: string | null;
+  status: 'applied' | 'rejected' | null;
+  rejectReason: string | null;
+  balanceAfter: number | null;
+  periodStart: string | null;
+  periodEnd: string | null;
+  /** weekly pay only: confirmed / expected tasks */
+  completed: number | null;
+  expected: number | null;
+  pending: boolean;
+}
+
+export interface Payout {
+  id: string;
+  childId: string;
+  periodId: string;
+  status: 'paid' | 'invalid' | null;
+  amountAgorot: number | null;
+  expected: number | null;
+  completed: number | null;
+}
+
+export interface Consequence {
+  id: string;
+  childId: string;
+  weekId: string;
+  status: 'due' | 'scheduled' | 'completed' | 'cancelled';
+  scheduledDate: string | null;
+  dueAt: Date | null;
+}
+
+export function useTasks(familyId: string, childId: string): Live<Task[]> {
+  const live = useLiveQuery(
+    `tasks:${familyId}:${childId}`,
+    () => query(collection(db, `${familyPath(familyId)}/tasks`), where('childId', '==', childId)),
+    (s) => {
+      const d = s.data() ?? {};
+      return {
+        id: s.id,
+        childId: d.childId,
+        title: d.title ?? '',
+        time: d.time ?? '',
+        reminder: d.reminder === true,
+        order: d.order ?? 0,
+        days: Array.isArray(d.days) ? d.days : [],
+        startDate: d.startDate ?? '9999-12-31',
+        endDate: d.endDate ?? null,
+      } as Task;
+    },
+  );
+  return { ...live, data: [...live.data].sort((a, b) => a.order - b.order) };
+}
+
+/** Keys `${date}_${taskId}` of tasks confirmed as done between start and end (inclusive). */
+export function useDoneRange(familyId: string, childId: string, start: string, end: string): Live<Set<string>> {
+  const live = useLiveQuery(
+    `done:${familyId}:${childId}:${start}:${end}`,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/taskDone`),
+        where('childId', '==', childId),
+        where('date', '>=', start),
+        where('date', '<=', end),
+      ),
+    (s) => ({ key: doneKey(s.data()?.date, s.data()?.taskId), done: s.data()?.done === true }),
+  );
+  return { ...live, data: new Set(live.data.filter((x) => x.done).map((x) => x.key)) };
+}
+
+export function useExcusedRange(familyId: string, childId: string, start: string, end: string): Live<Set<string>> {
+  const live = useLiveQuery(
+    `excused:${familyId}:${childId}:${start}:${end}`,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/excusedDays`),
+        where('childId', '==', childId),
+        where('date', '>=', start),
+        where('date', '<=', end),
+      ),
+    (s) => ({ date: s.data()?.date as string, excused: s.data()?.excused === true }),
+  );
+  return { ...live, data: new Set(live.data.filter((x) => x.excused).map((x) => x.date)) };
+}
+
+/** Hearts or sad faces recorded on days between start and end (children: hearts only). */
+export function useEventsRange(familyId: string, childId: string, kind: EventKind, start: string, end: string, enabled = true): Live<BehaviorEvent[]> {
+  return useLiveQuery(
+    enabled ? `${kind}-range:${familyId}:${childId}:${start}:${end}` : null,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/${collectionFor[kind]}`),
+        where('childId', '==', childId),
+        where('localDate', '>=', start),
+        where('localDate', '<=', end),
+      ),
+    (s) => toEvent(kind, s),
+  );
+}
+
+function toMoneyEntry(snap: DocumentSnapshot<DocumentData>): MoneyEntry {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  return {
+    id: snap.id,
+    childId: d.childId,
+    type: d.type,
+    amount: typeof d.amount === 'number' ? d.amount : 0,
+    delta: typeof d.delta === 'number' ? d.delta : null,
+    note: typeof d.note === 'string' && d.note.trim() ? d.note : null,
+    localDate: d.localDate ?? '',
+    createdAt: toDate(d.createdAt),
+    createdBy: d.createdBy ?? null,
+    status: d.status ?? null,
+    rejectReason: d.rejectReason ?? null,
+    balanceAfter: typeof d.balanceAfter === 'number' ? d.balanceAfter : null,
+    periodStart: d.periodStart ?? null,
+    periodEnd: d.periodEnd ?? null,
+    completed: typeof d.completed === 'number' ? d.completed : null,
+    expected: typeof d.expected === 'number' ? d.expected : null,
+    pending: snap.metadata.hasPendingWrites || d.status == null,
+  };
+}
+
+export function useMoneyEntries(familyId: string, childId: string, max = 60): Live<MoneyEntry[]> {
+  return useLiveQuery(
+    `money:${familyId}:${childId}:${max}`,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/moneyEntries`),
+        where('childId', '==', childId),
+        orderBy('createdAt', 'desc'),
+        limitTo(max),
+      ),
+    toMoneyEntry,
+  );
+}
+
+export function usePayouts(familyId: string, childId: string): Live<Payout[]> {
+  return useLiveQuery(
+    `payouts:${familyId}:${childId}`,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/weeklyPayouts`),
+        where('childId', '==', childId),
+        orderBy('periodId', 'desc'),
+        limitTo(10),
+      ),
+    (s) => {
+      const d = s.data() ?? {};
+      return {
+        id: s.id,
+        childId: d.childId,
+        periodId: d.periodId,
+        status: d.status ?? null,
+        amountAgorot: d.amountAgorot ?? null,
+        expected: d.expected ?? null,
+        completed: d.completed ?? null,
+      } as Payout;
+    },
+  );
+}
+
+/** Parents only: tablet-free days that are due or scheduled (not completed / cancelled). */
+export function useOpenConsequences(familyId: string): Live<Consequence[]> {
+  const live = useLiveQuery(
+    `consequences:${familyId}`,
+    () => query(collection(db, `${familyPath(familyId)}/consequences`), where('status', 'in', ['due', 'scheduled'])),
+    (s) => {
+      const d = s.data({ serverTimestamps: 'estimate' }) ?? {};
+      return {
+        id: s.id,
+        childId: d.childId,
+        weekId: d.weekId,
+        status: d.status,
+        scheduledDate: d.scheduledDate ?? null,
+        dueAt: toDate(d.dueAt),
+      } as Consequence;
+    },
+  );
+  return { ...live, data: [...live.data].sort((a, b) => (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0)) };
+}
+
+/** Parents only: the sad-face count of one child for the week starting on `weekId` (Sunday). */
+export function useSadWeekCount(familyId: string, childId: string, weekId: string): number {
+  return useLiveDoc(`${familyPath(familyId)}/sadWeeks/${childId}_${weekId}`, (d) => (typeof d?.count === 'number' ? d.count : 0)).data;
+}
+
+export function useWeeklyMaxAgorot(familyId: string): number {
+  return useLiveDoc(`${familyPath(familyId)}/settings/config`, (d) => {
+    const v = d?.weeklyMaxAgorot;
+    return typeof v === 'number' && v >= 0 ? v : DEFAULT_WEEKLY_MAX_AGOROT;
+  }).data;
+}
+
+// ---------- Phase 2 parent actions (all work offline; the server applies money) ----------
+
+export function setTaskDone(familyId: string, childId: string, date: string, taskId: string, done: boolean, uid: string) {
+  setDoc(doc(db, `${familyPath(familyId)}/taskDone/${childId}_${date}_${taskId}`), {
+    childId,
+    date,
+    taskId,
+    done,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('setTaskDone failed', err));
+}
+
+export function setExcused(familyId: string, childId: string, date: string, excused: boolean, uid: string) {
+  setDoc(doc(db, `${familyPath(familyId)}/excusedDays/${childId}_${date}`), {
+    childId,
+    date,
+    excused,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('setExcused failed', err));
+}
+
+/** amount in agorot: positive for purchase and bonus, signed (non-zero) for correction. */
+export function addMoneyEntry(familyId: string, childId: string, type: 'purchase' | 'bonus' | 'correction', amount: number, note: string, uid: string) {
+  const id = newEventId();
+  setDoc(doc(db, `${familyPath(familyId)}/moneyEntries/${id}`), {
+    childId,
+    type,
+    amount,
+    note: note.trim().slice(0, 280) || null,
+    localDate: israelDate(),
+    createdAt: serverTimestamp(),
+    createdBy: uid,
+  }).catch((err) => console.warn('addMoneyEntry failed', err));
+  return id;
+}
+
+/** Confirms the weekly pay for the period paid on `friday`. The server calculates the amount. */
+export function requestPayout(familyId: string, childId: string, friday: string, uid: string) {
+  setDoc(doc(db, `${familyPath(familyId)}/weeklyPayouts/${childId}_${friday}`), {
+    childId,
+    periodId: friday,
+    requestedBy: uid,
+    requestedAt: serverTimestamp(),
+  }).catch((err) => console.warn('requestPayout failed', err));
+}
+
+export function scheduleConsequence(familyId: string, id: string, date: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/consequences/${id}`), {
+    status: 'scheduled',
+    scheduledDate: date,
+    scheduledBy: uid,
+    scheduledAt: serverTimestamp(),
+  }).catch((err) => console.warn('scheduleConsequence failed', err));
+}
+
+export function completeConsequence(familyId: string, id: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/consequences/${id}`), {
+    status: 'completed',
+    completedBy: uid,
+    completedAt: serverTimestamp(),
+  }).catch((err) => console.warn('completeConsequence failed', err));
 }

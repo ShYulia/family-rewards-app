@@ -2,7 +2,10 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { Flower, Heart, SadFace } from '@/components/Art';
+import { MoneyPanel } from '@/components/MoneyPanel';
+import { Tabs } from '@/components/Tabs';
 import { TextSheet } from '@/components/TextSheet';
+import { WeekView } from '@/components/WeekView';
 import { Card, Loading, Screen, Txt } from '@/components/Ui';
 import { t } from '@/i18n';
 import {
@@ -34,6 +37,7 @@ export default function ChildHistory() {
   const [tab, setTab] = useState<EventKind>('heart');
   const events = useEvents(familyId, childId, tab, 100);
   const [sheet, setSheet] = useState<Sheet>(null);
+  const [section, setSection] = useState<'week' | 'money' | 'history'>('week');
 
   const child = children.data.find((c) => c.id === childId);
   if (children.loading) return <Loading />;
@@ -52,64 +56,85 @@ export default function ChildHistory() {
           <Txt weight="bold" size={28}>{child.name}</Txt>
         </View>
 
-        <Card style={{ gap: 6 }}>
-          <View style={styles.row}>
-            <Heart size={22} />
-            <Txt weight="bold">{t('progressNow', { count: summary.heartProgress, total: threshold })}</Txt>
-          </View>
-          <Txt color={colors.textSoft}>{t('lifetimeHearts', { count: summary.heartsLifetime })}</Txt>
-          <Txt color={colors.textSoft}>{t('choicesEarnedCount', { count: summary.choicesEarned })}</Txt>
-          {choices.data
-            .filter((c) => c.status === 'waiting')
-            .map((c) => (
-              <Txt key={c.id} weight="medium" color={colors.heart}>{t('choiceWaitingFor', { name: child.name })}</Txt>
-            ))}
-        </Card>
+        <Tabs
+          tabs={[
+            { key: 'week', label: t('tabWeek') },
+            { key: 'money', label: t('tabMoney') },
+            { key: 'history', label: t('tabHistory') },
+          ]}
+          value={section}
+          onChange={setSection}
+          accent={accent.soft}
+        />
 
-        <View style={styles.tabs}>
-          {(['heart', 'sad'] as const).map((k) => (
-            <Pressable
-              key={k}
-              onPress={() => setTab(k)}
-              style={[styles.tab, tab === k && { backgroundColor: k === 'heart' ? colors.heartSoft : colors.sadSoft }]}
-            >
-              <Txt weight={tab === k ? 'bold' : 'regular'}>{k === 'heart' ? t('heartsTab') : t('sadTab')}</Txt>
-            </Pressable>
-          ))}
-        </View>
+        {section === 'week' ? (
+          <WeekView familyId={familyId} childId={child.id} parent uid={uid} paidThrough={summary.paidThrough} members={members} />
+        ) : null}
 
-        {events.loading ? (
-          <Loading />
-        ) : events.data.length === 0 ? (
-          <Txt color={colors.textSoft} style={{ textAlign: 'center' }}>{t('emptyHistory')}</Txt>
-        ) : (
-          events.data.map((e) => (
-            <Card key={e.id} style={[styles.event, e.removed && styles.removed]}>
+        {section === 'money' ? <MoneyPanel familyId={familyId} childId={child.id} childName={child.name} parent uid={uid} /> : null}
+
+        {section === 'history' ? (
+          <>
+            <Card style={{ gap: 6 }}>
               <View style={styles.row}>
-                {e.kind === 'heart' ? <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} /> : <SadFace size={24} />}
-                <View style={{ flex: 1 }}>
-                  <Txt weight="medium">{dayAndTime(e.localDate, e.createdAt)}</Txt>
-                  <Txt size={14} color={colors.textSoft}>
-                    {t('by', { who: members[e.createdBy]?.displayName ?? '' })}
-                    {e.pending ? ` · ${t('pendingSync')}` : ''}
-                    {e.removed ? ` · ${t('removed')}${e.removeReason ? ` (${e.removeReason})` : ''}` : ''}
-                  </Txt>
-                </View>
+                <Heart size={22} />
+                <Txt weight="bold">{t('progressNow', { count: summary.heartProgress, total: threshold })}</Txt>
               </View>
-              {e.note ? <Txt style={e.removed && styles.struck}>{e.note}</Txt> : null}
-              {!e.removed ? (
-                <View style={styles.actions}>
-                  <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
-                    <Txt weight="medium" color={accent.deep}>{t('editNote')}</Txt>
-                  </Pressable>
-                  <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={8}>
-                    <Txt weight="medium" color={colors.textSoft}>{t('remove')}</Txt>
-                  </Pressable>
-                </View>
-              ) : null}
+              <Txt color={colors.textSoft}>{t('lifetimeHearts', { count: summary.heartsLifetime })}</Txt>
+              <Txt color={colors.textSoft}>{t('choicesEarnedCount', { count: summary.choicesEarned })}</Txt>
+              {choices.data
+                .filter((c) => c.status === 'waiting')
+                .map((c) => (
+                  <Txt key={c.id} weight="medium" color={colors.heart}>{t('choiceWaitingFor', { name: child.name })}</Txt>
+                ))}
             </Card>
-          ))
-        )}
+
+            <View style={styles.tabs}>
+              {(['heart', 'sad'] as const).map((k) => (
+                <Pressable
+                  key={k}
+                  onPress={() => setTab(k)}
+                  style={[styles.tab, tab === k && { backgroundColor: k === 'heart' ? colors.heartSoft : colors.sadSoft }]}
+                >
+                  <Txt weight={tab === k ? 'bold' : 'regular'}>{k === 'heart' ? t('heartsTab') : t('sadTab')}</Txt>
+                </Pressable>
+              ))}
+            </View>
+
+            {events.loading ? (
+              <Loading />
+            ) : events.data.length === 0 ? (
+              <Txt color={colors.textSoft} style={{ textAlign: 'center' }}>{t('emptyHistory')}</Txt>
+            ) : (
+              events.data.map((e) => (
+                <Card key={e.id} style={[styles.event, e.removed && styles.removed]}>
+                  <View style={styles.row}>
+                    {e.kind === 'heart' ? <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} /> : <SadFace size={24} />}
+                    <View style={{ flex: 1 }}>
+                      <Txt weight="medium">{dayAndTime(e.localDate, e.createdAt)}</Txt>
+                      <Txt size={14} color={colors.textSoft}>
+                        {t('by', { who: members[e.createdBy]?.displayName ?? '' })}
+                        {e.pending ? ` · ${t('pendingSync')}` : ''}
+                        {e.removed ? ` · ${t('removed')}${e.removeReason ? ` (${e.removeReason})` : ''}` : ''}
+                      </Txt>
+                    </View>
+                  </View>
+                  {e.note ? <Txt style={e.removed && styles.struck}>{e.note}</Txt> : null}
+                  {!e.removed ? (
+                    <View style={styles.actions}>
+                      <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
+                        <Txt weight="medium" color={accent.deep}>{t('editNote')}</Txt>
+                      </Pressable>
+                      <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={8}>
+                        <Txt weight="medium" color={colors.textSoft}>{t('remove')}</Txt>
+                      </Pressable>
+                    </View>
+                  ) : null}
+                </Card>
+              ))
+            )}
+          </>
+        ) : null}
       </Screen>
 
       <TextSheet

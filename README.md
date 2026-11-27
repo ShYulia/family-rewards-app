@@ -2,13 +2,16 @@
 
 A private Android app for our family. Parents tap ❤️ to recognise good moments, and record 😢 privately.
 Each child sees her own heart garden on her tablet. Every 20 hearts earns the right to choose an activity for the whole family.
-Later phases add household tasks, a weekly calendar, Friday pocket money and a 19:30 tablet reminder.
+Household tasks (Done / Not done) earn up to 20 ₪ a week, paid on Friday. A weekly calendar shows each day.
+Three 😢 in a week mean one tablet-free day, visible to parents only. The tablets remind the girls at 19:30 to tidy up.
 
 <p>
   <img src="docs/screenshots/parent-home.png" width="260" alt="Parent home" />
-  <img src="docs/screenshots/parent-history.png" width="260" alt="Child history for parents" />
+  <img src="docs/screenshots/parent-week.png" width="260" alt="Weekly calendar for parents" />
+  <img src="docs/screenshots/parent-money.png" width="260" alt="Pocket money for parents" />
 </p>
 <img src="docs/screenshots/child-tablet.png" width="640" alt="Child tablet" />
+<img src="docs/screenshots/child-week.png" width="640" alt="Child tablet weekly calendar" />
 
 _The screenshots come from a temporary browser preview with sample data. The real app runs on Android only._
 
@@ -19,7 +22,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, 😢 recording guidelines and the weekly 😢 consequence (planned for Phase 2), the 20-heart family reward, tasks, pocket money, weekly calendar, 19:30 reminder, interfaces, localisation, design. Marked implemented / planned / open. |
 | [DECISIONS.md](DECISIONS.md) | Every confirmed decision, rejected ideas, implementation choices, and **open questions** (including the Friday payment period). |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, folder structure, Firestore data model, auth and claims, security rules, Cloud Functions, offline behaviour, transactions. |
-| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phase 1 does, which tests pass, what is **not** verified yet, known limitations, remaining phases. |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phases 1 and 2 do, which tests pass, what is **not** verified yet, known limitations, remaining phases. |
 | [SETUP_GUIDE.md](SETUP_GUIDE.md) | Beginner-friendly **Windows** guide: tools, Firebase project, deploy, family accounts, APK build, installing on devices, testing. |
 | [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants working on this Expo project. |
 
@@ -27,9 +30,11 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 
 | Phase | Scope | State |
 |---|---|---|
-| 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, 46 local tests pass. ⚠️ **Not yet deployed to Firebase or run on a real device.** |
-| 2 | Weekly calendar, daily tasks, Friday allowance, money ledger, 19:30 tablet reminders, **weekly 😢 count and tablet-free-day consequence** ([PRODUCT_SPEC §3.4](PRODUCT_SPEC.md)) | ⏳ Not started; fully specified except the open Friday payment-period question (Q1) |
+| 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, tested locally |
+| 2 | Weekly calendar, binary daily tasks, Friday pocket money (Friday→Thursday period), money ledger and purchases, 19:30 tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally (113 tests, lint clean) |
 | 3 | Activity scheduling, Russian, visual polish, APK guide | ⏳ Not started |
+
+> ⚠️ **Nothing has been deployed to Firebase or run on a real device yet.** The first real test follows [SETUP_GUIDE.md](SETUP_GUIDE.md).
 
 ## Continue on another computer
 
@@ -45,14 +50,14 @@ git clone https://github.com/ShYulia/family-rewards-app.git
 cd family-rewards-app
 git checkout claude/family-rewards-consultation-znixdz
 npm ci
-cd functions; npm ci; npm test; cd ..     # expect: 40 passed
+cd functions; npm ci; npm test; cd ..     # expect: 105 passed
 claude
 ```
 
 Then tell Claude Code:
 
 > Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
-> We finished Phase 1 in a previous session. Summarise the current state and the open decisions, then wait for my instructions.
+> We finished Phases 1 and 2 in previous sessions. Summarise the current state and the open decisions, then wait for my instructions.
 
 What isn't in git, and why:
 

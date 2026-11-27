@@ -3,7 +3,7 @@
 This guide takes you from a fresh Windows PC to the app running on the family's four Android devices. It's written for beginners: every command
 is shown in full. Commands are for **PowerShell** (Start menu → "Windows PowerShell" or "Terminal").
 
-> ⚠️ **Phase 1 status:** the code has been tested locally but **never deployed to Firebase or run on a real device**.
+> ⚠️ **Status (Phases 1 and 2):** the code has been tested locally but **never deployed to Firebase or run on a real device**.
 > You'll be the first to do that. If a step behaves differently from what's described here, note the exact error message and give it to Claude Code.
 
 **Time needed:** about 1–2 hours the first time (mostly installing and waiting for builds).
@@ -107,11 +107,12 @@ This takes a few minutes. Warnings are normal. Don't run `npm audit fix --force`
 ```powershell
 cd C:\dev\family-rewards-app
 npx tsc --noEmit        # app type check — prints nothing when OK
-npm test                # app unit tests — expect 6 passed
+npm test                # app unit tests — expect 8 passed
+npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 40 passed
+npm test                # downloads the Firestore emulator the first time, then: 105 passed
 cd ..
 ```
 
@@ -119,7 +120,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **40 passed**, your PC is ready for development.
+If you get **105 passed**, your PC is ready for development.
 
 ---
 
@@ -168,7 +169,7 @@ Go to <https://console.firebase.google.com> and sign in with a Google account th
 
 ---
 
-## Part 7 — Deploy the backend (security rules, indexes, Cloud Function)
+## Part 7 — Deploy the backend (security rules, indexes, Cloud Functions)
 
 The Firebase CLI is already installed inside `functions/node_modules`. Run it from the `functions` folder; it finds `firebase.json` in the parent folder automatically.
 
@@ -204,6 +205,11 @@ What to expect:
    - `familyId`: keep `our-family` or choose another (lowercase letters, digits, dashes).
    - Parents: put **your real email addresses**. `displayName` is what the app shows, for example `אמא` / `אבא` (Mom / Dad).
    - Children: keep the IDs `arbel` and `naomi`. Tablet emails can be invented, for example `arbel.tablet@<your-domain>`. They never receive mail. Each must be unique.
+   - `weeklyMaxIls`: the weekly pocket-money maximum (20).
+   - `tasks`: the household tasks. The template already contains Arbel's two tasks and Naomi's one combined task, Sunday–Friday.
+     - `"reminder": true` puts the task in the 19:30 tablet reminder.
+     - To stop a task later, add `"active": false` and run the script again.
+     - To change a task's schedule, add a new task with a new `id`.
    - `family.local.json` is gitignored.
 
 2. Give the script admin access (a browser opens; use the same Google account):
@@ -221,6 +227,7 @@ What to expect:
 
 4. **Copy the printed passwords into a password manager right away.** They're shown only once.
    - Running the script again is safe: it never changes balances or existing passwords.
+     If you ran it before Phase 2, **run it again once**: it adds the tasks, the weekly maximum and the wallet fields.
    - To make a new password for one account: `npm run bootstrap -- --project YOUR-PROJECT-ID --reset-password the@email`.
 
 5. Optional check: in the Firebase console, Authentication → Users should list 4 users, and Firestore should contain `families/our-family/...`.
@@ -272,11 +279,15 @@ On **each** Android device (both phones, both tablets):
    - **Mom's phone:** Mom's email and password. **Dad's phone:** Dad's.
    - **Arbel's tablet:** a parent signs in with **Arbel's tablet account**. **Naomi's tablet:** with Naomi's.
    - After that, the tablets stay signed in. The children never need the password.
-5. On all devices, keep **Settings → Date & time → automatic** turned on. The app uses the device clock to decide which day a heart belongs to.
+5. On all devices, keep **Settings → Date & time → automatic** turned on, with the **Israel time zone**.
+   The app uses the device clock for the day a heart or task belongs to, and for the 19:30 reminders.
+6. **On each tablet**, when Android asks whether Family Rewards may send notifications, choose **Allow**.
+   This is needed for the 19:30 reminder. If you missed it: Settings → Apps → Family Rewards → Notifications → on.
+   Some tablets also need Settings → Battery → Family Rewards → **Unrestricted**, so reminders arrive on time.
 
 ---
 
-## Part 11 — Test on real devices (Phase 1 checklist)
+## Part 11 — Test on real devices (Phase 1 and Phase 2 checklist)
 
 Use a parent phone and a child tablet side by side. Tick each item, and note anything that doesn't behave as described.
 
@@ -294,8 +305,24 @@ Use a parent phone and a child tablet side by side. Tick each item, and note any
 11. ☐ Layout is right-to-left everywhere, texts are readable, and nothing is cut off on the phones or the tablets (portrait and landscape).
 12. ☐ Sign-out works: on the parent phone, tap the **butterfly** in the header. On a tablet, **long-press the greeting for 3 seconds**.
 
-Optional, to reset test data before real use: in the Firebase console, delete the test documents under `hearts`, `sadEvents` and `familyChoices`,
-and set the numbers in `summaries/arbel` and `summaries/naomi` back to 0. (This is the only time deleting by hand is appropriate.)
+**Phase 2: tasks, calendar, money, sad faces, reminders**
+
+13. ☐ The parent card shows **today's tasks** (Sunday–Friday). Tap a task: it turns **בוצע** (done) with a bouncing check, and the child's tablet shows **"בוצע! 🌟"** ("done!") on the home tab. Tap again: back to **לא בוצע** (not done).
+14. ☐ On Saturday the card says **"שבת – אין משימות היום 🌸"** ("Saturday – no tasks today").
+15. ☐ Open the child's **שבוע** (Week) tab. Move between weeks, tap a past day, and change a task there. Hearts and notes for that day appear. 😢 appears on the parent phone only, never on the tablet's **השבוע שלי** (My week).
+16. ☐ In the calendar, tap **פטור ליום הזה** (excuse this day) on a weekday. The day gets a lavender flower and doesn't count against pay.
+17. ☐ **Money:** on the **כסף** (Money) tab, add a bonus of 10, then a purchase of 4 with a description. The balance goes up by 10 and then down by 4, on the phone and on the tablet's **הכסף שלי** (My money).
+18. ☐ Try a purchase larger than the balance. It stays visible to parents, marked **"נדחה – אין מספיק כסף"** (rejected: not enough money), and the balance doesn't change. The tablet doesn't show it.
+19. ☐ **Friday pay:** from Friday, the home screen shows **"תשלום שבועי לאישור"** (weekly pay to confirm) with "X/Y tasks ← N ₪" and the covered dates (previous Friday to Thursday). Confirm: the amount appears in both histories, and the banner disappears.
+20. ☐ After paying, try to change a task in that paid week. The calendar says **"השבוע הזה כבר שולם, ולכן נעול"** (this week was already paid, so it's locked).
+21. ☐ **Sad faces:** record 😢 three times for one child (in a test week). Both parent phones show the banner **"… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט."** ("… has reached 3 sad faces. One tablet-free day is due."). The card shows **"😢 השבוע: 3"** ("😢 this week: 3") and **"עצוב אחרון: …"** ("Last 😢: …"). The tablet shows nothing.
+22. ☐ Pick a day in the banner. On that day, **"התקיים ✓"** (took place) appears; tap it and the banner disappears.
+23. ☐ Record three 😢 again, then remove one of them in History (**הסרה**, remove). The banner disappears (the consequence is cancelled). Hearts and money are unchanged.
+24. ☐ **19:30 reminder:** on a weekday at 19:30, the tablet shows **"הגיע הזמן לבדוק שהכול מסודר! 🦋"** ("Time to check that everything is tidy! 🦋") with the room name and a sound, even in airplane mode. No reminder on Saturday.
+
+Optional, to reset test data before real use: in the Firebase console, delete the test documents under `hearts`, `sadEvents`, `familyChoices`,
+`taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks` and `consequences`. Then, in `summaries/arbel` and `summaries/naomi`,
+set the numbers back to 0 and `paidThrough` to an empty text. (This is the only time deleting by hand is appropriate.)
 
 ---
 
@@ -324,6 +351,9 @@ and set the numbers in `summaries/arbel` and `summaries/naomi` back to 0. (This 
 | "The query requires an index" | Indexes are still building (Part 7). Wait a few minutes. |
 | Bootstrap: "quota project" or "permission" errors | Run both `gcloud auth application-default …` commands from Part 8 with the correct project ID. Use the Google account that owns the project. |
 | EAS build: `google-services.json` not found | Part 9 step 3: the `GOOGLE_SERVICES_JSON` file variable must exist for the **preview** environment. |
+| No 19:30 reminder on a tablet | Allow notifications for Family Rewards, and set Battery to Unrestricted (Part 10, step 6). Open the app once so it schedules the reminders. Check date, time and time zone are automatic. |
+| No weekly-pay banner | It appears from Friday, for weeks with expected tasks that aren't paid yet. Check the tasks exist (Part 8) and their days. |
+| Can't change a task: "השבוע הזה כבר שולם" ("this week was already paid") | That week was paid, so it's locked. Use a bonus or a correction in the Money tab instead. |
 | APK won't install over an older version | It was signed with a different key. Always build with the same Expo account and project. |
 
 ---
@@ -340,7 +370,7 @@ claude
 A good first message for Claude Code:
 
 > Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
-> We finished Phase 1 in a previous session. Summarise the current state and the open decisions, then wait for my instructions.
+> We finished Phases 1 and 2 in previous sessions. Summarise the current state and the open decisions, then wait for my instructions.
 
 Tips:
 - Keep working on the same branch, or ask Claude to create a new one.

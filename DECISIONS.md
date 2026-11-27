@@ -16,6 +16,8 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
    This is a **planned requirement, not implemented**.
 6. **Sad-face details resolved (documentation-only update).** The family answered Q12–Q18: correction behaviour, no tablet blocking,
    an in-app banner only, selecting the date and marking Completed, counting by recording week, a "Last 😢" hint, and **implementation in Phase 2**.
+7. **Phase 2 implemented.** Before building, the family answered Q1 (Friday→Thursday pay period), Q2 (parents can excuse a day),
+   Q4 (reminders Sunday–Friday only) and Q6 (children see balance plus simple history). Claude chose simple defaults for Q3, Q5, Q7 and Q8 (I19–I22).
 
 ---
 
@@ -89,6 +91,15 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 | D59 | **(Q17) Duplicate records by both parents:** each child's parent card shows **"Last 😢: who, when"** (for example "Last 😢: Dad, 15 minutes ago"), like the "Last ❤️" indicator. Another 😢 is **not blocked automatically**, because separate incidents can happen close together. The rule stays: one continuous incident gets at most one 😢. |
 | D60 | **(Q18) Phase:** the weekly 😢 accumulation and consequence system is implemented in **Phase 2**, together with the weekly calendar, daily tasks, Friday pocket money, money history and purchases, and the 19:30 tablet reminders. |
 
+### Phase 2 answers — confirmed before implementation
+
+| # | Decision |
+|---|---|
+| D61 | **(Q1) Pay period: Friday → Thursday.** The payment on Friday covers the task days from the previous Friday through Thursday (six task days). That Friday's own task counts toward the next payment. |
+| D62 | **(Q2) Excused days:** a parent can excuse a child's day (sick, holiday, trip). Its tasks are removed from the expected total, so pay isn't reduced. |
+| D63 | **(Q4) 19:30 reminder on Sunday–Friday only**, not on Saturday. |
+| D64 | **(Q6) Children see** their pocket-money **balance plus a simple history** of entries. |
+
 ---
 
 ## Rejected or removed ideas
@@ -147,8 +158,22 @@ These were made by Claude while implementing Phase 1, within the agreed spec. Th
 | I17 | Each child has her own accent colour, chosen by order: lavender for Arbel, peach for Naomi. Font: Rubik. | `src/theme.ts` |
 | I18 | The child screen shows the last 12 visible hearts. Parent history loads up to 100 records per tab. | screens |
 
-Note: in Phase 1, 😢 records are stored (`sadEvents`), shown only to parents, and can be removed with an audit trail.
-**No server logic processes them yet.** There are no counts, weekly reset, consequences, banners or "Last 😢" hint yet (D44–D60 are planned for Phase 2).
+### Phase 2 implementation choices
+
+| # | Choice | Where |
+|---|---|---|
+| I19 | **(Q3, default)** Weekly pay rounds to the nearest whole shekel, with an exact half rounding up. With full weeks (12 or 6 tasks) a half can't occur; it only matters with excused days. | `functions/src/logic/week.ts` |
+| I20 | **(Q5, default)** No separate dishwasher reminder. Only tasks with `"reminder": true` (the two 19:30 room checks) appear in the 19:30 notification. | `family.example.json`, `src/lib/reminders.ts` |
+| I21 | **(Q7, default)** Tasks are defined in the family setup file and written by the bootstrap script. There is no in-app task editor. `"active": false` ends a task on that day. | `functions/scripts/bootstrap.ts` |
+| I22 | **(Q8, default)** Each task has a `startDate` (set when first created) and an optional `endDate`. It counts only between them, so mid-week changes affect only the days after the change. To change a schedule, add a task with a new id. | `week.ts`, bootstrap |
+| I23 | Calendar, pay periods and payout logic live in **one pure file shared by the server and the app** (`functions/src/logic/week.ts`, imported in the app as `@shared/week`), so the parent's preview always matches what the server pays. | `tsconfig.json` |
+| I24 | Parents confirm weekly pay **on or after Friday**. The banner lists unpaid Fridays from the last three weeks, oldest first, with a preview and the covered dates. The server recalculates the amount and sets `paidThrough`, which locks those days for task and excused-day changes. | `ParentBanners.tsx`, `applyPayout.ts`, rules |
+| I25 | Money is in **agorot** (integers). Purchases and corrections need a short description; bonuses don't. Entries are applied or rejected by the server in a transaction; a rejected entry stays visible to parents ("נדחה – אין מספיק כסף", rejected: not enough money) and is hidden from children. There is no editing or deleting; mistakes are fixed with a correction entry. | `applyMoneyEntry.ts` |
+| I26 | The tablet-free date is chosen from **today plus the next six days** (chips), and can be changed until it is completed. The **Completed** button appears once the chosen day has arrived. The rules also allow completing a `due` consequence, but the app always asks for a date first. | `ParentBanners.tsx` |
+| I27 | **Derived rule (applied D54 + D51):** a completed consequence keeps "using up" its group of three in that week. A correction followed by a recount to three doesn't create a duplicate; the next consequence comes at six. | `functions/src/sadLogic.ts` |
+| I28 | The 19:30 reminders are **local notifications** scheduled with the tablet's clock and the default sound, on an Android channel "תזכורות סידור" (tidy-up reminders). They are rescheduled each time the child's app opens, and cancelled on sign-out. | `src/lib/reminders.ts` |
+| I29 | **RTL details:** date ranges use an ASCII hyphen (an en dash would swap the dates in Hebrew text); amounts are wrapped in a left-to-right isolate so "−13 ₪" stays together; Hebrew arrows point left (←). | `src/i18n`, `src/lib/money.ts` |
+| I30 | ESLint (`eslint-config-expo`) is set up via `npx expo lint` and passes with zero problems. | `eslint.config.js` |
 
 ---
 
@@ -156,6 +181,14 @@ Note: in Phase 1, 😢 records are stored (`sadEvents`), shown only to parents, 
 
 | # | Question | Resolution |
 |---|---|---|
+| Q1 | Accounting period for the Friday payment | Resolved → **D61** (Friday → Thursday) |
+| Q2 | Sick days, holidays, trips | Resolved → **D62** (parents can excuse a day) |
+| Q3 | Exact half shekel | Default chosen → **I19** (round half up) |
+| Q4 | 19:30 reminder on Saturday? | Resolved → **D63** (Sunday–Friday only) |
+| Q5 | Dishwasher reminder? | Default chosen → **I20** (no) |
+| Q6 | Children's money view | Resolved → **D64** (balance plus simple history) |
+| Q7 | In-app task management | Default chosen → **I21** (setup file and script, no editor) |
+| Q8 | Mid-week task changes | Default chosen → **I22** (start and end dates; past weeks unchanged) |
 | Q12 | Removing a 😢 after a consequence became due | Resolved → **D54** (auto-cancel if not Completed; completed stays in history; audit trail; no compensation) |
 | Q13 | Should the app technically restrict the tablet? | Resolved → **D55** (no; tracking and informing only, parents enforce) |
 | Q14 | How are parents alerted? | Resolved → **D56** (in-app banner on both parent devices; no push) |
@@ -168,14 +201,6 @@ Note: in Phase 1, 😢 records are stored (`sadEvents`), shown only to parents, 
 
 | # | Question | Notes and options (no decision made) |
 |---|---|---|
-| **Q1** | **What exact accounting period does the Friday payment cover?** | Tasks run Sunday–Friday and payment is on Friday, so the period must be defined. Options discussed (none chosen): **(a)** Friday→Thursday: the payment covers the six task days ending Thursday, and that Friday's task counts toward next week. **(b)** Sunday→Friday: paid after Friday's 19:30 check is confirmed (for example Friday night). **(c)** Another rule the family prefers. The UI must show the covered period clearly. |
-| Q2 | How are sick days, holidays, travel or days when a task doesn't apply handled? | The final spec defines binary tasks but not excused days. Options: count them as not done; let parents mark a day "not applicable" (removed from expected); or ignore it for now. |
-| Q3 | What happens when a payment is exactly halfway between two shekels? | The proposed default is to round half up (standard rounding). With 12 or 6 expected tasks and a 20 ILS maximum, an exact .5 can't occur, so this only matters if excused days or tasks change. |
-| Q4 | Does the 19:30 reminder fire on Saturday too? | The spec says "daily", but Saturday has no paid tasks. |
-| Q5 | Does Arbel get a reminder for the dishwasher task (during the day), or only the 19:30 playroom reminder? | The spec only defines the 19:30 room reminder. |
-| Q6 | Do children see their full money history, or only their balance? | The final spec lists "her own pocket-money balance". |
-| Q7 | How much task management do parents need in the app (create, edit, pause, remove) versus the three fixed tasks? | Original requirements mention it. The final spec lists the three tasks. |
-| Q8 | What happens when a task is changed or paused mid-week? | Affects expected-task counts. |
 | Q9 | How do family-activity scheduling details work: one free-text activity plus a date? Is a time needed? Can it be rescheduled or cancelled? | Phase 3. |
 | Q10 | How does the language switch work on each device (who can change it, and where), given RTL↔LTR requires an app restart? | Phase 3. |
 | Q11 | Should the app icon and splash art follow a specific idea (a heart, a butterfly, the family's choice)? | Phase 3. |

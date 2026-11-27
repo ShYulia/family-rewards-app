@@ -1,21 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
 import { Button, Txt } from './Ui';
 
-/** Small bottom sheet with one text field — used for notes and removal reasons. */
-export function TextSheet({
-  visible,
-  title,
-  placeholder,
-  initialValue = '',
-  confirmLabel = t('save'),
-  confirmColor = colors.heart,
-  body,
-  onConfirm,
-  onClose,
-}: {
+interface TextSheetProps {
   visible: boolean;
   title: string;
   placeholder: string;
@@ -25,14 +14,32 @@ export function TextSheet({
   body?: string;
   onConfirm: (value: string) => void;
   onClose: () => void;
-}) {
+}
+
+/** Small bottom sheet with one text field — used for notes and removal reasons. */
+export function TextSheet(props: TextSheetProps) {
+  return (
+    <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
+      {/* Mounted only while open, so the field starts fresh every time. */}
+      {props.visible ? <TextSheetBody {...props} /> : null}
+    </Modal>
+  );
+}
+
+function TextSheetBody({
+  title,
+  placeholder,
+  initialValue = '',
+  confirmLabel = t('save'),
+  confirmColor = colors.heart,
+  body,
+  onConfirm,
+  onClose,
+}: TextSheetProps) {
   const [value, setValue] = useState(initialValue);
-  useEffect(() => {
-    if (visible) setValue(initialValue);
-  }, [visible, initialValue]);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <>
       <Pressable style={styles.backdrop} onPress={onClose} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
         <View style={styles.sheet}>
@@ -54,7 +61,7 @@ export function TextSheet({
           </View>
         </View>
       </KeyboardAvoidingView>
-    </Modal>
+    </>
   );
 }
 

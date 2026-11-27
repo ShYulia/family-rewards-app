@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
 import { Butterfly, Heart } from '@/components/Art';
 import { ChildCard } from '@/components/ChildCard';
+import { ConsequenceBanner, PayoutBanner } from '@/components/ParentBanners';
 import { TextSheet } from '@/components/TextSheet';
 import { Toast } from '@/components/Toast';
 import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
@@ -75,6 +76,11 @@ export default function ParentHome() {
           </Pressable>
         </View>
 
+        <ConsequenceBanner familyId={familyId} uid={uid} kids={children.data} />
+        {children.data.map((child) => (
+          <PayoutBanner key={child.id} familyId={familyId} uid={uid} child={child} />
+        ))}
+
         {waiting.data.length > 0 ? (
           <Card style={styles.banner}>
             <Heart size={28} />
@@ -90,7 +96,7 @@ export default function ParentHome() {
         <View style={styles.cards}>
           {children.data.map((child) => (
             <View key={child.id} style={styles.cardWrap}>
-              <ChildCard familyId={familyId} child={child} threshold={threshold} members={members} onRecord={record} />
+              <ChildCard familyId={familyId} child={child} threshold={threshold} members={members} uid={uid} onRecord={record} />
             </View>
           ))}
         </View>

@@ -1,7 +1,7 @@
 # Family Rewards — Product Specification
 
 > **Status legend** used throughout this document
-> ✅ **Implemented** (Phase 1, in the codebase) · 🔜 **Planned** (a future phase, not built yet) · ❓ **Open** (not decided yet; see [DECISIONS.md](DECISIONS.md)) ·
+> ✅ **Implemented** (in the codebase and tested locally — **not yet run on a real device or real Firebase**) · 🔜 **Planned** (a future phase, not built yet) · ❓ **Open** (not decided yet; see [DECISIONS.md](DECISIONS.md)) ·
 > 📘 **Guidance** (rules for parents' judgment, not an app feature)
 >
 > What is actually built is described in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). This document describes the agreed product.
@@ -75,10 +75,10 @@ These are **examples for parents only**. They aren't app categories, achievement
 
 ### 3.2 Recording sad-face events 😢 — ✅ Implemented (recording only)
 
-- A parent records 😢 with **a single tap**, optionally adding a note. This must stay a single tap when the weekly consequence system (§3.4, Phase 2) is added.
+- A parent records 😢 with **a single tap**, optionally adding a note. It stays a single tap with the weekly consequence system (§3.4).
 - 😢 **never subtracts hearts or money.**
 - 😢 records and anything derived from them (counts, consequences, statistics) are **visible to parents only**.
-  Children can never read them; Phase 1 enforces this for the records with security rules.
+  Children can never read them, nor the weekly counts and consequences; this is enforced by security rules.
 - Undo and removal work the same way as for hearts. A removed record stays in the history with who removed it, when and why.
 
 ### 3.3 Purpose and recording guidelines for parents — 📘 Guidance (parent judgment, not an app feature)
@@ -117,9 +117,9 @@ The family distinguishes **emotions** from **behaviour**:
 
 The app can't judge incidents. These rules are guidance for both parents, so they apply them consistently.
 
-### 3.4 Weekly sad-face count and consequence — 🔜 Planned for Phase 2 (not implemented yet)
+### 3.4 Weekly sad-face count and consequence — ✅ Implemented (Phase 2)
 
-All details are decided: D40–D60 in [DECISIONS.md](DECISIONS.md). Nothing in this section is built or tested yet.
+All details are decided: D40–D60 in [DECISIONS.md](DECISIONS.md).
 
 **Counting**
 
@@ -210,13 +210,15 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 ---
 
-## 5. Household responsibilities — 🔜 Planned (Phase 2)
+## 5. Household responsibilities — ✅ Implemented (Phase 2)
 
 ### 5.1 Rules
 
 - Tasks are **strictly binary: Done / Not Done.** No partial credit, quality scores or behaviour ratings.
 - Tasks repeat **Sunday through Friday**. **Saturday is excluded** from paid household responsibilities. Hearts can still be awarded on Saturdays.
-- **Only parents** confirm completion. Children cannot mark tasks.
+- **Only parents** confirm completion. Children cannot mark tasks. Children see today's tasks and whether they are done.
+- **Excused days (Q2):** a parent can mark a child's day as excused (sick day, holiday, trip). That day's tasks are removed from
+  the expected total, so pay isn't reduced. This is possible until that week is paid.
 - Parents can **correct completion for previous days until the weekly payout is finalised.**
 - Tasks involve tidying **shared family spaces, including other family members' belongings**. This is intentional and reciprocal.
 - **Do not invent tasks** to give both children the same number.
@@ -233,33 +235,39 @@ Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1
 
 ### 5.3 Task management
 
-- Parents must be able to manage tasks. The original requirements mention create, edit, pause and remove.
-- ❓ The exact Phase 2 management UI is open. The minimum is the three tasks above.
+- **Default chosen (Q7):** tasks are defined in the family setup file and written by the setup script
+  (`functions/scripts/family.local.json` → `npm run bootstrap`). There is no in-app task editor, to keep the app simple.
+- To stop a task, set `"active": false` and re-run the script: it ends that day. To change a schedule later, add a task with a new id.
+  Past weeks are never recalculated (Q8). A task only counts on days between its start and end dates.
 
 ---
 
-## 6. Pocket money — 🔜 Planned (Phase 2)
+## 6. Pocket money — ✅ Implemented (Phase 2)
 
 - Each child can earn **up to 20 ILS per week** from household tasks.
 - **Proportional payment:**
 
-  > **Weekly payment = 20 ILS × completed tasks ÷ expected tasks**, rounded to the nearest whole shekel.
+  > **Weekly payment = 20 ILS × completed tasks ÷ expected tasks**, rounded to the nearest whole shekel (an exact half rounds up — Q3).
 
   - Each child is evaluated independently, so a different number of tasks doesn't change the maximum (20 ILS).
   - Examples: Arbel 11/12 → 18 ILS. Naomi 5/6 → 17 ILS. Naomi 6/6 → 20 ILS.
 - **Payment is confirmed and credited on Friday.** The amount is calculated automatically, then credited once, after a parent confirms it.
-- ❓ **The exact accounting period that a Friday payment covers is NOT decided.** See DECISIONS.md, open question Q1.
-  The UI must show the covered period clearly once it is decided.
+- **Accounting period (Q1, decided): Friday → Thursday.** The payment on Friday covers the six task days from the previous
+  Friday through this Thursday. That Friday's own evening task counts toward the **next** payment.
+  Example: the payment on Friday 27.11 covers 20.11–26.11.
+  The app shows the covered dates on the confirmation banner, in the confirmation dialog, and on each weekly-pay history entry.
+- A parent confirms on (or after) the Friday. The **server recalculates** the amount and credits it exactly once.
+  After that, that period's task confirmations and excused days are **locked**.
 - Parents can record **purchases**, **bonuses** and **corrections**.
 - **The wallet balance can never become negative.** A purchase larger than the balance must be rejected.
 - A **complete financial history** is kept. Nothing is deleted; corrections are separate entries.
-- **Only parents** can change balances. Children see their own balance.
-  ❓ Whether children also see the full list of money entries is open (Q6).
+- **Only parents** can change balances.
+- **Children see (Q6):** their balance plus a simple history ("Weekly pay +17 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
 - This is a **virtual ledger** only. There are no real payments or bank connections.
 
 ---
 
-## 7. Weekly calendar — 🔜 Planned (Phase 2)
+## 7. Weekly calendar — ✅ Implemented (Phase 2)
 
 - The main calendar shows **one week at a time, not a month**.
 - Seven days, **Sunday through Saturday**, with simple navigation to previous and future weeks.
@@ -274,16 +282,20 @@ Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1
 
 ---
 
-## 8. Daily 19:30 reminder — 🔜 Planned (Phase 2)
+## 8. Daily 19:30 reminder — ✅ Implemented (Phase 2)
 
 - At **19:30 Israel time**, each child's tablet shows a friendly notification reminding her to check her assigned room or rooms.
 - Example (Hebrew): **"הגיע הזמן לבדוק שהכול מסודר! 🦋"** ("Time to check that everything is tidy! 🦋")
 - Use a **gentle notification sound** if supported.
 - Use **local scheduled notifications** where practical, so reminders work without internet.
 - Respect Android notification permissions and the device's sound settings.
-- ❓ Whether the reminder also fires on Saturday (when no tasks are paid) is open (Q4).
+- **Sunday through Friday only (Q4).** No reminder on Saturday.
+- The text names the child's room(s), for example "לבדוק ולסדר את חדר המשחקים" ("check and tidy the playroom").
+  Only tasks marked `"reminder": true` are included. **No separate dishwasher reminder (Q5, default chosen).**
+- Scheduled with the tablet's own clock, so the tablet must use automatic date and time (Israel time zone).
+  Reminders are rescheduled each time the child's app opens, and cancelled when the tablet signs out.
 - Children's tablets **never** receive notifications about 😢 or consequences.
-  The only planned parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications are used for it.
+  The only parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications are used for it.
 
 ---
 
@@ -299,14 +311,16 @@ Goal: as few taps as possible.
 | "Last heart: who, when" per child | ✅ |
 | Pending family rewards banner | ✅ (list only; scheduling 🔜 Phase 3) |
 | Per-child history with note editing and removal | ✅ |
-| Pocket-money balances | 🔜 Phase 2 |
-| Today's tasks with completion buttons | 🔜 Phase 2 |
-| Weekly payment confirmation | 🔜 Phase 2 |
-| Weekly calendar | 🔜 Phase 2 |
-| "Last 😢: who, when" hint on each child's card | 🔜 Phase 2 (§3.4) |
-| Each child's 😢 count for the current week (parents only) | 🔜 Phase 2 (§3.4) |
-| In-app "consequence due" banner on both parent phones | 🔜 Phase 2 (§3.4) |
-| Pending consequences: select the tablet-free date, mark Completed | 🔜 Phase 2 (§3.4) |
+| Pocket-money balances | ✅ |
+| Today's tasks with completion buttons | ✅ |
+| Weekly payment confirmation (with preview and covered dates) | ✅ |
+| Weekly calendar (week, money and history tabs per child) | ✅ |
+| Purchases, bonuses, corrections | ✅ |
+| Excusing a day | ✅ |
+| "Last 😢: who, when" hint on each child's card | ✅ (§3.4) |
+| Each child's 😢 count for the current week (parents only) | ✅ (§3.4) |
+| In-app "consequence due" banner on both parent phones | ✅ (§3.4) |
+| Pending consequences: select the tablet-free date, mark Completed | ✅ (§3.4) |
 
 The parent interface may be simpler and more practical than the children's.
 
@@ -323,9 +337,10 @@ Each child sees **only her own** information:
 | Positive notes from parents | ✅ |
 | Earned family activities and their state | ✅ (dates appear once scheduling exists, 🔜 Phase 3) |
 | Celebration at 20 hearts | ✅ |
-| Weekly calendar | 🔜 Phase 2 |
-| Household tasks | 🔜 Phase 2 |
-| Pocket-money balance | 🔜 Phase 2 |
+| Weekly calendar | ✅ |
+| Household tasks (today's tasks, read-only) | ✅ |
+| Pocket-money balance and simple history | ✅ |
+| 19:30 reminder, Sunday–Friday | ✅ |
 
 Children cannot edit records, award hearts, confirm tasks or change money.
 Children never see 😢 records, 😢 counts or consequences, and receive no negative-behaviour notifications.
@@ -338,11 +353,11 @@ Children never see 😢 records, 😢 counts or consequences, and receive no neg
 |---|---|---|---|
 | Hearts and their notes | ✅ read and write | read | ❌ |
 | 😢 events and notes | ✅ read and write | ❌ never | ❌ never |
-| 😢 weekly counters and consequences 🔜 | read; select date and mark Completed (counting and cancellation are automatic) | ❌ never | ❌ never |
+| 😢 weekly counters and consequences | read; select date and mark Completed (counting and cancellation are automatic) | ❌ never | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
-| Tasks and completions 🔜 | read and write | read | ❌ |
-| Money balance and entries 🔜 | read and write | balance (entries ❓) | ❌ |
+| Tasks, completions, excused days | read and write (tasks via the setup script) | read | ❌ |
+| Money balance and entries | read; create entries (the server applies them) | balance and applied entries | ❌ |
 
 Note: siblings participate in each other's family *activities*, but they don't read each other's records in the app.
 
@@ -368,12 +383,12 @@ Note: siblings participate in each other's family *activities*, but they don't r
   - ✅ A heart floats up from the parent's button.
   - ✅ A new heart pops into the child's garden.
   - ✅ Decorations float softly in the background.
-  - 🔜 Task-completed animation (Phase 2).
+  - ✅ A check mark bounces when a parent marks a task done; finished days show a small flower in the calendar.
 - ✅ A **special celebration** at 20 hearts: falling butterflies, flowers and hearts, and a beating heart.
 - **Large, readable text** and intuitive controls. The font is **Rubik**, which covers Hebrew and Cyrillic.
 - It must appeal to a 6-year-old without looking too childish for a 9-year-old.
 - Parents can have a simpler interface.
-- 🔜 A proper app icon and splash screen (Phase 3). Phase 1 still uses the Expo template's placeholders.
+- 🔜 A proper app icon and splash screen (Phase 3). The app still uses the Expo template's placeholders.
 
 ---
 

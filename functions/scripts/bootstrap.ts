@@ -10,6 +10,8 @@
  *   - creates the four Auth accounts if missing (prints generated passwords ONCE)
  *   - sets custom claims { familyId, role, childId } — the basis of all security rules
  *   - writes members, children, settings and empty summaries (never resets existing balances)
+ *   - writes household tasks (Sunday–Friday). A task's startDate is set once, when it is first
+ *     created; "active": false sets an endDate (today). To restart a task later, use a new id.
  *
  * Flags:
  *   --project <id>       Firebase project id (required unless GCLOUD_PROJECT is set)
@@ -32,11 +34,30 @@ interface PersonConfig {
 interface ChildConfig extends PersonConfig {
   id: string;
 }
+interface TaskConfig {
+  id: string;
+  childId: string;
+  title: string;
+  /** shown to the family, e.g. "19:30" or "במהלך היום" */
+  time: string;
+  /** schedule the 19:30 tablet reminder for this task */
+  reminder?: boolean;
+  /** weekdays 0 = Sunday … 5 = Friday; Saturday is never a task day */
+  days?: number[];
+  active?: boolean;
+}
 interface FamilyConfig {
   familyId: string;
   heartThreshold?: number;
+  weeklyMaxIls?: number;
   parents: PersonConfig[];
   children: ChildConfig[];
+  tasks?: TaskConfig[];
+}
+
+/** Today's date in Israel as YYYY-MM-DD (Node has full time-zone support). */
+function israelToday(): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 }
 
 function arg(name: string): string | undefined {
@@ -58,6 +79,21 @@ function validate(config: FamilyConfig): void {
   }
   const emails = [...config.parents, ...config.children].map((p) => p.email.toLowerCase());
   if (new Set(emails).size !== emails.length) throw new Error('every account needs a different email');
+  const childIds = new Set(config.children.map((c) => c.id));
+  const taskIds = new Set<string>();
+  for (const task of config.tasks ?? []) {
+    if (!idPattern.test(task.id)) throw new Error(`task id "${task.id}" must be lowercase letters, digits or dashes`);
+    if (taskIds.has(task.id)) throw new Error(`task id "${task.id}" is used twice`);
+    taskIds.add(task.id);
+    if (!childIds.has(task.childId)) throw new Error(`task "${task.id}" belongs to unknown child "${task.childId}"`);
+    if (!task.title?.trim()) throw new Error(`task "${task.id}" needs a title`);
+    if (task.days && !task.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5)) {
+      throw new Error(`task "${task.id}": days must be 0 (Sunday) … 5 (Friday)`);
+    }
+  }
+  if (config.weeklyMaxIls != null && !(Number.isInteger(config.weeklyMaxIls) && config.weeklyMaxIls >= 0 && config.weeklyMaxIls <= 1000)) {
+    throw new Error('weeklyMaxIls must be a whole number of shekels');
+  }
 }
 
 async function ensureUser(auth: Auth, person: PersonConfig, resetEmail?: string) {
@@ -99,7 +135,7 @@ async function main() {
 
   await familyRef.set({ createdAt: FieldValue.serverTimestamp() }, { merge: true });
   await familyRef.collection('settings').doc('config').set(
-    { heartThreshold: config.heartThreshold ?? 20, timezone: 'Asia/Jerusalem' },
+    { heartThreshold: config.heartThreshold ?? 20, weeklyMaxAgorot: (config.weeklyMaxIls ?? 20) * 100, timezone: 'Asia/Jerusalem' },
     { merge: true },
   );
 
@@ -116,21 +152,48 @@ async function main() {
     await familyRef.collection('members').doc(uid).set({ role: 'child', displayName: child.displayName, childId: child.id });
     await familyRef.collection('children').doc(child.id).set({ name: child.displayName, order }, { merge: true });
 
-    // Create an empty summary only if none exists — never overwrite real balances.
+    // Fill in missing summary fields only — never overwrite real balances.
     const summaryRef = familyRef.collection('summaries').doc(child.id);
     await db.runTransaction(async (tx) => {
       const snap = await tx.get(summaryRef);
-      if (!snap.exists) {
-        tx.set(summaryRef, {
-          childId: child.id,
-          heartProgress: 0,
-          heartsLifetime: 0,
-          choicesEarned: 0,
-          updatedAt: FieldValue.serverTimestamp(),
-        });
+      const defaults: Record<string, unknown> = {
+        childId: child.id,
+        heartProgress: 0,
+        heartsLifetime: 0,
+        choicesEarned: 0,
+        moneyAgorot: 0,
+        paidThrough: '',
+      };
+      const missing = Object.fromEntries(Object.entries(defaults).filter(([key]) => snap.data()?.[key] === undefined));
+      if (Object.keys(missing).length > 0) {
+        tx.set(summaryRef, { ...missing, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
       }
     });
     if (password) newPasswords.push({ email: child.email, password });
+  }
+
+  const today = israelToday();
+  for (const [order, task] of (config.tasks ?? []).entries()) {
+    const taskRef = familyRef.collection('tasks').doc(task.id);
+    await db.runTransaction(async (tx) => {
+      const snap = await tx.get(taskRef);
+      const existing = snap.data();
+      const endDate = task.active === false ? (existing?.endDate ?? today) : (existing?.endDate ?? null);
+      tx.set(
+        taskRef,
+        {
+          childId: task.childId,
+          title: task.title.trim(),
+          time: task.time,
+          reminder: task.reminder === true,
+          days: task.days ?? [0, 1, 2, 3, 4, 5],
+          order,
+          startDate: existing?.startDate ?? today,
+          endDate,
+        },
+        { merge: true },
+      );
+    });
   }
 
   console.log(`\nFamily "${config.familyId}" is set up in project ${project}.`);

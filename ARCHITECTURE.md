@@ -1,6 +1,6 @@
 # Architecture
 
-> ✅ = implemented in the codebase (Phase 1) · 🔜 = proposed design for later phases (**not built, may change**)
+> ✅ = implemented in the codebase (Phases 1–2; tested locally, **not yet on a real device or real Firebase**) · 🔜 = planned for Phase 3
 
 ## 1. Overview
 
@@ -37,46 +37,61 @@ Principles:
 | Navigation | Expo Router (file-based, typed routes) | ~58.0.33 |
 | Firebase SDK (app) | React Native Firebase, **native** modular API: app, auth, firestore | 27.2.0 |
 | Animations | react-native-reanimated + react-native-worklets | 4.7.1 / 0.13.0 |
-| Graphics | react-native-svg (hand-drawn hearts, flowers, butterflies) | 15.16.0 |
+| Graphics | react-native-svg (hand-drawn hearts, flowers, butterflies, coin) | 15.16.0 |
 | Font | Rubik via `@expo-google-fonts/rubik` (Hebrew + Cyrillic + Latin) | 0.4.2 |
 | Localisation / RTL | `expo-localization` config plugin (`supportsRTL`, `forcesRTL`) | ~58 |
+| Local notifications | `expo-notifications` (19:30 weekly reminders on tablets; no push) | ~58.1.10 |
 | Device storage | `@react-native-async-storage/async-storage` (celebration "seen" list only) | SDK-matched |
 | IDs | `expo-crypto` `randomUUID()` | ~58 |
 | Backend | Cloud Functions for Firebase (2nd gen), Node.js 22 | `firebase-functions` 7.4.0, `firebase-admin` 14.5.1 |
 | Database | Cloud Firestore + security rules v2 | — |
 | Auth | Firebase Authentication (email/password + custom claims) | — |
 | Tests | Jest (`jest-expo`) for the app; Vitest + `@firebase/rules-unit-testing` + Firestore emulator for the backend | — |
+| Lint | ESLint 9 + `eslint-config-expo` (`npm run lint`) | — |
 | Builds | EAS Build (`eas.json`: `development`, `preview` → APK) | — |
 
 Why the **native** React Native Firebase SDK rather than the Firebase JS SDK? It gives a persistent offline cache on Android, so queued
 writes survive app restarts, and more reliable auth persistence. The trade-off is that it can't run in Expo Go and needs a real build (APK).
 
+**Shared logic.** `functions/src/logic/week.ts` holds the pure calendar, pay-period, task-schedule and payout rules. It has no imports.
+- The Cloud Functions use it directly.
+- The app imports it as `@shared/week` (a `tsconfig.json` path alias that Metro resolves).
+
+So the parent's payout preview and the server's real calculation are the same code.
+
 ## 3. Folder structure ✅
 
 ```
 family-rewards-app/
-├── app.config.ts            Expo config: name, Android package, plugins, RTL, google-services path
+├── app.config.ts            Expo config: name, Android package, plugins (RTL, notifications), google-services path
 ├── eas.json                 EAS build profiles (development, preview → APK)
+├── eslint.config.js         ESLint (eslint-config-expo)
 ├── firebase.json            Firebase CLI: rules, indexes, functions, emulator ports
 ├── firestore.rules          Security rules (the security boundary)
 ├── firestore.indexes.json   Composite indexes for the app's queries
 ├── .firebaserc.example      Template → copy to .firebaserc (gitignored) with your project id
-├── package.json             App dependencies and scripts (start, android, typecheck, test, export:android)
+├── package.json             App dependencies and scripts (start, android, typecheck, test, lint, export:android)
 ├── src/
 │   ├── app/                 Screens (Expo Router). Every file is a route.
 │   │   ├── _layout.tsx        fonts, splash, SessionProvider, Stack
 │   │   ├── index.tsx          sends each device to sign-in / parent / child
 │   │   ├── sign-in.tsx        email + password sign-in
 │   │   ├── parent/_layout.tsx     guard: parent role only
-│   │   ├── parent/index.tsx       parent home (child cards, ❤️/😢, undo/note bar, rewards banner)
-│   │   ├── parent/child/[childId].tsx   per-child history (hearts / 😢 tabs, edit note, remove)
+│   │   ├── parent/index.tsx       parent home: banners (consequences, weekly pay, family choices), child cards, undo/note bar
+│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar) · Money · History (hearts / 😢, edit note, remove)
 │   │   ├── child/_layout.tsx      guard: child role only
-│   │   └── child/index.tsx        child tablet dashboard + celebration
+│   │   └── child/index.tsx        child tablet tabs: My hearts (garden, today's tasks, choices, notes) · My week · My money; reminders
 │   ├── components/
-│   │   ├── Art.tsx            SVG Heart, Flower, Butterfly, SadFace
+│   │   ├── Art.tsx            SVG Heart, Flower, Butterfly, SadFace, Coin
 │   │   ├── Decor.tsx          softly floating background decorations
 │   │   ├── HeartGarden.tsx    20-slot heart grid with pop animation; HeartBar
-│   │   ├── ChildCard.tsx      parent card: progress, last heart, ❤️/😢 buttons, double-tap guard
+│   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last 😢, money, 😢 this week, today's tasks, ❤️/😢 buttons
+│   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)
+│   │   ├── WeekView.tsx       Sunday–Saturday calendar with week navigation and day details
+│   │   ├── MoneyPanel.tsx     balance, next payment period, history; parent entry buttons
+│   │   ├── MoneyEntrySheet.tsx  purchase / bonus / correction form
+│   │   ├── ParentBanners.tsx  consequence banner (date chips, Completed) and weekly-pay banner (preview, confirm)
+│   │   ├── Tabs.tsx           segmented tabs
 │   │   ├── Toast.tsx          Undo / Add-note bar
 │   │   ├── TextSheet.tsx      bottom sheet for notes and removal reasons
 │   │   ├── Celebration.tsx    full-screen 20-heart celebration
@@ -84,18 +99,23 @@ family-rewards-app/
 │   ├── lib/
 │   │   ├── firebase.ts        auth/db instances; optional emulator via EXPO_PUBLIC_EMULATOR_HOST
 │   │   ├── session.tsx        auth state + role claims → Session context
-│   │   ├── data.ts            types, live Firestore hooks, parent actions (record/note/remove)
+│   │   ├── data.ts            types, live Firestore hooks, parent actions
 │   │   ├── dates.ts (+test)   Israel-time dates without Intl or device time zone
+│   │   ├── money.ts (+test)   agorot ↔ "12.90 ₪" (RTL-safe)
+│   │   ├── reminders.ts       local 19:30 notifications (Sunday–Friday)
 │   │   └── format.ts          relative times and day labels
-│   ├── i18n/index.ts          typed Hebrew dictionary + t()
+│   ├── i18n/index.ts          typed Hebrew dictionary + t(), weekday names
 │   └── theme.ts               pastel palette, child accents, fonts, radius, shadow
 ├── functions/                 Cloud Functions package (separate npm project)
-│   ├── src/index.ts             onHeartWritten trigger, global options
-│   ├── src/applyHeart.ts        transactional, idempotent heart application
-│   ├── src/heartLogic.ts        pure accounting rules (no Firebase imports)
-│   ├── scripts/bootstrap.ts     creates accounts, sets claims, writes family docs
+│   ├── src/index.ts             4 triggers: hearts, sad faces, money entries, weekly payouts
+│   ├── src/logic/week.ts        SHARED pure rules: dates, pay period, task schedule, payout amount
+│   ├── src/heartLogic.ts        pure heart accounting      src/applyHeart.ts       transaction
+│   ├── src/sadLogic.ts          pure sad-face counting     src/applySadEvent.ts    transaction
+│   ├── src/applyMoneyEntry.ts   purchase / bonus / correction → wallet (never below zero)
+│   ├── src/applyPayout.ts       weekly pay → recalculated amount, credited once, period locked
+│   ├── scripts/bootstrap.ts     accounts, claims, family docs, tasks
 │   ├── scripts/family.example.json   template → family.local.json (gitignored)
-│   └── test/                    rules.test.ts, hearts.test.ts, unit/heartLogic.test.ts
+│   └── test/                    rules*.test.ts, hearts.test.ts, phase2.test.ts, unit/*.test.ts
 ├── assets/                    Expo template icons/splash (placeholders until Phase 3)
 └── docs/screenshots/          browser-preview screenshots with sample data
 ```
@@ -104,20 +124,28 @@ family-rewards-app/
 
 ## 4. Firestore data model
 
-Everything lives under one family document: `families/{familyId}`.
+Everything lives under one family document: `families/{familyId}`. All collections below are implemented ✅.
 
-### 4.1 Implemented collections ✅
+### 4.1 Collections
 
 | Path | Written by | Fields |
 |---|---|---|
 | `families/{fid}` | bootstrap | `createdAt` |
 | `members/{uid}` | bootstrap | `role` (`parent`/`child`), `displayName`, `childId?` |
 | `children/{childId}` | bootstrap | `name`, `order` (0 = Arbel, 1 = Naomi) |
-| `settings/config` | bootstrap | `heartThreshold` (20), `timezone` (`Asia/Jerusalem`) |
+| `settings/config` | bootstrap | `heartThreshold` (20), `weeklyMaxAgorot` (2000), `timezone` (`Asia/Jerusalem`) |
 | `hearts/{uuid}` | parent app, then server | see 4.2 |
-| `sadEvents/{uuid}` | parent app | same client fields as hearts; no server processing |
-| `summaries/{childId}` | **server only** (bootstrap creates it empty) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `updatedAt` |
+| `sadEvents/{uuid}` | parent app, then server | same client fields as hearts; server markers `countedAt`, `weekId`, `uncountedAt`, `neverCounted` |
+| `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot`, `paidThrough` (last paid day, `''` if none), `updatedAt` |
 | `familyChoices/{heartId}` | **server only** | `childId`, `earnedAt`, `earnedByHeartId`, `status` (`waiting`), `activity` (null), `scheduledFor` (null), `completedAt` (null) |
+| `tasks/{taskId}` | bootstrap | `childId`, `title`, `time` (display text), `reminder` (bool), `days` (0 = Sunday … 5 = Friday), `order`, `startDate`, `endDate` (null or date) |
+| `taskDone/{childId}_{date}_{taskId}` | parent app | `childId`, `date`, `taskId`, `done` (bool), `updatedBy`, `updatedAt`. One document per task per day, so it can't be duplicated; correcting means overwriting `done`. |
+| `excusedDays/{childId}_{date}` | parent app | `childId`, `date`, `excused` (bool), `updatedBy`, `updatedAt` |
+| `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
+| `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `expected`, `completed`, `status: 'applied'`, `balanceAfter` |
+| `weeklyPayouts/{childId}_{friday}` | parent app (request), then server | client: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`invalid`), `periodStart`, `periodEnd`, `expected`, `completed`, `amountAgorot`, `paidAt` |
+| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. |
+| `consequences/{sadEventId}` | server creates and cancels; parents schedule and complete | `childId`, `weekId`, `dueAt`, `triggeredBy`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledAt`, `cancelledBecauseOf` |
 
 ### 4.2 Lifecycle of a heart document
 
@@ -129,96 +157,69 @@ Everything lives under one family document: `families/{familyId}`.
 | Removed (undo/correction) | `removedAt` (= server time), `removedBy` (= own uid), `removeReason?`; only once | parent app |
 | Reversed | `reversedAt`, `progressAfterReversal`, or `neverApplied: true` if removed before it was counted | Cloud Function |
 
-`sadEvents` use the same client fields and the same note/removal updates, without the server stages.
+`sadEvents` use the same client fields and note/removal updates. The server stages are `countedAt` → `uncountedAt` (§4.5).
 
 ### 4.3 Indexes ✅ (`firestore.indexes.json`)
 
-- `hearts`: `childId ASC, createdAt DESC`
-- `sadEvents`: `childId ASC, createdAt DESC`
-- `familyChoices`: `childId ASC, earnedAt DESC`
+- `hearts`, `sadEvents`: `childId + createdAt DESC` (history); `childId + localDate` (calendar week)
+- `familyChoices`: `childId + earnedAt DESC`
+- `taskDone`, `excusedDays`: `childId + date` (calendar, payout preview, server payout)
+- `moneyEntries`: `childId + createdAt DESC`
+- `weeklyPayouts`: `childId + periodId DESC`
 
-The parents' "waiting rewards" query (`status == 'waiting'`) uses an automatic single-field index.
+These queries use automatic single-field indexes:
+- the "waiting rewards" query (`status == 'waiting'`),
+- open consequences (`status in [due, scheduled]`),
+- the server's `consequences` query (`childId` and `weekId` equality).
 
-### 4.4 Proposed for Phase 2 🔜 (not built — subject to change)
+### 4.4 Tasks, weekly pay and money ✅
 
-| Path | Purpose |
-|---|---|
-| `tasks/{taskId}` | `childId`, `title` (he/ru), `days` (Sunday–Friday), `time?`, `status` (active/paused/archived) |
-| `taskCompletions/{childId}_{date}_{taskId}` | fixed ID, so one record per task per day, which makes duplicates impossible; `done`, `confirmedBy`, `confirmedAt` |
-| `moneyEntries/{uuid}` | `childId`, `type` (`weekly`/`purchase`/`bonus`/`correction`), `amount` in **agorot** (integer), `note`, `createdBy`, `status` (`pending`/`applied`/`rejected`) |
-| `weeklyPayouts/{childId}_{periodId}` | fixed ID, so a week can't be paid twice; `expected`, `completed`, `amount`, `confirmedBy`. **The period definition is open: DECISIONS.md Q1.** |
-| `summaries/{childId}.money` | balance, written only by the server |
+**Pay period (D61): Friday → Thursday.**
+- `payoutFridayFor(date)` = the next Friday strictly after `date`.
+- `periodForFriday(F)` = `F − 7 … F − 1`.
 
-Planned money flow: a parent creates a money entry, then a Cloud Function in a transaction checks that the **balance stays ≥ 0**. It applies
-the entry or marks it `rejected`. The weekly payout amount is **recalculated on the server** from task completions and never trusted from the phone.
-Settled weeks are locked against further task corrections.
+**Expected tasks** are counted per day in the period:
+- Saturday never counts.
+- The task's `days` must include that weekday, and the day must fall between `startDate` and `endDate`.
+- Excused days are skipped.
 
-### 4.5 Phase 2 design: weekly 😢 count and consequences 🔜 (planned, not built)
+**Amount:** `round(max × completed ÷ expected)` in whole shekels (half up). It is 0 if nothing was expected.
 
-Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60 (all questions resolved).
-Today, `sadEvents` are stored and parent-only, but **no server logic processes them**. This design mirrors the proven heart pipeline and may be refined during Phase 2.
+**Payout flow** (`applyPayout`, one transaction):
+1. A parent creates `weeklyPayouts/{childId}_{friday}`. The rules require a real Friday, not in the future, created only once.
+2. The server reads `tasks`, `taskDone` and `excusedDays` for the period and recalculates the amount. Numbers from the phone are never trusted.
+3. It writes `moneyEntries/weekly_{id}`.
+4. It adds the amount to `summaries.moneyAgorot` and moves `summaries.paidThrough` forward to the period end.
+5. From then on, the rules reject any `taskDone` or `excusedDays` write on or before `paidThrough`. The week is locked.
 
-**Collections**
+**Money flow** (`applyMoneyEntry`, one transaction):
+1. A parent creates an entry: a purchase (amount > 0, needs a note), a bonus (> 0) or a correction (≠ 0, needs a note).
+2. The server computes the signed delta.
+3. If the balance would drop below 0, the entry is marked `rejected` (`insufficient`). Otherwise it is `applied` with `balanceAfter`.
+4. Entries are never edited or deleted.
 
-| Path | Written by | Purpose |
-|---|---|---|
-| `sadEvents/{uuid}` (exists) | parent app | Unchanged one-tap record. The server adds markers: `countedAt`, `weekId`, `uncountedAt` (or `neverCounted`). |
-| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday date (Israel) of the week containing the record's `localDate`, i.e. the week the parent **recorded** it (D57). Fields: `count`, `consequencesActive`. A new week simply means a new document, so the **Sunday reset needs no scheduled job**. |
-| `consequences/{sadEventId}` | server creates and cancels; **parents** schedule and complete | Created by the 😢 that crossed a threshold; this fixed ID means it **can never be duplicated**. Fields: `childId`, `weekId`, `dueAt`, `status`, `scheduledDate?` (`YYYY-MM-DD`), `scheduledBy/At?`, `completedBy/At?`, `cancelledAt?`, `cancelledBecauseOf?` (ID of the removed 😢). Not tied to the week document, so **pending consequences survive the weekly reset**. |
+### 4.5 Weekly 😢 count and consequences ✅
 
-**Consequence status**
-
-- `due`, set by the server.
-- `scheduled`: a parent selects the tablet-free date. The date can still be changed until the consequence is completed.
-- `completed`: a parent marks it Completed after the day took place. This is allowed from `due` or `scheduled`.
-- `cancelled`: set by the server only, after a correction (D54).
-
-**Flow** (a trigger on `sadEvents`, one Firestore transaction, idempotent like `applyHeart`)
+Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60. Pure rules are in `sadLogic.ts`; the transaction is in `applySadEvent.ts`.
 
 1. **New, not-removed 😢:**
-   - `count` goes up by 1 in its week.
-   - If `count ≥ 3 × (consequencesActive + 1)`, the transaction creates `consequences/{sadEventId}` with status `due`, and `consequencesActive` goes up by 1.
+   - `count` goes up by 1 in the week of its `localDate`.
+   - If `count ≥ 3 × (consequencesActive + 1)`, the transaction creates `consequences/{sadEventId}` (`due`), and `consequencesActive` goes up by 1.
 2. **Removed 😢 that was counted:**
    - `count` goes down by 1.
-   - If `count < 3 × consequencesActive`, the **most recent not-completed** consequence of that week is set to `cancelled` (with `cancelledBecauseOf`), and `consequencesActive` goes down by 1.
-   - If every consequence of that week is already `completed`, nothing is cancelled. Completed consequences **stay in history** (D54).
-3. **Removed before it was counted:** mark it `neverCounted`; nothing changes.
-4. **Hearts and money are never touched.** No compensatory entries are created (D54).
+   - If `count < 3 × consequencesActive`, the **most recent not-completed** consequence of that week becomes `cancelled` (with `cancelledBecauseOf`), and `consequencesActive` goes down by 1.
+   - Completed consequences are never cancelled; they stay in history (D54).
+3. **Removed before it was counted:** marked `neverCounted`; nothing changes.
+4. **Hearts and money are never touched** (tested).
 
-*Derived implementation rule:* a **completed** consequence keeps "using up" its group of three, which is why it stays in `consequencesActive`.
-So if a correction drops the count from 3 to 2 after a completed tablet-free day, and later the count returns to 3, **no second consequence** is created for that same group.
-Only reaching 6 creates the next one. This follows from D51 (no duplicate consequences) and D54 (completed consequences stay).
-Confirm it during the Phase 2 review.
+*Derived rule (I27):* a completed consequence keeps "using up" its group of three, so a correction followed by a recount to 3 creates no duplicate.
+The next consequence comes at 6. This is tested; confirm it in real use.
 
-**Security rules (to add)**
-
-- Parents read `sadWeeks` and `consequences`.
-- Parents may only:
-  - set or change `scheduledDate` while the status is `due` or `scheduled`,
-  - set `completed` with `completedAt == request.time` and `completedBy == uid`.
-- Parents can't create, cancel or delete consequences, and can't write `sadWeeks`.
-- Children get **no read access at all**.
-
-**Parent UI data**
-
-- **Banner (D56):** a live query on `consequences` with status `due` or `scheduled`, shown prominently on both parent phones, for example
-  "נעמי הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("Naomi has reached 3 sad faces. One tablet-free day is due.")
-  It's in-app only, with **no push notifications or Firebase Cloud Messaging**.
-- **"Last 😢: who, when" hint (D59):** the newest non-removed record from `sadEvents` (`childId` + `createdAt desc`, an index that already exists),
-  shown like "Last ❤️". It doesn't block new entries.
-- **Weekly count:** read from `sadWeeks/{childId}_{currentWeekId}`.
-
-**Tests to add**
-
-- Rules: children can't read; parents can't create, cancel or skip states.
-- Counting:
-  - exactly once under retries and concurrency,
-  - the week boundary at Sunday 00:00 Israel time,
-  - the 3rd and 6th 😢,
-  - removal cancelling a due or scheduled consequence,
-  - removal after completion keeping it,
-  - no duplicates after a correction and recount,
-  - pending consequences visible after the week changes.
+**Parent UI:**
+- A banner from a live query on consequences with status `due` or `scheduled`, on both parent phones, in-app only (no push, D56).
+- Date chips (today plus 6 days) to choose the tablet-free day.
+- A **Completed** button once that day has arrived.
+- On each child card: the **"Last 😢: who, when"** hint (D59) and "😢 this week: N" from `sadWeeks`.
 
 ## 5. Authentication ✅
 
@@ -243,8 +244,17 @@ Confirm it during the Phase 2 review.
 | `sadEvents/{id}` | read; create; note-edit; one-time removal | ❌ **never** | ❌ |
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
+| `tasks/{id}` | read (written by bootstrap) | read **own** | ❌ |
+| `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, a weekday it's due, not Saturday, not before its start, ID must match the fields | read **own** | ❌ |
+| `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
+| `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
+| `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
+| `sadWeeks/{id}` | read | ❌ **never** | ❌ |
+| `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, stamped with uid and server time | ❌ **never** | ❌ |
 | delete anything | ❌ | ❌ | ❌ |
-| 🔜 `sadWeeks`, `consequences` (Phase 2, §4.5) | read; set the tablet-free date and mark Completed only | ❌ **never** | ❌ |
+
+Date checks in the rules turn `YYYY-MM-DD` into a timestamp (`timestamp.date`) and use `dayOfWeek()`. "Paid weeks are locked" compares
+the date with `summaries/{childId}.paidThrough`; ISO date strings compare correctly as text.
 
 Create validation for hearts and 😢:
 - The ID matches `^[A-Za-z0-9_-]{8,64}$`.
@@ -259,7 +269,15 @@ A second create with the same ID counts as an update and is rejected.
 
 ## 7. Cloud Functions ✅
 
-`onHeartWritten`: `onDocumentWritten('families/{familyId}/hearts/{heartId}')`, `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB.
+Four `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
+transaction and uses server markers, so it is idempotent.
+
+| Trigger | Collection | Work |
+|---|---|---|
+| `onHeartWritten` | `hearts` | `applyHeart`: progress, lifetime, family choice at 20 (below) |
+| `onSadEventWritten` | `sadEvents` | `applySadEvent`: weekly count, consequences, cancellation (§4.5) |
+| `onMoneyEntryWritten` | `moneyEntries` | `applyMoneyEntry`: apply or reject; the wallet never goes below 0 (§4.4) |
+| `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: recalculate, credit once, lock the period (§4.4) |
 
 `applyHeart(db, familyId, heartId)` runs **one Firestore transaction**:
 1. Read the heart, `summaries/{childId}` and `settings/config`.
@@ -284,9 +302,11 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 - ✅ Records not yet synced show **"ממתין לסנכרון"** ("waiting to sync") in parent history.
 - Progress and rewards update **only after the server processes the heart**, so an offline phone won't show the new progress until it reconnects.
 - ✅ Sign-in state and role claims survive restarts without network (cached ID token).
-- 🔜 The 19:30 reminders are planned as **local scheduled notifications**, so they don't need internet.
-- 🔜 Weekly 😢 counts and "consequence due" records (Phase 2, §4.5) would update only after the server processes a synced 😢,
-  just like heart progress. The one-tap recording itself works offline today.
+- ✅ Task confirmations, excused days, purchases, bonuses, corrections and weekly-pay requests are queued offline too.
+  Money entries show "בעיבוד…" ("processing") until the server has applied or rejected them.
+  A purchase recorded offline can still be **rejected** later if the balance turns out to be too low.
+- ✅ The 19:30 reminders are **local scheduled notifications** on the tablet, so they don't need internet.
+- Weekly 😢 counts and "consequence due" records update only after the server processes a synced 😢, just like heart progress.
 
 ## 9. Transactions, idempotency and duplicate protection
 
@@ -299,16 +319,22 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 | Both parents recording the same real-world moment | Not technically preventable. The UI shows "Last ❤️: who, when" on each card. |
 | Undo racing with the server | Removal before counting gives `neverApplied`; after counting, an exactly-once reversal |
 | Reward created twice | Reward ID = completing heart's ID, created with `tx.create` |
-| 🔜 Weekly payout twice | Fixed `weeklyPayouts/{childId}_{periodId}` ID (planned) |
-| 🔜 Negative wallet | Server-side check inside a transaction (planned) |
-| 🔜 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; completed consequences keep using up their group of three (Phase 2, §4.5) |
+| Weekly payout twice | Fixed `weeklyPayouts/{childId}_{friday}` ID (rules allow one create), and the server's `status` marker |
+| Negative wallet | Server-side check inside a transaction; concurrent purchases are serialised (tested: 3 at once, 1 rejected) |
+| 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; completed consequences keep using up their group of three (§4.5) |
+| Task marked twice | One `taskDone` document per child, day and task; correcting overwrites `done` |
+| Changing a paid week | Rules reject `taskDone` / `excusedDays` writes on or before `paidThrough` |
 
 ## 10. Localisation and RTL
 
 - ✅ `src/i18n/index.ts`: a typed Hebrew dictionary and `t(key, params)`. A Russian dictionary with the same keys is planned for Phase 3.
 - ✅ `app.config.ts` sets `expo-localization` with `supportsRTL: true, forcesRTL: true`, so Android starts right-to-left on first launch.
 - ✅ Layout follows the direction automatically (rows start on the right). Avoid `textAlign: 'left'/'right'` because Android swaps them in RTL.
-  Latin input fields (email, password) set `writingDirection: 'ltr'`.
+  Latin input fields (email, password, amount) set `writingDirection: 'ltr'`.
+- ✅ Bidirectional-text details:
+  - date ranges use an ASCII hyphen (`20.11-26.11`), because an en dash is bidi-neutral and swaps the dates inside Hebrew;
+  - amounts are wrapped in Unicode isolates (LRI…PDI), so "−13 ₪" stays together;
+  - subtitles start with a Hebrew word, so alignment never depends on a leading number.
 - 🔜 Russian (LTR) needs a **runtime** direction switch and an app reload. With `forcesRTL: true` the native side always forces RTL, so Phase 3 must change this.
 
 ## 11. Dates and time ✅
@@ -323,7 +349,7 @@ It doesn't depend on Hermes' `Intl` support or the device time zone. Tested for 
 
 - `app.config.ts` reads the Firebase config file from `process.env.GOOGLE_SERVICES_JSON` (an EAS file environment variable) or `./google-services.json` (local, gitignored).
 - Config plugins: `expo-router`, `expo-font`, `expo-build-properties`, `expo-splash-screen`, `expo-localization`,
-  `@react-native-firebase/app`, `@react-native-firebase/auth`.
+  `@react-native-firebase/app`, `@react-native-firebase/auth`, `expo-notifications` (adds the Android 13+ notification permission).
 - `eas.json` has two profiles:
   - `development`: a dev client APK for live development with `npx expo start --dev-client`,
   - `preview`: a standalone APK for the family's devices.
@@ -333,10 +359,11 @@ It doesn't depend on Hermes' `Intl` support or the device time zone. Tested for 
 
 | Suite | Runner | Needs |
 |---|---|---|
-| `src/lib/dates.test.ts` | Jest (`jest-expo` preset) | nothing |
-| `functions/test/unit/heartLogic.test.ts` | Vitest | nothing |
-| `functions/test/rules.test.ts` | Vitest + `@firebase/rules-unit-testing` | Firestore emulator (Java 21+) |
-| `functions/test/hearts.test.ts` | Vitest + Admin SDK against the emulator, calling `applyHeart` directly | Firestore emulator |
+| `src/lib/dates.test.ts`, `src/lib/money.test.ts` | Jest (`jest-expo` preset) | nothing |
+| `functions/test/unit/heartLogic.test.ts`, `unit/sadLogic.test.ts`, `unit/week.test.ts` | Vitest | nothing |
+| `functions/test/rules.test.ts` (Phase 1), `rules.phase2.test.ts` (Phase 2) | Vitest + `@firebase/rules-unit-testing` | Firestore emulator (Java 21+) |
+| `functions/test/hearts.test.ts` | Vitest + Admin SDK, calling `applyHeart` directly | Firestore emulator |
+| `functions/test/phase2.test.ts` | Vitest + Admin SDK, calling `applySadEvent`, `applyMoneyEntry`, `applyPayout` directly | Firestore emulator |
 
 `npm test` in `functions/` builds and then runs everything under `firebase emulators:exec --only firestore --project demo-family-rewards`.
 The `demo-` prefix guarantees no real Firebase project is touched.

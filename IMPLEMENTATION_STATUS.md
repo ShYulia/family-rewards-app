@@ -1,144 +1,151 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 (sad-face consequence system fully specified for Phase 2; Q12–Q18 resolved) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code commit `21028ff`_
+_Last updated: 27 November 2026 · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code in the commit after `0cd99fd`_
 
 ## Summary
 
 | Phase | Scope | Status |
 |---|---|---|
-| **1** | Project setup and architecture, Firebase configuration, authentication and security rules, parent heart-awarding interface, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally.** ⚠️ **Not yet run against a real Firebase project or on a real Android device.** |
-| **2** | Weekly calendar, daily recurring tasks, Friday allowance, money ledger and spending, local 19:30 tablet notifications, **weekly 😢 count and tablet-free-day consequence** (PRODUCT_SPEC §3.4) | ⏳ Not started: no code, no tests. Waits for your authorisation and the open decision on the payment period (Q1). |
-| **3** | Family activity scheduling, Russian, visual polish (icon, splash, animations), APK installation guide, testing and fixes | ⏳ Not started |
+| **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
+| **2** | Weekly calendar, daily tasks (binary), Friday pocket money (Friday→Thursday period), money ledger and purchases, 19:30 tablet reminders, **weekly 😢 count and tablet-free-day consequence** | ✅ **Code complete and tested locally** |
+| **3** | Family activity scheduling, Russian, visual polish (icon, splash), APK installation guide, testing and fixes | ⏳ Not started |
 
-> **Nothing has been deployed.** No Firebase project has been created, and no APK has been built or installed.
-> Every test so far ran locally, against the Firebase **emulator** with a `demo-` project ID.
-
----
-
-## Phase 1 — what the code does
-
-### Accounts and roles
-- [x] Four separate accounts (two parents, two tablets) created by `functions/scripts/bootstrap.ts`, which also sets the role claims.
-- [x] Email + password sign-in screen (`src/app/sign-in.tsx`); sessions persist on each device.
-- [x] Each device is routed automatically to the parent or child experience (`src/app/index.tsx`), with role guards on both sections.
-- [x] Accounts without role claims see a "החשבון עדיין לא הוגדר" ("account not set up yet") message with a sign-out button.
-- [x] The app opens offline using the cached token.
-- [x] Sign-out: tap the butterfly on the parent home screen, or long-press the greeting for 3 s on a tablet. Both ask for confirmation.
-
-### Parent phone
-- [x] Home screen with one card per child: progress "N מתוך 20" ("N of 20"), a progress bar, "Last ❤️: who, when", and big ❤️ and 😢 buttons.
-- [x] One tap records a heart; a heart floats up from the button.
-- [x] One tap records 😢.
-- [x] Bar after each tap, visible ~9 s, with **Add note** (opens a note sheet) and **Undo**.
-- [x] A second tap within 1.2 s on the same button is ignored.
-- [x] Banner listing earned family choices waiting to be planned.
-- [x] Per-child history screen (`/parent/child/[childId]`):
-  - lifetime hearts, choices earned, current progress,
-  - tabs for hearts and 😢 (parents only),
-  - edit a note, remove a record with an optional reason,
-  - removed records stay visible, crossed out, with who removed them and why,
-  - unsynced records show "ממתין לסנכרון" ("waiting to sync").
-
-**What Phase 1 does — and doesn't do — for 😢**
-
-| Implemented ✅ | Not implemented ❌ (planned for Phase 2, PRODUCT_SPEC §3.4) |
-|---|---|
-| One-tap 😢 with an optional note (parent only) | Weekly 😢 counter per child (Sunday–Saturday, Israel time) |
-| Stored in a separate `sadEvents` collection that **children can never read** (rule-tested) | Automatic weekly reset at the start of Sunday |
-| Undo, and removal with reason, who removed it and when; nothing deleted | Threshold of 3 → "consequence due" record |
-| Never affects hearts or money (no code connects them) | In-app "consequence due" banner on both parent phones (no push) |
-| Parent history tab "עצוב (רק להורים)" ("Sad, parents only") | Selecting the tablet-free date and marking it Completed; pending consequences surviving the weekly reset; automatic cancellation after a correction |
-| 1.2 s double-tap guard on the 😢 button | Counting continuing after a consequence (6, 9, …); duplicate-consequence protection |
-| Children's tablets show and receive nothing about 😢 | "Last 😢: who, when" hint on each child's card |
-
-### Child tablet
-- [x] Greeting with flower and butterfly art.
-- [x] **Heart garden**: 20 heart slots that fill right-to-left. A new heart pops in.
-- [x] "עוד N לבבות לבחירה משפחתית!" ("N more hearts to a family choice!") and the lifetime total.
-- [x] Recent hearts (up to 12 shown) with the parents' notes, who gave each and when. Removed hearts are hidden.
-- [x] "הבחירות המשפחתיות שלי" ("My family choices") card for earned rewards that aren't done yet.
-- [x] **Celebration** (falling butterflies, flowers and hearts, a beating heart) once per newly earned reward on that tablet.
-- [x] Two-column layout on wide tablets, a single column on narrow screens.
-- [x] 😢 records are never requested or shown.
-
-### Server and security
-- [x] `firestore.rules`: see the authorisation table in [ARCHITECTURE.md](ARCHITECTURE.md#6-authorisation--security-rules-).
-- [x] Cloud Function `onHeartWritten` → `applyHeart()`:
-  - transactional and idempotent counting,
-  - at 20 hearts: automatic reward and progress reset to 0,
-  - removal reverses a heart exactly once,
-  - earned rewards are never revoked.
-- [x] Composite indexes for all app queries (`firestore.indexes.json`).
-- [x] Bootstrap script: idempotent, never resets balances, prints new passwords once, `--reset-password` option.
-
-### Design and localisation
-- [x] Hebrew UI, right-to-left forced natively from the first launch. Feminine forms in child texts.
-- [x] Pastel theme, the Rubik font, and hand-made SVG hearts, flowers and butterflies with softly floating background decorations.
-- [x] Israel-time date logic (`src/lib/dates.ts`).
-
-### Build configuration
-- [x] `app.config.ts` (Android package `app.familyrewards.home`, plugins, RTL, Firebase config path).
-- [x] `eas.json` (`development` and `preview` APK profiles).
-- [x] `.gitignore` excludes `google-services.json`, `.firebaserc`, `*.local.json`, service-account files and `.env`.
+> ⚠️ **Nothing has been deployed.** No Firebase project exists yet, and no APK has been built or installed.
+> All tests run locally against the Firebase **emulator** with `demo-` project IDs. The screenshots come from a temporary browser preview with sample data.
+> **The first real test happens on your PC and devices**, following [SETUP_GUIDE.md](SETUP_GUIDE.md).
 
 ---
 
-## Verification performed
+## Phase 1 — hearts, accounts, security ✅
 
-All checks were run on 27 November 2026 in the development container (Linux, Node 22, Java 21).
+- **Accounts:**
+  - Four separate accounts with role claims, set only by the bootstrap script.
+  - Email + password sign-in; sessions persist and work offline.
+  - Role guards on both the parent and child sections.
+- **Parent:**
+  - One-tap ❤️ / 😢, with a floating-heart animation and a 1.2 s double-tap guard.
+  - A ~9 s bar with **Add note** and **Undo**; "Last ❤️: who, when".
+  - Waiting family-choice banner; per-child history with note editing and removal with a reason.
+- **Child:**
+  - Heart garden of 20, lifetime total, recent hearts with notes, earned family choices.
+  - A one-time celebration per reward. 😢 is never shown.
+- **Server:** `onHeartWritten` → `applyHeart`: transactional, idempotent, an automatic reward at 20 with a reset to 0; rewards are never revoked.
+- **Design:** Hebrew RTL forced natively, pastel theme, the Rubik font, SVG hearts, flowers and butterflies, floating decorations.
+
+## Phase 2 — what the code does ✅
+
+### Household tasks and weekly calendar
+- [x] Tasks come from the family setup file (`functions/scripts/family.example.json` → `family.local.json`) via the bootstrap script:
+  - Arbel: "Unload the dishwasher" and "Check and tidy the playroom" (19:30),
+  - Naomi: **one** combined task, "Check and tidy the living room and the bedroom" (19:30),
+  - all Sunday–Friday.
+- [x] Each task is strictly **Done / Not done**. Only parents toggle it.
+  - On the parent card for today; in the calendar for any past day.
+  - The check mark bounces when a task is done.
+- [x] **Excused day** toggle in the calendar (sick, holiday, trip): that day's tasks don't count.
+- [x] **Weekly calendar**, Sunday → Saturday, with "previous" and "next" week buttons.
+  - Each day shows hearts, task dots, a flower for a completed day, a lavender flower for an excused day and a pink flower on Saturday.
+  - Today has a butterfly. Parents also see the 😢 count.
+- [x] Selecting a day shows its tasks, hearts with notes, and 😢 (parents only).
+- [x] Corrections to past days are possible **until that week is paid**. After that the rules lock them, and the UI says so.
+
+### Pocket money
+- [x] **Pay period Friday → Thursday (D61).**
+  - From Friday on, the parent home shows a **weekly-pay banner** per child: "Naomi: 5/6 tasks ← 17 ₪", with the covered dates (for example 20.11-26.11).
+  - A confirmation dialog shows the amount and the period.
+- [x] The **server recalculates** the amount (`20 × completed ÷ expected`, whole shekels, half up), credits it **exactly once**, writes a history entry,
+  and **locks** the period (`paidThrough`).
+- [x] Purchases (a description is required), bonuses, and corrections (add or subtract, a reason is required).
+  - The server applies them in a transaction. **The balance can never go below 0**: such an entry is kept, marked rejected, and the parent sees why.
+- [x] The balance and the next payment (for example "Friday 27.11, for the tasks of 20.11-26.11") are shown on both parent and child screens.
+- [x] **Children see** their balance plus a simple history (D64). Rejected entries are hidden from them.
+
+### Weekly 😢 count and consequence (PRODUCT_SPEC §3.4)
+- [x] Server-side, exactly-once counting per child, by the **week the 😢 was recorded** (Sunday–Saturday, Israel time).
+  A new week starts a new count automatically.
+- [x] At 3 (then 6, 9, …): a consequence is created, **"one day without a tablet"**, which can never be duplicated.
+- [x] A **prominent in-app banner on both parent phones**: "נעמי הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("Naomi has reached 3 sad faces. One tablet-free day is due.")
+  - It notes that school use is allowed and that the app doesn't block the tablet.
+- [x] Parents **pick the day** (chips for today plus 6 days; the day can be changed) and **mark it "התקיים ✓"** (took place) once that day has arrived.
+  An unfinished consequence stays pending across weeks.
+- [x] Removing a mistaken 😢:
+  - the count is corrected;
+  - if it drops below the threshold, the latest **not-completed** consequence is **cancelled automatically**;
+  - completed ones stay; full audit trail; no compensation.
+- [x] The parent card shows **"😢 השבוע: N"** ("😢 this week: N") and **"עצוב אחרון: אבא, לפני 15 דק׳"** ("Last 😢: Dad, 15 min ago"). Nothing is blocked automatically.
+- [x] Children can't read any of it, and their tablets get no negative notifications. Hearts and money are never touched.
+
+### 19:30 reminders
+- [x] Local scheduled notifications on the **child tablets only**, **Sunday–Friday at 19:30**, with the default sound and an Android channel.
+  - Title: "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋"); the body names the room(s).
+- [x] Permission is requested on Android 13+. Reminders are rescheduled whenever the child's app opens and cancelled on sign-out. They work offline.
+
+### Tablet layout
+- [x] Three large tabs: **הלבבות שלי · השבוע שלי · הכסף שלי** (my hearts · my week · my money).
+- [x] The home tab adds "המשימות שלי היום" ("my tasks today"), read-only: "בוצע! 🌟" ("done!") or "עוד לא" ("not yet").
+
+### Parent per-child screen
+- [x] Three tabs: **שבוע · כסף · היסטוריה** (week · money · history).
+
+---
+
+## Verification performed (27 November 2026, Linux container, Node 22, Java 21)
 
 | Check | Result |
 |---|---|
-| App TypeScript (`npx tsc --noEmit`) | ✅ passes |
-| App unit tests (`npm test`, Jest): Israel-time dates, 6 tests | ✅ 6/6 |
-| Functions TypeScript (`npm run typecheck` in `functions/`) | ✅ passes |
-| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **40/40** |
-| — security rules (`test/rules.test.ts`) | ✅ 24 |
-| — heart accounting against the emulator (`test/hearts.test.ts`) | ✅ 7 |
-| — pure heart logic (`test/unit/heartLogic.test.ts`) | ✅ 9 |
-| Rules tests catch a real hole: `sadEvents` read was deliberately loosened to all family members | ✅ the test failed as expected; the rule was restored |
-| Android JavaScript bundle (`npx expo export --platform android`) | ✅ compiles to Hermes bytecode (~4.1 MB) |
-| Native Android project generation (`npx expo prebuild`, with a dummy Firebase config, then deleted) | ✅ plugins apply; `supportsRtl="true"` and `ExpoLocalization_forcesRTL=true` confirmed |
-| Visual check in a temporary browser preview with sample data (mock files removed afterwards) | ✅ screenshots in `docs/screenshots/` |
+| Fresh install from lockfiles (`npm ci`, root and `functions/`) | ✅ |
+| App TypeScript (`npx tsc --noEmit`) | ✅ |
+| App lint (`npm run lint` → `expo lint`, ESLint now configured) | ✅ 0 problems |
+| App unit tests (`npm test`): Israel dates 6, money formatting 2 | ✅ **8/8** |
+| Functions TypeScript (`npm run typecheck`) | ✅ |
+| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **105/105** |
+| — Phase 1 security rules (`rules.test.ts`) | ✅ 24 |
+| — Phase 2 security rules (`rules.phase2.test.ts`) | ✅ 20 |
+| — heart accounting on the emulator (`hearts.test.ts`) | ✅ 7 |
+| — sad faces, money, weekly pay on the emulator (`phase2.test.ts`) | ✅ 20 |
+| — pure logic: hearts 9, sad faces 7, week and payout 18 (`unit/`) | ✅ 34 |
+| Rules tests catch real holes: (a) `sadEvents` readable by children (Phase 1); (b) paid-week lock removed, and children allowed to read consequences (Phase 2) | ✅ each weakened rule made a test fail; rules restored |
+| Android JS bundle (`expo export --platform android`), including the shared `@shared/week` logic | ✅ Hermes bytecode ~4.3 MB |
+| Native Android generation (`expo prebuild`, dummy Firebase file, deleted afterwards) | ✅ plugins apply; RTL forced; `POST_NOTIFICATIONS` permission present |
+| Visual check in a temporary browser preview with sample data (mocks removed afterwards) | ✅ Screenshots in `docs/screenshots/`. Several RTL fixes made from it (date ranges, amounts, arrows, alignment). |
 
-What the backend tests cover:
+What the Phase 2 backend tests cover:
 
-**Security rules (24 tests)**
-- parents create valid hearts, with or without a note
-- the same ID can't be written twice
-- a parent can't impersonate the other parent or set server fields
-- invalid child, date, note length, client clock and ID are rejected
-- children, strangers and signed-out users can't award hearts
-- removal works only once, and history is kept
-- notes can't be edited after removal
-- records can't be moved to another child or deleted
-- children can't edit or remove anything
-- a child reads only her own hearts, summary, rewards and profile
-- children can never read 😢, even their own
-- nobody writes summaries or rewards from the app, parents included
-- members and settings are read-only
+**Weekly pay**
+- the Friday→Thursday period (a Friday's own task and Saturday are ignored)
+- 5/6 → 17 ₪ and 12/12 → 20 ₪
+- excused days, credited exactly once, period locked, added to the existing balance
+- non-Friday requests rejected
 
-**Heart accounting (7 tests)**
-- exactly-once counting under repeated triggers
-- the reward at 20 hearts and the restart at 0
-- children counted independently
-- a removed heart is reversed once
-- a heart undone before the server processed it is never counted
-- removing the 20th heart doesn't revoke the reward
-- 8 simultaneous hearts are counted correctly
+**Money**
+- bonuses and purchases
+- never below zero (including negative corrections)
+- three simultaneous purchases → exactly one rejected
+- invalid amounts, exactly-once processing
 
----
+**Sad faces**
+- the consequence at the 3rd 😢 in a Sunday–Saturday week, a new count from Sunday, the next consequence only at 6
+- children counted independently, counted exactly once
+- removal cancels a scheduled consequence, a completed one stays, and a recount creates no duplicate
+- removal before counting is ignored, hearts and money untouched, 6 concurrent 😢 → exactly 2 consequences
+
+**Rules**
+- tasks: child-own reads; only parents confirm; no Saturdays, wrong IDs, other children's tasks or days before the start; paid weeks locked
+- excused days
+- money: types, notes, amounts; no `weekly` or status from phones; no edit or delete; child-own history
+- payouts: Fridays only, not future, once, no amount from the phone
+- consequences: children can't read; parents can only schedule or complete; can't create, cancel or delete
 
 ## Not verified yet (honest list)
 
-- ❌ **No real Firebase project.** The rules, indexes and functions have never been deployed. Sign-in against real Firebase Auth is untested.
-- ❌ **No real Android device or emulator.** The app hasn't run on Android; animations, fonts, RTL rendering, keyboard behaviour and performance are unverified on device.
-- ❌ **The Cloud Function trigger wiring wasn't exercised end to end.** The container's network proxy blocked the Functions emulator from registering with the Firestore emulator.
-  `applyHeart()`, the code the trigger runs, is fully tested directly. The trigger itself is a 5-line wrapper. Expect it to work on a normal PC, but it is unverified.
-- ❌ **No EAS build yet.** `eas init` and `eas build` have never been run for this project.
-- ❌ **The bootstrap script has never run** against real Firebase or the Auth emulator.
-- ❌ **Lint wasn't run.** `AGENTS.md` asks for `npx expo lint`, but ESLint isn't configured. Running it the first time would generate a config; that is planned for Phase 2.
-- ❌ **Expo documentation couldn't be fetched** from the container (network policy). Expo, React Native and Firebase APIs were checked against the installed packages' source and type definitions instead.
+- ❌ **No real Firebase project.** Rules, indexes and the four functions have never been deployed. Sign-in against real Auth is untested.
+- ❌ **No real Android device.** Nothing has been checked on a device: rendering, RTL, fonts, animations, keyboard, permissions,
+  **19:30 notification delivery and sound**, offline sync, tablet layouts.
+- ❌ **Triggers end to end.** In this container the Functions emulator couldn't register with the Firestore emulator (a network proxy limitation).
+  All four `apply*` functions are tested directly; the triggers are thin wrappers around them.
+- ❌ **Bootstrap script** (now including tasks) has never run against real Firebase or the Auth emulator.
+- ❌ **No EAS build** yet.
+- ❌ **Expo docs** couldn't be fetched from the container. APIs were checked against the installed package sources and types.
 
 ---
 
@@ -147,56 +154,37 @@ What the backend tests cover:
 | # | Limitation | Impact / plan |
 |---|---|---|
 | L1 | RTL is forced natively (`forcesRTL: true`). | Russian (LTR) in Phase 3 needs a runtime direction switch and reload. |
-| L2 | Family choices can only be **listed**. Parents can't yet record the activity, date or completion; the rules block all client writes to `familyChoices`. | Phase 3 adds parent scheduling, with new rules and tests. |
-| L3 | If a write is rejected (for example rules not deployed), the app only logs a console warning. The record stays "waiting to sync" in history. | Consider a visible error in Phase 2/3. |
-| L4 | The celebration's "already seen" memory is per device (AsyncStorage). Reinstalling or clearing app data shows it again for rewards still waiting. | Acceptable. |
-| L5 | Removing a heart after progress has reset clamps progress at 0. Summaries are maintained incrementally; there is no "rebuild from history" tool. | Acceptable for now. A recompute tool could be added if ever needed. |
-| L6 | Progress and rewards update only after the server processes a heart; an offline phone shows the new heart in history but not the new progress. | By design: totals are server-only. |
-| L7 | `localDate` comes from the device clock (converted to Israel time). A device with a wrong clock records the wrong day. | Keep automatic time enabled on all devices. |
-| L8 | A role change by the bootstrap script needs the app to restart or the user to sign in again before it takes effect. | Documented in SETUP_GUIDE. |
-| L9 | Sign-out controls are deliberately hidden (butterfly tap, 3-second long press). | Intentional, so children don't sign out by accident. |
-| L10 | Two parents can still record the same real-world moment twice. | Mitigated by the "Last ❤️: who, when" hint; can't be fully prevented. |
-| L11 | App icon, adaptive icon and splash image are the Expo template placeholders. | Phase 3 visual polish. |
-| L12 | The heart threshold lives in `settings/config` (default 20), with no in-app editor. | Matches the spec (fixed at 20). |
-| L13 | `npm audit` reports 29 issues in the app's dependency tree (22 moderate, 7 high) and 18 in `functions/` (13 moderate, 5 high), mostly from build and CLI tooling. | Not reviewed yet. Don't run `npm audit fix --force`: it would break SDK-matched versions. Review in Phase 2. |
-| L14 | Use `npm ci`, not `npm install`, for a clean install. The lockfile pins the Jest preset that `jest-expo` needs. | — |
-| L15 | Windows: the `predeploy` hook in `firebase.json` uses `$RESOURCE_DIR`. | firebase-tools runs hooks through `cross-env-shell`, which translates this on Windows, so no change is needed. (Checked in the firebase-tools source, not on a Windows machine.) |
-| L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build for live development. |
-| L17 | 😢 records aren't processed by any server logic: there are no weekly counts, consequences or banners yet. The parent card shows "Last ❤️" but no "Last 😢". | Phase 2 (PRODUCT_SPEC §3.4, ARCHITECTURE §4.5). |
+| L2 | Family choices can only be **listed**; scheduling the activity is Phase 3. | Phase 3. |
+| L3 | If the server rejects a write (for example rules not deployed), the app only logs a console warning. Hearts stay "waiting to sync"; money entries show "processing". | Consider a visible error later. |
+| L4 | The celebration's "already seen" memory is per device. Reinstalling shows it again for rewards still waiting. | Acceptable. |
+| L5 | Summaries are maintained incrementally (hearts, money). There is no "rebuild from history" tool. | Could be added if ever needed. |
+| L6 | Progress, balances, 😢 counts and consequences update only after the server processes a synced record. An offline purchase may be rejected later. | By design: totals are server-only. |
+| L7 | `localDate`, today's tasks and the 19:30 reminders use the **device clock**. A wrong clock or time zone gives wrong days and times. | Keep automatic date and time (Israel) on all devices. |
+| L8 | A role change by the bootstrap script needs an app restart or a new sign-in. | Documented in SETUP_GUIDE. |
+| L9 | Sign-out controls are deliberately hidden (butterfly tap, 3 s long press). | Intentional. |
+| L10 | Two parents can still record the same moment twice. | "Last ❤️" and "Last 😢" hints; can't be fully prevented. |
+| L11 | App icon, adaptive icon and splash are the Expo template placeholders. | Phase 3. |
+| L12 | The heart threshold (20) and weekly maximum (20 ₪) live in `settings/config` (from the setup file). No in-app editor. | Matches the spec. |
+| L13 | `npm audit`: 29 issues in the app tree (22 moderate, 7 high) and 18 in `functions/` (13 moderate, 5 high), mostly build and CLI tooling. | Not reviewed. Don't run `npm audit fix --force`, which would break SDK-matched versions. |
+| L14 | Use `npm ci` for a clean install. | — |
+| L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | Checked in source, not on Windows. |
+| L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build. |
+| L17 | The weekly-pay banner looks back **three Fridays**. An older unpaid week won't be offered; once a newer week is paid, older days are locked anyway. | Confirm each Friday (or within three weeks). |
+| L18 | Tasks have no in-app editor (I21). Changing tasks means editing the setup file and re-running bootstrap. | Matches "keep it simple"; revisit if needed. |
+| L19 | The reminder uses the default notification sound, not a custom "gentle" sound file. | Could be added in Phase 3 polish. |
+| L20 | The tablet-free date can be picked from today to 6 days ahead. Completing it is offered once that date has arrived. | Simple by design (I26). |
 
 ---
 
 ## Remaining work
 
-### Before Phase 2 — family decisions
-- **Q1 (blocking):** the exact accounting period for the Friday payment.
-- Q2–Q8 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume): excused days, reminder on Saturday, the dishwasher reminder,
-  the child's money history, task management scope, mid-week task changes.
-- Q9–Q11 are for Phase 3. Q12–Q18 (sad-face consequences) are **resolved** (D54–D60).
+### Next — first real deployment (on your PC, following [SETUP_GUIDE.md](SETUP_GUIDE.md))
+1. Create the Firebase project; deploy rules, indexes and the four functions; run the bootstrap (it now also creates the tasks).
+2. Build a preview APK, install it on the four devices, allow notifications on the tablets, and run the manual checklist (SETUP_GUIDE Part 11).
+3. Report problems so they can be fixed before Phase 3.
 
-### Before or alongside Phase 2 — first real deployment (on your PC, following [SETUP_GUIDE.md](SETUP_GUIDE.md))
-1. Create the Firebase project, deploy rules, indexes and functions, and run the bootstrap.
-2. Build a preview APK, install it on the four devices, and run the manual test checklist (SETUP_GUIDE §11).
-3. Report any problems so they can be fixed before Phase 2 builds on top.
-
-### Phase 2 (not started)
-- Tasks: Arbel's two tasks and Naomi's one combined task, Sunday–Friday, binary Done / Not Done, parent confirmation and corrections until payout.
-- Weekly calendar (Sunday–Saturday, week navigation, decorated day cells, day details, 😢 for parents only).
-- Money ledger: weekly payment, purchases, bonuses, corrections; server-enforced non-negative balance; full history.
-- Friday weekly payment: automatic calculation `20 × completed ÷ expected`, rounded; confirmed once by a parent; the covered period shown clearly (**after Q1**).
-- Local scheduled 19:30 notifications on tablets ("הגיע הזמן לבדוק שהכול מסודר! 🦋"), with a gentle sound and permission handling.
-- **Weekly 😢 count and consequence** (PRODUCT_SPEC §3.4, design in ARCHITECTURE §4.5):
-  - server-side, exactly-once counting per child, by the week the 😢 is **recorded** (Sunday–Saturday, Israel time), with an automatic Sunday reset;
-  - at 3 😢 (then 6, 9, …), a "consequence due" record: one day without recreational tablet use, with no possible duplicates;
-  - a prominent **in-app banner** on both parent phones (no push notifications);
-  - parents **select the tablet-free date** and **mark it Completed**; unfinished consequences stay pending across weeks;
-  - removing a mistaken 😢 cancels a not-yet-completed consequence when the threshold is no longer met; completed ones stay in history; full audit trail; no compensation;
-  - a **"Last 😢: who, when"** hint on each child's card, with no automatic blocking;
-  - the app never blocks or controls the tablet; parents only; nothing on the children's tablets; 😢 stays one tap; never touches hearts or money.
-- Security rules and server tests for all of the above. Set up ESLint and run lint.
-
-### Phase 3 (not started)
-- Family activity scheduling: record the chosen activity, date, mark completed, shown on both tablets.
+### Phase 3 (not started) — open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume)
+- Family activity scheduling: record the chosen activity and date, mark it completed, show it on both tablets.
 - Russian translation and a per-device language switch (LTR/RTL).
-- Visual polish: app icon, splash, task-completed animation, refinements after real-device feedback.
+- Visual polish: app icon, splash, refinements after real-device feedback, possibly a custom gentle reminder sound.
 - APK installation and update guide, final testing and fixes.

@@ -1,0 +1,228 @@
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
+import { addDays, datesBetween, doneKey, isTaskDue, sundayOf, weekdayOf } from '@shared/week';
+import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
+import {
+  setExcused,
+  setTaskDone,
+  useDoneRange,
+  useEventsRange,
+  useExcusedRange,
+  useTasks,
+  type BehaviorEvent,
+  type Member,
+} from '@/lib/data';
+import { israelDate, israelTime, shortDate } from '@/lib/dates';
+import { colors, radius } from '@/theme';
+import { Butterfly, Flower, Heart, SadFace } from './Art';
+import { TaskList } from './TaskList';
+import { Card, Txt } from './Ui';
+
+/**
+ * Weekly calendar (Sunday–Saturday) with week navigation and details for the selected day.
+ * `parent` mode adds task toggles, excused days and sad faces; children never load sad faces.
+ */
+export function WeekView({
+  familyId,
+  childId,
+  parent,
+  uid,
+  paidThrough = '',
+  members,
+  large = false,
+}: {
+  familyId: string;
+  childId: string;
+  parent: boolean;
+  uid?: string;
+  paidThrough?: string;
+  members: Record<string, Member>;
+  large?: boolean;
+}) {
+  const today = israelDate();
+  const [weekStart, setWeekStart] = useState(sundayOf(today));
+  const [selected, setSelected] = useState(today);
+  const end = addDays(weekStart, 6);
+
+  const tasks = useTasks(familyId, childId).data;
+  const done = useDoneRange(familyId, childId, weekStart, end).data;
+  const excused = useExcusedRange(familyId, childId, weekStart, end).data;
+  const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
+  const sad = useEventsRange(familyId, childId, 'sad', weekStart, end, parent).data.filter((e) => !e.removed);
+
+  function goWeek(delta: number) {
+    const next = addDays(weekStart, 7 * delta);
+    setWeekStart(next);
+    setSelected(next <= today && today <= addDays(next, 6) ? today : next);
+  }
+
+  const dayHearts = hearts.filter((h) => h.localDate === selected);
+  const daySad = sad.filter((s) => s.localDate === selected);
+  const locked = selected <= paidThrough;
+
+  return (
+    <View style={{ gap: 12 }}>
+      <View style={styles.nav}>
+        <Pressable onPress={() => goWeek(-1)} hitSlop={10} style={styles.navButton} accessibilityRole="button">
+          <Txt weight="medium" color={colors.heart}>{t('prevWeek')}</Txt>
+        </Pressable>
+        <Txt weight="bold" size={large ? 20 : 17}>{t('weekRange', { start: shortDate(weekStart), end: shortDate(end) })}</Txt>
+        <Pressable onPress={() => goWeek(1)} hitSlop={10} style={styles.navButton} accessibilityRole="button">
+          <Txt weight="medium" color={colors.heart}>{t('nextWeek')}</Txt>
+        </Pressable>
+      </View>
+
+      <View style={styles.week}>
+        {datesBetween(weekStart, end).map((date) => {
+          const wd = weekdayOf(date);
+          const due = tasks.filter((task) => isTaskDue(task, date));
+          const doneCount = due.filter((task) => done.has(doneKey(date, task.id))).length;
+          const heartCount = hearts.filter((h) => h.localDate === date).length;
+          const sadCount = sad.filter((s) => s.localDate === date).length;
+          const isToday = date === today;
+          const isSelected = date === selected;
+          const allDone = due.length > 0 && doneCount === due.length;
+          return (
+            <Pressable
+              key={date}
+              onPress={() => setSelected(date)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${WEEKDAY_LONG[wd]} ${shortDate(date)}`}
+              style={[
+                styles.day,
+                large && styles.dayLarge,
+                wd === 6 && styles.saturday,
+                isToday && styles.today,
+                isSelected && styles.selected,
+              ]}
+            >
+              <View style={styles.dayTop}>{isToday ? <Butterfly size={large ? 22 : 16} /> : <View style={{ height: large ? 22 : 16 }} />}</View>
+              <Txt weight="bold" size={large ? 17 : 13}>{WEEKDAY_SHORT[wd]}</Txt>
+              <Txt size={large ? 15 : 12} color={colors.textSoft}>{date.slice(8)}</Txt>
+              <View style={styles.marks}>
+                {heartCount > 0 ? (
+                  <View style={styles.mark}>
+                    <Heart size={large ? 16 : 12} />
+                    <Txt size={large ? 13 : 11} weight="bold" color={colors.heart}>{heartCount}</Txt>
+                  </View>
+                ) : null}
+                {parent && sadCount > 0 ? (
+                  <View style={styles.mark}>
+                    <SadFace size={large ? 15 : 11} />
+                    <Txt size={large ? 13 : 11} weight="bold" color={colors.sad}>{sadCount}</Txt>
+                  </View>
+                ) : null}
+              </View>
+              <View style={styles.dots}>
+                {wd === 6 ? (
+                  <Flower size={large ? 16 : 12} petal={colors.rose} />
+                ) : excused.has(date) ? (
+                  <Flower size={large ? 16 : 12} petal={colors.lavender} />
+                ) : allDone ? (
+                  <Flower size={large ? 18 : 14} petal={colors.mint} />
+                ) : (
+                  due.map((task) => (
+                    <View
+                      key={task.id}
+                      style={[styles.dot, large && styles.dotLarge, done.has(doneKey(date, task.id)) && styles.dotDone]}
+                    />
+                  ))
+                )}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Animated.View key={selected} entering={FadeIn.duration(250)}>
+        <Card style={{ gap: 14 }}>
+          <Txt weight="bold" size={large ? 22 : 18}>
+            {t('dayLabel', { weekday: WEEKDAY_LONG[weekdayOf(selected)], date: shortDate(selected) })}
+          </Txt>
+
+          <View style={{ gap: 8 }}>
+            <Txt weight="bold" color={colors.textSoft}>{t('dayTasks')}</Txt>
+            <TaskList
+              tasks={tasks}
+              date={selected}
+              done={done}
+              excused={excused.has(selected)}
+              editable={parent}
+              locked={locked || selected > today}
+              lockNote={locked ? t('weekLocked') : undefined}
+              large={large}
+              onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
+            />
+            {parent && uid && !locked && selected <= today && weekdayOf(selected) !== 6 && tasks.some((task) => isTaskDue(task, selected)) ? (
+              <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={8}>
+                <Txt weight="medium" color={colors.sad}>{excused.has(selected) ? t('unexcuseDay') : t('excuseDay')}</Txt>
+              </Pressable>
+            ) : null}
+          </View>
+
+          <View style={{ gap: 8 }}>
+            <Txt weight="bold" color={colors.textSoft}>{t('dayHearts')}</Txt>
+            {dayHearts.length === 0 ? (
+              <Txt color={colors.textSoft}>{t('noHeartsDay')}</Txt>
+            ) : (
+              dayHearts.map((h) => <EventLine key={h.id} event={h} members={members} large={large} />)
+            )}
+          </View>
+
+          {parent ? (
+            <View style={{ gap: 8 }}>
+              <Txt weight="bold" color={colors.textSoft}>{t('daySad')}</Txt>
+              {daySad.length === 0 ? <Txt color={colors.textSoft}>{t('noSadDay')}</Txt> : daySad.map((s) => <EventLine key={s.id} event={s} members={members} />)}
+            </View>
+          ) : null}
+        </Card>
+      </Animated.View>
+    </View>
+  );
+}
+
+function EventLine({ event, members, large = false }: { event: BehaviorEvent; members: Record<string, Member>; large?: boolean }) {
+  return (
+    <View style={styles.event}>
+      {event.kind === 'heart' ? <Heart size={large ? 28 : 22} /> : <SadFace size={22} />}
+      <View style={{ flex: 1 }}>
+        {event.note ? <Txt size={large ? 18 : 15} weight="medium">{event.note}</Txt> : null}
+        <Txt size={large ? 15 : 13} color={colors.textSoft}>
+          {members[event.createdBy]?.displayName ?? ''}
+          {event.createdAt ? ` · ${israelTime(event.createdAt)}` : ''}
+        </Txt>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  navButton: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: radius.pill, backgroundColor: colors.heartSoft },
+  week: { flexDirection: 'row', gap: 4 },
+  day: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderRadius: radius.sm,
+    backgroundColor: colors.card,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    gap: 2,
+    minHeight: 104,
+  },
+  dayLarge: { minHeight: 140, paddingVertical: 10, borderRadius: radius.md },
+  dayTop: { alignItems: 'center' },
+  saturday: { backgroundColor: '#FFF4F7' },
+  today: { borderColor: colors.rose },
+  selected: { backgroundColor: colors.heartSoft, borderColor: colors.heart },
+  marks: { alignItems: 'center', gap: 1, minHeight: 14 },
+  mark: { flexDirection: 'row', alignItems: 'center', gap: 2 },
+  dots: { flexDirection: 'row', gap: 3, marginTop: 'auto', minHeight: 14, alignItems: 'center' },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: colors.line },
+  dotLarge: { width: 11, height: 11, borderRadius: 6 },
+  dotDone: { backgroundColor: colors.success },
+  event: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+});

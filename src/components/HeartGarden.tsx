@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import { colors } from '@/theme';
@@ -19,11 +19,14 @@ export function HeartGarden({
   size?: number;
   columns?: number;
 }) {
-  const previous = useRef(filled);
-  const popIndex = filled > previous.current ? filled - 1 : -1;
-  useEffect(() => {
-    previous.current = filled;
-  }, [filled]);
+  // Remember the previous count in state (React's "adjust state on prop change" pattern),
+  // so the newest heart can pop in.
+  const [previous, setPrevious] = useState(filled);
+  const [popIndex, setPopIndex] = useState(-1);
+  if (filled !== previous) {
+    setPrevious(filled);
+    setPopIndex(filled > previous ? filled - 1 : -1);
+  }
 
   const gap = Math.round(size * 0.22);
   return (

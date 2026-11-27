@@ -4,6 +4,9 @@ import { logger } from 'firebase-functions';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { applyHeart } from './applyHeart.js';
+import { applyMoneyEntry } from './applyMoneyEntry.js';
+import { applyPayout } from './applyPayout.js';
+import { applySadEvent } from './applySadEvent.js';
 
 initializeApp();
 
@@ -11,9 +14,11 @@ initializeApp();
 setGlobalOptions({ region: 'europe-west1', maxInstances: 2, memory: '256MiB' });
 
 /**
- * Whenever a heart is created or removed, update the child's summary (progress, lifetime
- * total, earned family choices). Retries are enabled; applyHeart is idempotent.
+ * Every trigger re-reads its document inside a transaction and records server markers, so
+ * retries (enabled) and repeated deliveries never apply anything twice.
  */
+
+/** Hearts → heart progress, lifetime total, automatic family choice at 20. */
 export const onHeartWritten = onDocumentWritten(
   { document: 'families/{familyId}/hearts/{heartId}', retry: true },
   async (event) => {
@@ -21,5 +26,38 @@ export const onHeartWritten = onDocumentWritten(
     const { familyId, heartId } = event.params;
     const result = await applyHeart(getFirestore(), familyId, heartId);
     if (result !== 'noop') logger.info('heart processed', { familyId, heartId, result });
+  },
+);
+
+/** Sad faces → weekly count and tablet-free-day consequences (parents only). */
+export const onSadEventWritten = onDocumentWritten(
+  { document: 'families/{familyId}/sadEvents/{eventId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, eventId } = event.params;
+    const result = await applySadEvent(getFirestore(), familyId, eventId);
+    if (result !== 'noop') logger.info('sad event processed', { familyId, eventId, result });
+  },
+);
+
+/** Purchases, bonuses and corrections → wallet balance (never below zero). */
+export const onMoneyEntryWritten = onDocumentWritten(
+  { document: 'families/{familyId}/moneyEntries/{entryId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, entryId } = event.params;
+    const result = await applyMoneyEntry(getFirestore(), familyId, entryId);
+    if (result !== 'noop') logger.info('money entry processed', { familyId, entryId, result });
+  },
+);
+
+/** A parent's weekly-pay confirmation → calculated payment, credited once, period locked. */
+export const onPayoutWritten = onDocumentWritten(
+  { document: 'families/{familyId}/weeklyPayouts/{payoutId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, payoutId } = event.params;
+    const result = await applyPayout(getFirestore(), familyId, payoutId);
+    if (result !== 'noop') logger.info('weekly payout processed', { familyId, payoutId, result });
   },
 );

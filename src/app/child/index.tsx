@@ -5,11 +5,27 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Butterfly, Flower, Heart } from '@/components/Art';
 import { Celebration } from '@/components/Celebration';
 import { HeartGarden } from '@/components/HeartGarden';
+import { MoneyPanel } from '@/components/MoneyPanel';
+import { Tabs } from '@/components/Tabs';
+import { TaskList } from '@/components/TaskList';
 import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
+import { WeekView } from '@/components/WeekView';
 import { t } from '@/i18n';
-import { shortDate } from '@/lib/dates';
-import { useChild, useEvents, useFamilyChoices, useHeartThreshold, useMembers, useSummary, type FamilyChoice } from '@/lib/data';
+import {
+  useChild,
+  useDoneRange,
+  useEvents,
+  useExcusedRange,
+  useFamilyChoices,
+  useHeartThreshold,
+  useMembers,
+  useSummary,
+  useTasks,
+  type FamilyChoice,
+} from '@/lib/data';
+import { israelDate, shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
+import { cancelTidyReminders, scheduleTidyReminders } from '@/lib/reminders';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { accentFor, colors, radius } from '@/theme';
 
@@ -67,6 +83,21 @@ export default function ChildHome() {
   const hearts = useEvents(familyId, id, 'heart', 30);
   const choices = useFamilyChoices(familyId, id);
   const celebration = useCelebration(id, choices.data, !choices.loading);
+  const [section, setSection] = useState<'home' | 'week' | 'money'>('home');
+  const today = israelDate();
+  const tasks = useTasks(familyId, id);
+  const doneToday = useDoneRange(familyId, id, today, today).data;
+  const excusedToday = useExcusedRange(familyId, id, today, today).data;
+
+  // 19:30 reminders (Sunday–Friday) naming the room(s) this child checks. Local, so they work offline.
+  const reminderBody = tasks.data
+    .filter((task) => task.reminder && (!task.endDate || task.endDate >= today))
+    .map((task) => task.title)
+    .join(' · ');
+  useEffect(() => {
+    if (tasks.loading) return;
+    scheduleTidyReminders(reminderBody).catch((err) => console.warn('reminders failed', err));
+  }, [reminderBody, tasks.loading]);
 
   if (child.loading || summary.loading) return <Loading />;
   if (!child.data) return <Message title={t('loadError')} body={child.error ?? undefined} />;
@@ -82,9 +113,23 @@ export default function ChildHome() {
   function askSignOut() {
     Alert.alert(t('signOut'), t('signOutConfirm'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('signOut'), style: 'destructive', onPress: () => signOutEverywhere() },
+      {
+        text: t('signOut'),
+        style: 'destructive',
+        onPress: async () => {
+          await cancelTidyReminders().catch(() => {});
+          await signOutEverywhere();
+        },
+      },
     ]);
   }
+
+  const todayCard = (
+    <Card style={{ gap: 10 }}>
+      <Txt weight="bold" size={22}>{t('myTasksToday')}</Txt>
+      <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
+    </Card>
+  );
 
   const garden = (
     <Card style={[styles.gardenCard, { backgroundColor: accent.soft }]}>
@@ -154,14 +199,33 @@ export default function ChildHome() {
           <Butterfly size={56} wing={colors.rose} wingLow={colors.peach} />
         </Pressable>
 
-        {wide ? (
+        <Tabs
+          large
+          accent={accent.soft}
+          tabs={[
+            { key: 'home', label: t('childTabHome') },
+            { key: 'week', label: t('childTabWeek') },
+            { key: 'money', label: t('childTabMoney') },
+          ]}
+          value={section}
+          onChange={setSection}
+        />
+
+        {section === 'week' ? <WeekView familyId={familyId} childId={id} parent={false} members={members} large={wide} /> : null}
+        {section === 'money' ? <MoneyPanel familyId={familyId} childId={id} childName={name} parent={false} large={wide} /> : null}
+
+        {section !== 'home' ? null : wide ? (
           <View style={styles.columns}>
-            <View style={{ flex: 1 }}>{garden}</View>
+            <View style={{ flex: 1, gap: 16 }}>
+              {garden}
+              {todayCard}
+            </View>
             <View style={{ flex: 1 }}>{side}</View>
           </View>
         ) : (
           <>
             {garden}
+            {todayCard}
             {side}
           </>
         )}
