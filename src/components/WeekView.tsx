@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { addDays, datesBetween, doneKey, isTaskDue, sundayOf, weekdayOf } from '@shared/week';
+import { addDays, datesBetween, doneKey, isTaskDue, isTaskWeekday, sundayOf, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
 import {
   setExcused,
@@ -11,12 +11,14 @@ import {
   useExcusedRange,
   useTasks,
   type BehaviorEvent,
+  type Child,
   type Member,
 } from '@/lib/data';
 import { israelDate, israelTime, shortDate } from '@/lib/dates';
 import { colors, radius } from '@/theme';
 import { Butterfly, Flower, Heart, SadFace } from './Art';
 import { TaskList } from './TaskList';
+import { ExcuseSheet } from './ExcuseSheet';
 import { Card, Txt } from './Ui';
 
 /**
@@ -31,6 +33,8 @@ export function WeekView({
   paidThrough = '',
   members,
   large = false,
+  child,
+  allChildren = [],
 }: {
   familyId: string;
   childId: string;
@@ -39,7 +43,11 @@ export function WeekView({
   paidThrough?: string;
   members: Record<string, Member>;
   large?: boolean;
+  /** parent mode: the child shown and all children, for excusing several days / both children */
+  child?: Child;
+  allChildren?: Child[];
 }) {
+  const [excuseOpen, setExcuseOpen] = useState(false);
   const today = israelDate();
   const [weekStart, setWeekStart] = useState(sundayOf(today));
   const [selected, setSelected] = useState(today);
@@ -93,7 +101,7 @@ export function WeekView({
               style={[
                 styles.day,
                 large && styles.dayLarge,
-                wd === 6 && styles.saturday,
+                wd >= 5 && styles.weekend,
                 isToday && styles.today,
                 isSelected && styles.selected,
               ]}
@@ -116,7 +124,7 @@ export function WeekView({
                 ) : null}
               </View>
               <View style={styles.dots}>
-                {wd === 6 ? (
+                {wd >= 5 ? (
                   <Flower size={large ? 16 : 12} petal={colors.rose} />
                 ) : excused.has(date) ? (
                   <Flower size={large ? 16 : 12} petal={colors.lavender} />
@@ -155,10 +163,19 @@ export function WeekView({
               large={large}
               onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
             />
-            {parent && uid && !locked && selected <= today && weekdayOf(selected) !== 6 && tasks.some((task) => isTaskDue(task, selected)) ? (
-              <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={8}>
-                <Txt weight="medium" color={colors.sad}>{excused.has(selected) ? t('unexcuseDay') : t('excuseDay')}</Txt>
-              </Pressable>
+            {parent && uid && !locked && isTaskWeekday(selected) ? (
+              <View style={styles.excuseRow}>
+                {tasks.some((task) => isTaskDue(task, selected)) ? (
+                  <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={8}>
+                    <Txt weight="medium" color={colors.sad}>{excused.has(selected) ? t('unexcuseDay') : t('excuseDay')}</Txt>
+                  </Pressable>
+                ) : null}
+                {child ? (
+                  <Pressable onPress={() => setExcuseOpen(true)} hitSlop={8}>
+                    <Txt weight="medium" color={colors.sad}>{t('excuseRange')}</Txt>
+                  </Pressable>
+                ) : null}
+              </View>
             ) : null}
           </View>
 
@@ -179,6 +196,18 @@ export function WeekView({
           ) : null}
         </Card>
       </Animated.View>
+
+      {parent && uid && child ? (
+        <ExcuseSheet
+          visible={excuseOpen}
+          familyId={familyId}
+          uid={uid}
+          child={child}
+          allChildren={allChildren.length ? allChildren : [child]}
+          from={selected}
+          onClose={() => setExcuseOpen(false)}
+        />
+      ) : null}
     </View>
   );
 }
@@ -215,7 +244,7 @@ const styles = StyleSheet.create({
   },
   dayLarge: { minHeight: 140, paddingVertical: 10, borderRadius: radius.md },
   dayTop: { alignItems: 'center' },
-  saturday: { backgroundColor: '#FFF4F7' },
+  weekend: { backgroundColor: '#FFF4F7' },
   today: { borderColor: colors.rose },
   selected: { backgroundColor: colors.heartSoft, borderColor: colors.heart },
   marks: { alignItems: 'center', gap: 1, minHeight: 14 },
@@ -225,4 +254,5 @@ const styles = StyleSheet.create({
   dotLarge: { width: 11, height: 11, borderRadius: 6 },
   dotDone: { backgroundColor: colors.success },
   event: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  excuseRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
 });

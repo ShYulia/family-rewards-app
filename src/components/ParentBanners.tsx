@@ -120,20 +120,21 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
       const preview = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, ...period, maxAgorot });
       return { friday, period, request, preview };
     })
-    .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status !== 'paid' && r.preview.expected > 0);
+    .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status !== 'paid' && r.preview.scheduled > 0);
   if (rows.length === 0) return null;
 
   function confirm(friday: string, period: { start: string; end: string }, preview: { amountAgorot: number; completed: number; expected: number }) {
+    const params = {
+      name: child.name,
+      amount: formatIls(preview.amountAgorot),
+      start: shortDate(period.start),
+      end: shortDate(period.end),
+      completed: preview.completed,
+      expected: preview.expected,
+    };
     Alert.alert(
       t('confirmPayoutTitle'),
-      t('confirmPayoutBody', {
-        name: child.name,
-        amount: formatIls(preview.amountAgorot),
-        start: shortDate(period.start),
-        end: shortDate(period.end),
-        completed: preview.completed,
-        expected: preview.expected,
-      }),
+      preview.expected === 0 ? t('confirmPayoutBodyExcused', params) : t('confirmPayoutBody', params),
       [
         { text: t('cancel'), style: 'cancel' },
         { text: t('confirmPayout'), onPress: () => requestPayout(familyId, child.id, friday, uid) },
@@ -151,7 +152,9 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
         <View key={friday} style={styles.payoutRow}>
           <View style={{ flex: 1 }}>
             <Txt weight="medium">
-              {t('payoutLine', { name: child.name, completed: preview.completed, expected: preview.expected, amount: formatIls(preview.amountAgorot) })}
+              {preview.expected === 0
+                ? t('payoutAllExcused', { name: child.name, amount: formatIls(preview.amountAgorot) })
+                : t('payoutLine', { name: child.name, completed: preview.completed, expected: preview.expected, amount: formatIls(preview.amountAgorot) })}
             </Txt>
             <Txt size={13} color={colors.textSoft}>{t('payoutPeriod', { start: shortDate(period.start), end: shortDate(period.end) })}</Txt>
           </View>

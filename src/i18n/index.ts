@@ -92,7 +92,7 @@ const he = {
   // Tasks and calendar
   todayTasks: 'המשימות של היום',
   myTasksToday: 'המשימות שלי היום',
-  noTasksSaturday: 'שבת – אין משימות היום 🌸',
+  noTasksWeekend: 'סוף שבוע – אין משימות היום 🌸',
   noTasksToday: 'אין משימות היום',
   dayExcused: 'יום פטור 🌷',
   excuseDay: 'פטור ליום הזה',
@@ -160,6 +160,41 @@ const he = {
   // Reminders (children's tablets)
   reminderChannel: 'תזכורות סידור',
   reminderTitle: 'הגיע הזמן לבדוק שהכול מסודר! 🦋',
+
+  // Excused date ranges (parents)
+  excuseRange: 'פטור לכמה ימים…',
+  excuseSheetTitle: 'ימי פטור (חופשה, מחלה, חג)',
+  onlyChild: 'רק {name}',
+  bothChildren: 'שתי הבנות',
+  excuseOn: 'פטור',
+  excuseOff: 'ביטול פטור',
+  excuseFrom: 'מ{day}, עד:',
+  excuseNote: 'ימי שישי ושבת, ושבועות שכבר שולמו, לא משתנים. ימי פטור לא מורידים מהתשלום ואין בהם תזכורות.',
+
+  // Task management (parents)
+  tabTasks: 'משימות',
+  tasksTitle: 'המשימות של {name}',
+  addTask: 'הוספת משימה',
+  editTask: 'עריכת משימה',
+  edit: 'עריכה',
+  taskTitlePlaceholder: 'שם המשימה',
+  taskLabelPlaceholder: 'מתי? (לא חובה, למשל: במהלך היום)',
+  taskDaysLabel: 'ימים (ראשון–חמישי):',
+  taskReminderLabel: 'תזכורת בטאבלט:',
+  noReminder: 'בלי תזכורת',
+  withReminder: 'עם תזכורת',
+  reminderTimePlaceholder: 'שעה, למשל 19:30',
+  reminderAt: '🔔 {time}',
+  invalidTime: 'נא להזין שעה כמו 19:30',
+  taskTitleRequired: 'נא לכתוב שם למשימה',
+  chooseDays: 'נא לבחור לפחות יום אחד',
+  scheduleChangeNote: 'שינוי ימים נכנס לתוקף ממחר. ימים שעברו ותשלומים לא משתנים.',
+  removeTask: 'הסרת המשימה',
+  removeTaskBody: 'המשימה נספרת היום ומפסיקה ממחר. ההיסטוריה נשמרת.',
+  taskStarts: 'מתחילה ב-{date}',
+  noTasksYet: 'אין משימות',
+  payoutAllExcused: '{name}: כל הימים פטורים ← {amount}',
+  confirmPayoutBodyExcused: '{name} תקבל {amount} עבור {start}-{end} (כל הימים היו פטורים).',
 } as const;
 
 export const WEEKDAY_SHORT = ['א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ש׳'] as const;

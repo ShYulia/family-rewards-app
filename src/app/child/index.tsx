@@ -25,7 +25,8 @@ import {
 } from '@/lib/data';
 import { israelDate, shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
-import { cancelTidyReminders, scheduleTidyReminders } from '@/lib/reminders';
+import { cancelTidyReminders, REMINDER_DAYS_AHEAD, scheduleReminderPlan } from '@/lib/reminders';
+import { addDays, planReminders } from '@shared/week';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { accentFor, colors, radius } from '@/theme';
 
@@ -89,15 +90,16 @@ export default function ChildHome() {
   const doneToday = useDoneRange(familyId, id, today, today).data;
   const excusedToday = useExcusedRange(familyId, id, today, today).data;
 
-  // 19:30 reminders (Sunday–Friday) naming the room(s) this child checks. Local, so they work offline.
-  const reminderBody = tasks.data
-    .filter((task) => task.reminder && (!task.endDate || task.endDate >= today))
-    .map((task) => task.title)
-    .join(' · ');
+  // Task reminders for the next 4 weeks: Sunday–Thursday only, at each task's reminder time,
+  // never on excused days. Local notifications, so they work offline; rebuilt whenever
+  // tasks or excused days change while the app is open.
+  const reminderEnd = addDays(today, REMINDER_DAYS_AHEAD - 1);
+  const excusedAhead = useExcusedRange(familyId, id, today, reminderEnd);
+  const reminderPlan = JSON.stringify(planReminders(tasks.data, excusedAhead.data, today, REMINDER_DAYS_AHEAD));
   useEffect(() => {
-    if (tasks.loading) return;
-    scheduleTidyReminders(reminderBody).catch((err) => console.warn('reminders failed', err));
-  }, [reminderBody, tasks.loading]);
+    if (tasks.loading || excusedAhead.loading) return;
+    scheduleReminderPlan(JSON.parse(reminderPlan)).catch((err) => console.warn('reminders failed', err));
+  }, [reminderPlan, tasks.loading, excusedAhead.loading]);
 
   if (child.loading || summary.loading) return <Loading />;
   if (!child.data) return <Message title={t('loadError')} body={child.error ?? undefined} />;

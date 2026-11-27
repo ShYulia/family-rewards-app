@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Flower, Heart, SadFace } from '@/components/Art';
 import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
+import { TaskManager } from '@/components/TaskManager';
 import { TextSheet } from '@/components/TextSheet';
 import { WeekView } from '@/components/WeekView';
 import { Card, Loading, Screen, Txt } from '@/components/Ui';
@@ -37,7 +38,7 @@ export default function ChildHistory() {
   const [tab, setTab] = useState<EventKind>('heart');
   const events = useEvents(familyId, childId, tab, 100);
   const [sheet, setSheet] = useState<Sheet>(null);
-  const [section, setSection] = useState<'week' | 'money' | 'history'>('week');
+  const [section, setSection] = useState<'week' | 'money' | 'tasks' | 'history'>('week');
 
   const child = children.data.find((c) => c.id === childId);
   if (children.loading) return <Loading />;
@@ -60,6 +61,7 @@ export default function ChildHistory() {
           tabs={[
             { key: 'week', label: t('tabWeek') },
             { key: 'money', label: t('tabMoney') },
+            { key: 'tasks', label: t('tabTasks') },
             { key: 'history', label: t('tabHistory') },
           ]}
           value={section}
@@ -68,10 +70,21 @@ export default function ChildHistory() {
         />
 
         {section === 'week' ? (
-          <WeekView familyId={familyId} childId={child.id} parent uid={uid} paidThrough={summary.paidThrough} members={members} />
+          <WeekView
+            familyId={familyId}
+            childId={child.id}
+            parent
+            uid={uid}
+            paidThrough={summary.paidThrough}
+            members={members}
+            child={child}
+            allChildren={children.data}
+          />
         ) : null}
 
         {section === 'money' ? <MoneyPanel familyId={familyId} childId={child.id} childName={child.name} parent uid={uid} /> : null}
+
+        {section === 'tasks' ? <TaskManager familyId={familyId} childId={child.id} childName={child.name} uid={uid} /> : null}
 
         {section === 'history' ? (
           <>

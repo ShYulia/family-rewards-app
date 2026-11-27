@@ -6,14 +6,16 @@ is shown in full. Commands are for **PowerShell** (Start menu → "Windows Power
 > ⚠️ **Status (Phases 1 and 2):** the code has been tested locally but **never deployed to Firebase or run on a real device**.
 > You'll be the first to do that. If a step behaves differently from what's described here, note the exact error message and give it to Claude Code.
 
-**Time needed:** about 1–2 hours the first time (mostly installing and waiting for builds).
+**Time needed:** about 2–3 hours the first time (mostly installing and waiting for builds).
 
 | Part | What | Needed for |
 |---|---|---|
 | 1–4 | Install tools, get the code, run the tests | Working on the code with Claude Code |
-| 5–8 | Firebase project, deploy, family accounts | Running the real app |
-| 9–11 | Build the APK, install on devices, test | Using the app at home |
-| 12–15 | Updates, troubleshooting, Claude Code, security | Ongoing work |
+| 5 | Costs and the Firebase pricing plan | Knowing what you sign up for |
+| 6–10 | Firebase project, services, config files, deploy, family accounts | Running the real app |
+| 11–13 | Android settings, build the APK, install on the four devices | Using the app at home |
+| 14 | Real-device test plan (security, sync, offline, notifications) | Approving Phase 2 |
+| 15–18 | Updates, troubleshooting, Claude Code, security checklist | Ongoing work |
 
 ---
 
@@ -112,7 +114,7 @@ npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 105 passed
+npm test                # downloads the Firestore emulator the first time, then: 116 passed
 cd ..
 ```
 
@@ -120,245 +122,329 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **105 passed**, your PC is ready for development.
+If you get **116 passed**, your PC is ready for development.
 
 ---
 
-## Part 5 — Create the Firebase project (in the browser)
 
-Go to <https://console.firebase.google.com> and sign in with a Google account the parents control.
+## Part 5 — Costs and the Firebase pricing plan
 
-1. **Add project** → name it, for example `family-rewards` → Google Analytics isn't needed (turn it off) → Create.
-   Write down the **Project ID**; it's shown under the name and may have a suffix, like `family-rewards-1a2b3`.
-2. **Upgrade to Blaze** (bottom-left "Spark" → Upgrade). Cloud Functions need it.
-   The family's usage is far inside the free quotas, so expect **$0 a month**. Then add a safety net:
-   Google Cloud console → **Billing → Budgets & alerts → Create budget** of, say, $5, with email alerts.
-3. **Build → Firestore Database → Create database**:
-   - Edition: **Standard**.
-   - Location: **`europe-west1` (Belgium)**. It's close to Israel and matches the Cloud Functions region. The location can't be changed later.
-   - Start in **production mode**. The project's own rules are deployed in Part 7.
-4. **Build → Authentication → Get started → Sign-in method → Email/Password → Enable** (only the first switch) → Save.
-5. **Authentication → Settings → User actions → untick "Enable create (sign-up)"** → Save.
-   ⚠️ Important: this stops anyone else from creating accounts in your project. The family accounts are created by the setup script in Part 8.
-6. **Project settings (⚙️) → General → Your apps → Add app → Android**:
-   - Android package name: **`app.familyrewards.home`** (must match exactly).
-   - App nickname: optional. SHA-1: leave empty.
-   - Register app → **Download `google-services.json`**. Skip the remaining SDK steps; they're already done in the code.
+**Plan needed: Blaze (pay as you go).** The app's server logic runs as **Cloud Functions**, and Firebase only allows Cloud Functions on Blaze.
+Blaze needs a billing account with a payment card. It **includes the same free quotas as the free Spark plan**, and you only pay above them.
+
+**What the family uses, compared with the free quotas** (as published at the time of writing; check <https://firebase.google.com/pricing>):
+
+| Service | Free quota | Family usage (estimate) |
+|---|---|---|
+| Firestore reads | 50,000 per day | a few thousand per day (four devices with live screens) |
+| Firestore writes | 20,000 per day | a few hundred per day at most |
+| Firestore storage | 1 GiB | a few MB per year |
+| Cloud Functions | 2 million calls per month | a few thousand per month |
+| Authentication (email/password) | free for this use | 4 accounts |
+| Cloud Build (used only while deploying) | 2,500 build-minutes per month | a few minutes per deploy |
+| Artifact Registry (stores the deployed function images) | 0.5 GB | small; the clean-up policy in Part 9 keeps it small |
+| Notifications | not used from Firebase | reminders are created on the tablet itself, so no cost |
+
+**Expected cost: $0 a month.** A realistic worst case is a few cents, for example if old function images build up.
+EAS Build (Expo) has a free tier that is enough for occasional APK builds. Installing the APK yourself has no Google Play fees.
+
+**Protect yourself (step 6.2):** create a **budget alert** of a few dollars. A budget sends emails; it doesn't stop spending. With this app's usage it should never trigger.
 
 ---
 
-## Part 6 — Connect the code to your Firebase project
+## Part 6 — Create the Firebase project
 
-1. Move the downloaded `google-services.json` into the project folder, for example:
+Use a Google account that the parents control, in a desktop browser: <https://console.firebase.google.com>.
 
+### 6.1 Create the project
+1. **Create a project** (or "Add project").
+2. Name it, for example `family-rewards`. Note the **Project ID** shown under the name, for example `family-rewards-1a2b3`. You'll need it many times.
+3. **Google Analytics:** turn it **off**. It isn't needed.
+4. Wait until it says the project is ready, then **Continue**.
+
+### 6.2 Switch to Blaze and set a budget
+1. In the left menu, at the bottom, click the plan name (**Spark**), then **Upgrade** → **Blaze** → create or select a billing account → add a card.
+2. Open <https://console.cloud.google.com/billing> → your billing account → **Budgets & alerts** → **Create budget**.
+3. Scope: this project. Amount: for example **$5**. Alerts at 50%, 90% and 100%, by email → **Finish**.
+
+---
+
+## Part 7 — Enable the Firebase services
+
+### 7.1 Firestore database (exact settings matter)
+1. **Build → Firestore Database → Create database**.
+2. **Edition: Standard.** **Database ID: keep `(default)`.**
+3. **Location: `europe-west1 (Belgium)`.** ⚠️ It must be exactly this. The Cloud Functions run in `europe-west1`, and Firestore triggers
+   require the database and functions to be in the same region. The location can't be changed later.
+4. Security rules: choose **production mode**. The project's real rules replace them in Part 9.
+
+### 7.2 Authentication (email and password)
+1. **Build → Authentication → Get started**.
+2. **Sign-in method → Email/Password → Enable** (only the first switch, not "Email link") → **Save**.
+3. **Settings → User actions → untick "Enable create (sign-up)" → Save.** This stops strangers from creating accounts in your project.
+   - If the console asks to upgrade to *Firebase Authentication with Identity Platform* first, you may accept. It's free for a family-sized number of users.
+   - Even without this switch, the security rules give **nothing** to an account the setup script didn't create. The switch is an extra layer.
+
+### 7.3 Not needed
+Cloud Messaging (push), Storage, Hosting, Realtime Database, App Check, Analytics and Crashlytics aren't used. Don't enable them.
+
+---
+
+## Part 8 — Configuration files (what goes where)
+
+These files are **gitignored**, so they never go to GitHub. Never commit them, and never create service-account keys.
+
+| File | Where it comes from | Where it goes |
+|---|---|---|
+| `google-services.json` | Firebase console (8.1) | `C:\dev\family-rewards-app\google-services.json` on your PC, **and** uploaded to EAS (Part 12) |
+| `.firebaserc` | copy of `.firebaserc.example` (8.2) | `C:\dev\family-rewards-app\.firebaserc` |
+| `family.local.json` | copy of `functions\scripts\family.example.json` (Part 10) | `C:\dev\family-rewards-app\functions\scripts\family.local.json` |
+
+### 8.1 Register the Android app and download `google-services.json`
+1. Firebase console → ⚙️ **Project settings → General → Your apps → Add app → Android** (the robot icon).
+2. **Android package name:** `app.familyrewards.home`. This must match exactly; it's set in `app.config.ts`.
+3. App nickname: optional. **Debug signing certificate SHA-1: leave empty** (email/password sign-in doesn't need it).
+4. **Register app → Download `google-services.json`.** Skip the remaining "add SDK" steps; they're already in the code.
+5. Move it into the project:
    ```powershell
    Move-Item $HOME\Downloads\google-services.json C:\dev\family-rewards-app\google-services.json
    ```
+   It contains project identifiers, not passwords. It's still kept out of git, because it belongs to your project.
 
-   It's gitignored, so it won't be committed.
-
-2. Create `.firebaserc` from the template and put your project ID in it:
-
-   ```powershell
-   cd C:\dev\family-rewards-app
-   Copy-Item .firebaserc.example .firebaserc
-   notepad .firebaserc
-   ```
-
-   Replace `your-firebase-project-id` with your real Project ID and save. This file is also gitignored.
+### 8.2 Point the Firebase CLI at your project
+```powershell
+cd C:\dev\family-rewards-app
+Copy-Item .firebaserc.example .firebaserc
+notepad .firebaserc
+```
+Replace `your-firebase-project-id` with your Project ID and save.
 
 ---
 
-## Part 7 — Deploy the backend (security rules, indexes, Cloud Functions)
+## Part 9 — Deploy security rules, indexes and Cloud Functions
 
-The Firebase CLI is already installed inside `functions/node_modules`. Run it from the `functions` folder; it finds `firebase.json` in the parent folder automatically.
+The Firebase CLI is already installed inside `functions\node_modules`. Run it from the `functions` folder; it finds `firebase.json` one level up.
 
 ```powershell
 cd C:\dev\family-rewards-app\functions
-npx firebase login
-npx firebase use          # should show your project ID
+npx firebase login                     # browser opens; use the project's Google account
+npx firebase use                       # must print your Project ID
+npm test                               # optional but recommended: 116 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
 
-What to expect:
-- `firebase login` opens a browser. Use the same Google account as the Firebase project.
-- The first deploy enables several Google Cloud APIs automatically and takes **5–10 minutes**.
-- If asked about an **Artifact Registry clean-up policy**, accept the suggested default (it deletes old build images to avoid storage costs).
-- **If the first Functions deploy fails with a permissions or Eventarc error**, wait 5 minutes and run the same deploy command again.
-  This is common on brand-new projects while Google sets up permissions.
-- Firestore **indexes take a few more minutes to build** after deploying.
-  Check under Firestore → Indexes; all three should show "Enabled".
+What happens and what to answer:
+- The first deploy **enables Google Cloud APIs** (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Cloud Run…). If asked, answer **Yes**. It takes **5–15 minutes**.
+- If asked about an **Artifact Registry clean-up policy**, accept the suggested default. It deletes old function images so storage stays free.
+- **Four functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onMoneyEntryWritten`, `onPayoutWritten`.
+- **If the first deploy fails** with an Eventarc, "permission denied" or "service agent" error, wait **5–10 minutes** and run the same deploy command again.
+  This is normal for brand-new projects.
+- **Indexes** keep building for a few minutes after the deploy. Firebase console → Firestore → **Indexes**: wait until all **9** show "Enabled".
+
+Check: Firebase console → **Functions** lists the four functions; Firestore → **Rules** shows the project's rules (not the default ones).
 
 ---
 
-## Part 8 — Create the four family accounts
+## Part 10 — Create the family accounts (and the first tasks)
 
-1. Create your private family file from the template:
+### 10.1 Fill in the family file
+```powershell
+cd C:\dev\family-rewards-app\functions
+Copy-Item scripts\family.example.json scripts\family.local.json
+notepad scripts\family.local.json
+```
+- `familyId`: keep `our-family` (lowercase letters, digits, dashes).
+- `parents`: **your real email addresses**. `displayName` is what the app shows, for example `אמא` / `אבא` (Mom / Dad).
+- `children`: keep the IDs `arbel` and `naomi`.
+  - Tablet emails can be invented but must look like emails, for example `arbel.tablet@<your-domain>`. They never receive mail.
+  - Every email must be different.
+- `tasks`: the **first** tasks, created only once.
+  - The template has Arbel's dishwasher task and playroom task (reminder 19:30), and Naomi's one combined living-room-and-bedroom task (reminder 19:30), all Sunday–Thursday.
+  - Afterwards you manage tasks **in the app** (child → **משימות** / Tasks tab). Re-running the script never changes existing tasks.
 
-   ```powershell
-   cd C:\dev\family-rewards-app\functions
-   Copy-Item scripts\family.example.json scripts\family.local.json
-   notepad scripts\family.local.json
-   ```
+### 10.2 Give the script admin access (no key files)
+```powershell
+gcloud auth application-default login                       # browser opens; same Google account
+gcloud auth application-default set-quota-project YOUR-PROJECT-ID
+```
+This stores a temporary login for your user on your PC only. Don't download service-account keys.
 
-   - `familyId`: keep `our-family` or choose another (lowercase letters, digits, dashes).
-   - Parents: put **your real email addresses**. `displayName` is what the app shows, for example `אמא` / `אבא` (Mom / Dad).
-   - Children: keep the IDs `arbel` and `naomi`. Tablet emails can be invented, for example `arbel.tablet@<your-domain>`. They never receive mail. Each must be unique.
-   - `weeklyMaxIls`: the weekly pocket-money maximum (20).
-   - `tasks`: the household tasks. The template already contains Arbel's two tasks and Naomi's one combined task, Sunday–Friday.
-     - `"reminder": true` puts the task in the 19:30 tablet reminder.
-     - To stop a task later, add `"active": false` and run the script again.
-     - To change a task's schedule, add a new task with a new `id`.
-   - `family.local.json` is gitignored.
+### 10.3 Run it
+```powershell
+npm run bootstrap -- --project YOUR-PROJECT-ID
+```
+It creates the 4 accounts, gives each its role (parent, or child with her ID), writes the family settings (20 hearts, 20 ₪ a week)
+and the first tasks, and **prints each new password once**.
 
-2. Give the script admin access (a browser opens; use the same Google account):
-
-   ```powershell
-   gcloud auth application-default login
-   gcloud auth application-default set-quota-project YOUR-PROJECT-ID
-   ```
-
-3. Run the setup script:
-
-   ```powershell
-   npm run bootstrap -- --project YOUR-PROJECT-ID
-   ```
-
-4. **Copy the printed passwords into a password manager right away.** They're shown only once.
-   - Running the script again is safe: it never changes balances or existing passwords.
-     If you ran it before Phase 2, **run it again once**: it adds the tasks, the weekly maximum and the wallet fields.
-   - To make a new password for one account: `npm run bootstrap -- --project YOUR-PROJECT-ID --reset-password the@email`.
-
-5. Optional check: in the Firebase console, Authentication → Users should list 4 users, and Firestore should contain `families/our-family/...`.
+- **Save the passwords in a password manager now.**
+- Running it again is safe: it never changes balances, tasks or existing passwords.
+- New password for one account: `npm run bootstrap -- --project YOUR-PROJECT-ID --reset-password the@email`.
+- Check: Authentication → Users lists 4 users; Firestore → `families/our-family` has `children`, `members`, `settings`, `summaries`, `tasks`.
 
 ---
 
-## Part 9 — Build the Android app (APK)
+## Part 11 — Notifications and Android settings (what's needed and why)
 
-The app uses native Firebase, so it **can't run in Expo Go**. EAS Build (Expo's cloud build service; the free tier is enough) produces an APK file.
+- **No Firebase notification setup is needed.** The 19:30-style task reminders are **local notifications** that each child's tablet schedules for itself.
+  - They cover the next 4 weeks: Sunday–Thursday only, at each task's reminder time, never on Friday, Saturday or excused days.
+  - They work without internet.
+- **Parents get no push notifications.** The "tablet-free day is due" alert is a banner inside the parent app (by design).
+- The app declares two Android permissions:
+  - **Notifications** (Android 13+), asked the first time a child tablet opens the app;
+  - **Alarms & reminders** (exact timing, Android 12+). The tablet opens that settings page once; switch it **on**.
+    Without it, reminders still arrive, but possibly a few minutes late.
+- On **each tablet**:
+  - Settings → Date & time → **automatic**, time zone **Israel**. Reminders and "today" use the tablet's clock.
+  - Settings → Apps → Family Rewards → **Notifications: on**, and **Alarms & reminders: allowed**.
+  - Settings → Apps → Family Rewards → Battery → **Unrestricted** (wording varies by brand: "No restrictions", "Don't optimise").
+    Without it, some tablets delay or drop reminders.
+  - **Do Not Disturb** at 19:30 would silence the sound.
+  - **Open the app at least once every few weeks** so the next 4 weeks of reminders are scheduled (children usually open it daily).
+- On **parent phones**: date and time automatic. Notification settings don't matter.
+
+---
+
+## Part 12 — Build the Android app (APK) with EAS
+
+The app uses native Firebase, so it **can't run in Expo Go**. EAS Build (Expo's cloud builder) produces an `.apk`.
 
 1. Create a free account at <https://expo.dev/signup>.
-2. Log in and link the project:
-
+2. Link the project:
    ```powershell
    cd C:\dev\family-rewards-app
    npx eas-cli@latest login
    npx eas-cli@latest init
    ```
-
-   This project uses `app.config.ts` (code), not `app.json`. If `eas init` says it can't update the config automatically and shows a
-   `projectId`, ask Claude Code: _"Add this EAS projectId to app.config.ts under extra.eas.projectId: …"_, then commit it. The project ID isn't a secret.
-
-3. **Upload `google-services.json` to EAS** (the cloud build needs it, and it isn't in git):
-   - Open <https://expo.dev> → your project → **Environment variables** → **Add variable**.
-   - Name: `GOOGLE_SERVICES_JSON` · Type: **File** · upload `C:\dev\family-rewards-app\google-services.json`.
-   - Environments: **preview** and **development** · Visibility: secret or sensitive.
-
+   This project's config is code (`app.config.ts`). If `eas init` prints a `projectId` and says it can't write it, ask Claude Code:
+   *"Add this EAS projectId to app.config.ts under extra.eas.projectId: …"* and commit that change. A project ID isn't a secret.
+3. **Upload `google-services.json` to EAS.** The cloud build doesn't get gitignored files.
+   - <https://expo.dev> → your project → **Environment variables → Add variable**.
+   - Name `GOOGLE_SERVICES_JSON` · Type **File** · upload `C:\dev\family-rewards-app\google-services.json`.
+   - Environments **preview** and **development** · Visibility **Sensitive** (or Secret).
 4. Build:
-
    ```powershell
    npx eas-cli@latest build --profile preview --platform android
    ```
-
-   - When asked to **generate a new Android keystore**, answer **Yes**. EAS stores it safely.
-     The same key is needed to install future updates over the existing app, so don't delete it.
-   - Builds on the free tier may wait in a queue. Expect **10–40 minutes**.
-   - At the end you get a **link and a QR code** to download the `.apk`.
+   - "Generate a new Android Keystore?" → **Yes**. EAS keeps it. Future updates must use the same key, so keep building from the same Expo account and project.
+   - Free-tier builds can wait in a queue: expect **10–40 minutes**. At the end you get a **link and a QR code** for the `.apk`.
 
 ---
 
-## Part 10 — Install on the four devices
+## Part 13 — Install on the four devices and sign in
 
-On **each** Android device (both phones, both tablets):
-
-1. Open the build link (or scan the QR code) in Chrome and download the APK.
-2. Open the downloaded file. Android will ask to allow **"Install unknown apps"** for Chrome (or the Files app). Allow it for this install.
-3. If **Google Play Protect** warns that the app is unknown, choose **More details → Install anyway**. The app isn't on the Play Store, so this is expected.
+On **each** device (both parent phones, both tablets):
+1. Open the build link (or scan the QR code) in **Chrome** and download the `.apk`.
+2. Open it. Allow **"Install unknown apps"** for Chrome (or Files) when asked.
+3. If **Play Protect** warns that the app is unknown: **More details → Install anyway**. That's expected for an app not on Google Play.
 4. Open **Family Rewards** and sign in:
-   - **Mom's phone:** Mom's email and password. **Dad's phone:** Dad's.
-   - **Arbel's tablet:** a parent signs in with **Arbel's tablet account**. **Naomi's tablet:** with Naomi's.
-   - After that, the tablets stay signed in. The children never need the password.
-5. On all devices, keep **Settings → Date & time → automatic** turned on, with the **Israel time zone**.
-   The app uses the device clock for the day a heart or task belongs to, and for the 19:30 reminders.
-6. **On each tablet**, when Android asks whether Family Rewards may send notifications, choose **Allow**.
-   This is needed for the 19:30 reminder. If you missed it: Settings → Apps → Family Rewards → Notifications → on.
-   Some tablets also need Settings → Battery → Family Rewards → **Unrestricted**, so reminders arrive on time.
+
+| Device | Sign in with |
+|---|---|
+| Mom's phone | Mom's email and password |
+| Dad's phone | Dad's email and password |
+| Arbel's tablet | **Arbel's tablet account** (typed by a parent) |
+| Naomi's tablet | **Naomi's tablet account** (typed by a parent) |
+
+5. **On each tablet, right after sign-in:** allow **notifications**. When the **Alarms & reminders** page opens, switch it **on**, then go back.
+   Then set Battery → Unrestricted (Part 11).
+6. The tablets stay signed in, and the children never need the password.
+   To sign a tablet out, long-press the greeting for 3 seconds; on a phone, tap the butterfly in the header.
 
 ---
 
-## Part 11 — Test on real devices (Phase 1 and Phase 2 checklist)
+## Part 14 — Real-device test plan (do this before approving Phase 3)
 
-Use a parent phone and a child tablet side by side. Tick each item, and note anything that doesn't behave as described.
+Use both phones and both tablets. Note the **exact text** of anything unexpected, with a screenshot, and give it to Claude Code.
 
-1. ☐ The parent phone opens to "שלום, …" ("Hello, …") with two child cards. The tablet opens to "שלום, נעמי" ("Hello, Naomi") or Arbel, with an empty heart garden.
-2. ☐ The parent taps **❤️ לב** (Heart) for Naomi. A heart floats up and a bar appears.
-   Within a few seconds the card shows **"1 מתוך 20"** ("1 of 20"), and Naomi's tablet fills one heart with a pop.
-3. ☐ Tap **הוספת הערה** (Add note) in the bar, type a note, and save. It appears under **לבבות אחרונים** (Recent hearts) on Naomi's tablet.
-4. ☐ Tap ❤️ then **ביטול** (Undo). Progress goes back down. In the parent's **היסטוריה** (History) screen, that heart shows as **הוסר** (Removed).
-5. ☐ Tap **😢 עצוב** (Sad). It appears only in the parent history tab **עצוב (רק להורים)** (Sad, parents only), never on any tablet.
-6. ☐ Double-tap ❤️ quickly. Only **one** heart is recorded.
-7. ☐ Both parents tap ❤️ for the same child at the same moment. Both hearts count (progress +2).
-8. ☐ Award hearts until 20. The tablet shows the **celebration**, progress restarts at 0, and both parent phones show the **family choice** banner.
-9. ☐ Turn on airplane mode on a parent phone and award a heart. History shows **ממתין לסנכרון** (waiting to sync). Turn airplane mode off and it syncs.
-10. ☐ Arbel's tablet never shows anything of Naomi's, and the reverse.
-11. ☐ Layout is right-to-left everywhere, texts are readable, and nothing is cut off on the phones or the tablets (portrait and landscape).
-12. ☐ Sign-out works: on the parent phone, tap the **butterfly** in the header. On a tablet, **long-press the greeting for 3 seconds**.
+### 14.1 Hearts, sync and offline
+1. ☐ Mom taps **❤️** for Naomi. Within seconds, Naomi's tablet fills a heart (pop animation) and Dad's phone shows "1 מתוך 20" ("1 of 20") and "Last ❤️: Mom".
+2. ☐ **Add note** in the bar → the note appears on Naomi's tablet. **Undo** → the heart disappears everywhere and History shows it as removed.
+3. ☐ Double-tap ❤️ quickly → only one heart. Both parents tap at the same moment → both count.
+4. ☐ **Offline:** airplane mode on Mom's phone → award a heart, mark a task, record a purchase. They show "waiting to sync" or "processing". Airplane mode off → everything syncs, and the balance updates.
+5. ☐ Award hearts up to 20 → celebration on the tablet, progress back to 0, family-choice banner on both phones.
 
-**Phase 2: tasks, calendar, money, sad faces, reminders**
+### 14.2 Security (children can't see or change what they shouldn't)
+6. ☐ Arbel's tablet never shows Naomi's hearts, tasks or money, and the reverse.
+7. ☐ Record 😢 for Naomi → visible on both phones (card, calendar, History), **never** on any tablet. No notification on the tablet.
+8. ☐ Tablets have no buttons to award, mark, pay or edit anything.
+9. ☐ *(Optional, deeper check)* Firebase console → Firestore → **Rules → Rules Playground**:
+   - simulate a **get** of a `sadEvents` document;
+   - turn **Authenticated** on, provider "custom", with token claims `{"familyId":"our-family","role":"child","childId":"naomi"}`;
+   - the result must be **denied**.
+   Then try `families/our-family/summaries/arbel` with the same claims: also denied.
 
-13. ☐ The parent card shows **today's tasks** (Sunday–Friday). Tap a task: it turns **בוצע** (done) with a bouncing check, and the child's tablet shows **"בוצע! 🌟"** ("done!") on the home tab. Tap again: back to **לא בוצע** (not done).
-14. ☐ On Saturday the card says **"שבת – אין משימות היום 🌸"** ("Saturday – no tasks today").
-15. ☐ Open the child's **שבוע** (Week) tab. Move between weeks, tap a past day, and change a task there. Hearts and notes for that day appear. 😢 appears on the parent phone only, never on the tablet's **השבוע שלי** (My week).
-16. ☐ In the calendar, tap **פטור ליום הזה** (excuse this day) on a weekday. The day gets a lavender flower and doesn't count against pay.
-17. ☐ **Money:** on the **כסף** (Money) tab, add a bonus of 10, then a purchase of 4 with a description. The balance goes up by 10 and then down by 4, on the phone and on the tablet's **הכסף שלי** (My money).
-18. ☐ Try a purchase larger than the balance. It stays visible to parents, marked **"נדחה – אין מספיק כסף"** (rejected: not enough money), and the balance doesn't change. The tablet doesn't show it.
-19. ☐ **Friday pay:** from Friday, the home screen shows **"תשלום שבועי לאישור"** (weekly pay to confirm) with "X/Y tasks ← N ₪" and the covered dates (previous Friday to Thursday). Confirm: the amount appears in both histories, and the banner disappears.
-20. ☐ After paying, try to change a task in that paid week. The calendar says **"השבוע הזה כבר שולם, ולכן נעול"** (this week was already paid, so it's locked).
-21. ☐ **Sad faces:** record 😢 three times for one child (in a test week). Both parent phones show the banner **"… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט."** ("… has reached 3 sad faces. One tablet-free day is due."). The card shows **"😢 השבוע: 3"** ("😢 this week: 3") and **"עצוב אחרון: …"** ("Last 😢: …"). The tablet shows nothing.
-22. ☐ Pick a day in the banner. On that day, **"התקיים ✓"** (took place) appears; tap it and the banner disappears.
-23. ☐ Record three 😢 again, then remove one of them in History (**הסרה**, remove). The banner disappears (the consequence is cancelled). Hearts and money are unchanged.
-24. ☐ **19:30 reminder:** on a weekday at 19:30, the tablet shows **"הגיע הזמן לבדוק שהכול מסודר! 🦋"** ("Time to check that everything is tidy! 🦋") with the room name and a sound, even in airplane mode. No reminder on Saturday.
+### 14.3 Tasks, calendar and excused days
+10. ☐ **Sunday–Thursday:** today's tasks appear on each parent card. Tap → **בוצע** (done) with a bouncing check; the tablet's home tab shows "בוצע! 🌟" ("done!"). Tap again → **לא בוצע** (not done).
+11. ☐ **Friday and Saturday:** the card and the tablet say "סוף שבוע – אין משימות היום 🌸" ("weekend – no tasks today").
+12. ☐ Child → **שבוע** (Week): move between weeks, open a past weekday, change a task, see that day's hearts and notes.
+13. ☐ **Excuse one day:** "פטור ליום הזה" (excuse this day) → lavender flower; tap again to cancel.
+14. ☐ **Excuse a range for both girls:** "פטור לכמה ימים…" (excuse several days) → **שתי הבנות** (both girls) → pick an end date → **Save**. Both children's calendars show lavender flowers on the weekdays in the range.
 
-Optional, to reset test data before real use: in the Firebase console, delete the test documents under `hearts`, `sadEvents`, `familyChoices`,
-`taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks` and `consequences`. Then, in `summaries/arbel` and `summaries/naomi`,
-set the numbers back to 0 and `paidThrough` to an empty text. (This is the only time deleting by hand is appropriate.)
+### 14.4 Task editing (no rebuild needed)
+15. ☐ Child → **משימות** (Tasks) → tap a task → change the **name** or **reminder time** → Save. The new name shows immediately on the phone and tablet.
+16. ☐ Change the task's **weekdays** → Save. The list shows the new version "מתחילה ב-…" ("starts on …") tomorrow. Today and past days, and any paid week, are unchanged.
+17. ☐ **Add a task** with a reminder a few minutes from now (on a Sunday–Thursday), keep the tablet's app open for a moment, then close it. The reminder arrives on time.
+18. ☐ **Remove** a task → it still shows today and is gone from tomorrow.
+
+### 14.5 Pocket money and Friday pay
+19. ☐ Money tab: bonus 10, then purchase 4 with a description → the balance goes up by 10 and down by 4 on the phone and on the tablet's **הכסף שלי** (My money).
+20. ☐ A purchase bigger than the balance → kept but marked **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change; the tablet doesn't show it.
+21. ☐ **On Friday:** the banner "תשלום שבועי לאישור" (weekly pay to confirm) shows "X/Y tasks ← N ₪" for Sunday–Thursday. Confirm → the amount appears in both histories, and the banner disappears.
+22. ☐ After paying, try to change a task in that week → "השבוע הזה כבר שולם, ולכן נעול" (this week was already paid, so it's locked).
+23. ☐ A fully excused week (for example a test child's whole Sunday–Thursday) → Friday shows "כל הימים פטורים ← 20 ₪" ("all days excused ← 20 ₪").
+
+### 14.6 Sad faces and the tablet-free day
+24. ☐ Three 😢 for one child in one week → both phones show "… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("… has reached 3 sad faces. One tablet-free day is due."); the card shows "😢 השבוע: 3" ("😢 this week: 3") and "Last 😢: …".
+25. ☐ Pick a day in the banner. On that day "התקיים ✓" (took place) appears → tap → the banner disappears. Hearts and money are unchanged.
+26. ☐ Three 😢 again, then remove one in History → the not-yet-completed consequence disappears automatically.
+
+### 14.7 Reminders
+27. ☐ On a Sunday–Thursday at the reminder time, each tablet shows "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋") with the room name and a sound, **even in airplane mode**.
+28. ☐ No reminder on **Friday**, **Saturday** or an **excused day**.
+
+**Reset test data before real use** (optional): Firebase console → Firestore → `families/our-family` → delete the documents in
+`hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`.
+Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `paidThrough` to an empty text. Keep `tasks`.
+(This is the only time deleting by hand is appropriate.)
 
 ---
 
-## Part 12 — Updating the app later
+## Part 15 — Updating the app later
 
-- **New app version:** run the same build command (Part 9, step 4) and install the new APK over the old one on each device.
-  The data stays (it lives in the cloud), and nobody needs to sign in again.
-- **Backend changes** (rules or functions): run the deploy command from Part 7 again.
-- *(Optional, later)* live development: build once with `--profile development`, install that APK on one device, then run
-  `npx expo start --dev-client` on the PC (same Wi-Fi) to see code changes instantly.
+- **App change:** build again (Part 12, step 4) and install the new `.apk` over the old one. The data stays in the cloud, and nobody signs in again.
+- **Rules or functions change:** deploy again (Part 9).
+- **Tasks, reminder times, excused days:** change them in the app. No rebuild.
+- *(Optional)* live development: build once with `--profile development`, install it on one device, then run `npx expo start --dev-client` on the PC (same Wi-Fi).
 
 ---
 
-## Part 13 — Troubleshooting
+## Part 16 — Troubleshooting
 
 | Problem | Fix |
 |---|---|
 | `npx : running scripts is disabled on this system` | Part 1.1 (`Set-ExecutionPolicy …`), then reopen PowerShell. |
-| `node` / `java` / `gcloud` not recognised | Close and reopen PowerShell after installing. Check the installer added it to PATH. |
+| `node` / `java` / `gcloud` not recognised | Close and reopen PowerShell after installing. |
 | `functions` tests: "Could not spawn java" | Install Java 21 (Part 1.2) and reopen PowerShell. |
-| Tests: port 8080 already in use | Close other programs using port 8080, or restart the PC. |
-| App shows **"החשבון עדיין לא הוגדר"** ("account not set up yet") | The bootstrap script didn't run for this email, or ran after sign-in. Run Part 8, then sign out and in again. |
-| Sign-in says the email or password is wrong | Use the passwords printed by the bootstrap. Make a new one with `--reset-password`. |
-| Nothing updates / "permission denied" in logs | Rules or functions not deployed (Part 7), or signed in with an account without claims. |
-| Hearts recorded but progress never changes | The Cloud Function isn't deployed or is failing. Firebase console → Functions → `onHeartWritten` → Logs. |
-| "The query requires an index" | Indexes are still building (Part 7). Wait a few minutes. |
-| Bootstrap: "quota project" or "permission" errors | Run both `gcloud auth application-default …` commands from Part 8 with the correct project ID. Use the Google account that owns the project. |
-| EAS build: `google-services.json` not found | Part 9 step 3: the `GOOGLE_SERVICES_JSON` file variable must exist for the **preview** environment. |
-| No 19:30 reminder on a tablet | Allow notifications for Family Rewards, and set Battery to Unrestricted (Part 10, step 6). Open the app once so it schedules the reminders. Check date, time and time zone are automatic. |
-| No weekly-pay banner | It appears from Friday, for weeks with expected tasks that aren't paid yet. Check the tasks exist (Part 8) and their days. |
-| Can't change a task: "השבוע הזה כבר שולם" ("this week was already paid") | That week was paid, so it's locked. Use a bonus or a correction in the Money tab instead. |
-| APK won't install over an older version | It was signed with a different key. Always build with the same Expo account and project. |
+| Tests: port 8080 already in use | Close other programs using it, or restart the PC. |
+| Deploy: "Functions must be in the same region as the database" (or similar) | Firestore was created outside `europe-west1`. Create a new project with the right location (Part 7.1). |
+| Deploy: Eventarc / permission / service agent error | Wait 5–10 minutes and deploy again (Part 9). |
+| App shows **"החשבון עדיין לא הוגדר"** ("account not set up yet") | The setup script didn't run for that email. Run Part 10, then sign out and in. |
+| Sign-in fails | Use the passwords printed by the script, or make a new one with `--reset-password`. |
+| Nothing updates / progress never changes | Functions not deployed or failing: Firebase console → Functions → the function → **Logs**. |
+| "The query requires an index" | Indexes still building (Part 9). Wait a few minutes. |
+| Bootstrap: "quota project" or "permission" error | Run both commands in Part 10.2 with the right Project ID and the project's Google account. |
+| EAS build: `google-services.json` missing | Part 12, step 3: the `GOOGLE_SERVICES_JSON` file variable must exist for **preview**. |
+| No reminders on a tablet | Part 11: notifications on, Alarms & reminders allowed, Battery unrestricted, automatic time zone; open the app once. Not on Friday, Saturday or excused days. |
+| Reminders a few minutes late | Allow **Alarms & reminders** for Family Rewards. |
+| No weekly-pay banner | It appears from Friday for weeks with scheduled tasks that aren't paid yet. Check the child's tasks (Tasks tab). |
+| "השבוע הזה כבר שולם" ("this week was already paid") | That week is paid and locked. Use a bonus or correction in the Money tab. |
+| Can't change a task's weekdays for today | By design, weekday changes start tomorrow so the past never changes. |
+| APK won't install over an older one | It was signed with a different key. Always build from the same Expo account and project. |
 
 ---
 
-## Part 14 — Continue working with Claude Code
+## Part 17 — Continue working with Claude Code
 
 ```powershell
 cd C:\dev\family-rewards-app
@@ -367,24 +453,20 @@ git pull
 claude
 ```
 
-A good first message for Claude Code:
+A good first message:
 
 > Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
 > We finished Phases 1 and 2 in previous sessions. Summarise the current state and the open decisions, then wait for my instructions.
 
-Tips:
-- Keep working on the same branch, or ask Claude to create a new one.
-- Ask Claude to **run the tests** (Part 4) after every change.
-- Claude Code asks permission before running commands. Read them before approving, especially `firebase deploy`, `eas build` and anything that changes Firebase.
+Claude Code asks before running commands. Read them before approving, especially `firebase deploy`, `eas build` and anything that changes Firebase.
 
 ---
 
-## Part 15 — Security checklist
+## Part 18 — Security checklist
 
-- ☐ Never commit `google-services.json`, `.firebaserc`, `functions/scripts/family.local.json`, any `*service-account*.json`, or `.env` files.
-  They're already gitignored. Check with `git status` before committing.
-- ☐ Don't create or download **service-account keys**. `gcloud auth application-default login` is enough.
-- ☐ Keep the four passwords in a password manager.
-- ☐ **Public sign-up is disabled** in Firebase Authentication (Part 5, step 5).
-- ☐ A **billing budget alert** is set (Part 5, step 2).
-- ☐ Only the parents' Google account has access to the Firebase project (Project settings → Users and permissions).
+- ☐ `google-services.json`, `.firebaserc`, `functions/scripts/family.local.json`, `*service-account*.json` and `.env` files are **never committed**. They're gitignored; check `git status` before committing.
+- ☐ **No service-account keys** were created. The script uses `gcloud auth application-default login`.
+- ☐ The four passwords are in a password manager.
+- ☐ **Sign-up is disabled** in Authentication (7.2).
+- ☐ A **budget alert** exists (6.2).
+- ☐ Only the parents' Google accounts have access to the Firebase project (Project settings → **Users and permissions**).

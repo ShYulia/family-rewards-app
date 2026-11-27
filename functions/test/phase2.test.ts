@@ -196,7 +196,7 @@ describe('money entries', () => {
 // ---------- Weekly payouts ----------
 
 async function seedTasks() {
-  const all = [0, 1, 2, 3, 4, 5];
+  const all = [0, 1, 2, 3, 4]; // Sunday–Thursday
   await db.doc(`${F()}/tasks/arbel-dishwasher`).set({ childId: 'arbel', title: 'מדיח', days: all, startDate: '2026-11-01', endDate: null });
   await db.doc(`${F()}/tasks/arbel-playroom`).set({ childId: 'arbel', title: 'חדר משחקים', days: all, startDate: '2026-11-01', endDate: null });
   await db.doc(`${F()}/tasks/naomi-rooms`).set({ childId: 'naomi', title: 'סלון וחדר שינה', days: all, startDate: '2026-11-01', endDate: null });
@@ -206,8 +206,8 @@ async function markDone(childId: string, date: string, taskId: string, done = tr
   await db.doc(`${F()}/taskDone/${childId}_${date}_${taskId}`).set({ childId, date, taskId, done, updatedBy: 'mom' });
 }
 
-// Period paid on Friday 2026-11-27: Fri 20, Sun 22, Mon 23, Tue 24, Wed 25, Thu 26.
-const PERIOD_DAYS = ['2026-11-20', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
+// Period paid on Friday 2026-11-27: Sunday 22 – Thursday 26.
+const PERIOD_DAYS = ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26'];
 
 async function requestPayout(childId: string, friday = '2026-11-27') {
   const id = `${childId}_${friday}`;
@@ -215,29 +215,29 @@ async function requestPayout(childId: string, friday = '2026-11-27') {
   return { id, result: await applyPayout(db, fid, id) };
 }
 
-describe('weekly payout (Friday → Thursday)', () => {
+describe('weekly payout (Sunday–Thursday, paid Friday)', () => {
   it('pays proportionally and records a weekly money entry', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    await markDone('naomi', '2026-11-24', 'naomi-rooms', false); // corrected to not done → 5 / 6
-    await markDone('naomi', '2026-11-27', 'naomi-rooms'); // Friday of payday: belongs to next period
-    await markDone('naomi', '2026-11-21', 'naomi-rooms'); // Saturday: never a task day
+    await markDone('naomi', '2026-11-24', 'naomi-rooms', false); // corrected to not done → 4 / 5
+    await markDone('naomi', '2026-11-27', 'naomi-rooms'); // Friday: a day off, never counts
+    await markDone('naomi', '2026-11-20', 'naomi-rooms'); // previous Friday: outside the period
 
     const { id, result } = await requestPayout('naomi');
     expect(result).toBe('paid');
     expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({
       status: 'paid',
-      periodStart: '2026-11-20',
+      periodStart: '2026-11-22',
       periodEnd: '2026-11-26',
-      expected: 6,
-      completed: 5,
-      amountAgorot: 1700,
+      expected: 5,
+      completed: 4,
+      amountAgorot: 1600,
     });
-    expect(await summary()).toMatchObject({ moneyAgorot: 1700, paidThrough: '2026-11-26' });
-    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).data()).toMatchObject({ type: 'weekly', amount: 1700, status: 'applied', balanceAfter: 1700 });
+    expect(await summary()).toMatchObject({ moneyAgorot: 1600, paidThrough: '2026-11-26' });
+    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).data()).toMatchObject({ type: 'weekly', amount: 1600, status: 'applied', balanceAfter: 1600 });
   });
 
-  it('gives Arbel the full 20 ILS for 12 of 12 tasks', async () => {
+  it('gives Arbel the full 20 ILS for 10 of 10 tasks', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) {
       await markDone('arbel', d, 'arbel-dishwasher');
@@ -250,9 +250,27 @@ describe('weekly payout (Friday → Thursday)', () => {
   it('removes excused days from the expected total', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS.slice(1)) await markDone('naomi', d, 'naomi-rooms');
-    await db.doc(`${F()}/excusedDays/naomi_2026-11-20`).set({ childId: 'naomi', date: '2026-11-20', excused: true });
+    await db.doc(`${F()}/excusedDays/naomi_2026-11-22`).set({ childId: 'naomi', date: '2026-11-22', excused: true });
     const { id } = await requestPayout('naomi');
-    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 5, completed: 5, amountAgorot: 2000 });
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 4, completed: 4, amountAgorot: 2000 });
+  });
+
+  it('pays the full amount when the whole week is excused (vacation)', async () => {
+    await seedTasks();
+    for (const d of PERIOD_DAYS) await db.doc(`${F()}/excusedDays/naomi_${d}`).set({ childId: 'naomi', date: d, excused: true });
+    const { id } = await requestPayout('naomi');
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 0, completed: 0, amountAgorot: 2000 });
+    expect(await summary()).toMatchObject({ moneyAgorot: 2000 });
+  });
+
+  it('keeps old schedules for old days after a task is edited', async () => {
+    // Naomi's task ran every day until Tuesday; from Wednesday a new version runs only on Thursday.
+    await db.doc(`${F()}/tasks/naomi-rooms`).set({ childId: 'naomi', days: [0, 1, 2, 3, 4], startDate: '2026-11-01', endDate: '2026-11-24' });
+    await db.doc(`${F()}/tasks/naomi-rooms-v2`).set({ childId: 'naomi', days: [4], startDate: '2026-11-25', endDate: null });
+    for (const d of ['2026-11-22', '2026-11-23', '2026-11-24']) await markDone('naomi', d, 'naomi-rooms');
+    await markDone('naomi', '2026-11-26', 'naomi-rooms-v2');
+    const { id } = await requestPayout('naomi');
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 4, completed: 4, amountAgorot: 2000 });
   });
 
   it('credits a week only once, even if processed again', async () => {

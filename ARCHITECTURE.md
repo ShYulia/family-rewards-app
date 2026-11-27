@@ -40,7 +40,7 @@ Principles:
 | Graphics | react-native-svg (hand-drawn hearts, flowers, butterflies, coin) | 15.16.0 |
 | Font | Rubik via `@expo-google-fonts/rubik` (Hebrew + Cyrillic + Latin) | 0.4.2 |
 | Localisation / RTL | `expo-localization` config plugin (`supportsRTL`, `forcesRTL`) | ~58 |
-| Local notifications | `expo-notifications` (19:30 weekly reminders on tablets; no push) | ~58.1.10 |
+| Local notifications | `expo-notifications` (dated task reminders on tablets, 28 days ahead; no push) | ~58.1.10 |
 | Device storage | `@react-native-async-storage/async-storage` (celebration "seen" list only) | SDK-matched |
 | IDs | `expo-crypto` `randomUUID()` | ~58 |
 | Backend | Cloud Functions for Firebase (2nd gen), Node.js 22 | `firebase-functions` 7.4.0, `firebase-admin` 14.5.1 |
@@ -87,6 +87,8 @@ family-rewards-app/
 │   │   ├── HeartGarden.tsx    20-slot heart grid with pop animation; HeartBar
 │   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last 😢, money, 😢 this week, today's tasks, ❤️/😢 buttons
 │   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)
+│   │   ├── TaskManager.tsx    parent Tasks tab: add / edit (name, label, weekdays, reminder time) / remove
+│   │   ├── ExcuseSheet.tsx    excuse or un-excuse a date range for one child or both
 │   │   ├── WeekView.tsx       Sunday–Saturday calendar with week navigation and day details
 │   │   ├── MoneyPanel.tsx     balance, next payment period, history; parent entry buttons
 │   │   ├── MoneyEntrySheet.tsx  purchase / bonus / correction form
@@ -102,7 +104,7 @@ family-rewards-app/
 │   │   ├── data.ts            types, live Firestore hooks, parent actions
 │   │   ├── dates.ts (+test)   Israel-time dates without Intl or device time zone
 │   │   ├── money.ts (+test)   agorot ↔ "12.90 ₪" (RTL-safe)
-│   │   ├── reminders.ts       local 19:30 notifications (Sunday–Friday)
+│   │   ├── reminders.ts       schedules the tablet's reminder plan as local notifications
 │   │   └── format.ts          relative times and day labels
 │   ├── i18n/index.ts          typed Hebrew dictionary + t(), weekday names
 │   └── theme.ts               pastel palette, child accents, fonts, radius, shadow
@@ -113,7 +115,7 @@ family-rewards-app/
 │   ├── src/sadLogic.ts          pure sad-face counting     src/applySadEvent.ts    transaction
 │   ├── src/applyMoneyEntry.ts   purchase / bonus / correction → wallet (never below zero)
 │   ├── src/applyPayout.ts       weekly pay → recalculated amount, credited once, period locked
-│   ├── scripts/bootstrap.ts     accounts, claims, family docs, tasks
+│   ├── scripts/bootstrap.ts     accounts, claims, family docs, initial tasks (only if missing)
 │   ├── scripts/family.example.json   template → family.local.json (gitignored)
 │   └── test/                    rules*.test.ts, hearts.test.ts, phase2.test.ts, unit/*.test.ts
 ├── assets/                    Expo template icons/splash (placeholders until Phase 3)
@@ -138,7 +140,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `sadEvents/{uuid}` | parent app, then server | same client fields as hearts; server markers `countedAt`, `weekId`, `uncountedAt`, `neverCounted` |
 | `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot`, `paidThrough` (last paid day, `''` if none), `updatedAt` |
 | `familyChoices/{heartId}` | **server only** | `childId`, `earnedAt`, `earnedByHeartId`, `status` (`waiting`), `activity` (null), `scheduledFor` (null), `completedAt` (null) |
-| `tasks/{taskId}` | bootstrap | `childId`, `title`, `time` (display text), `reminder` (bool), `days` (0 = Sunday … 5 = Friday), `order`, `startDate`, `endDate` (null or date) |
+| `tasks/{taskId}` | bootstrap (initial tasks), then **parent app** | `childId`, `title`, `time` (optional label), `reminderTime` ("HH:MM" or null), `days` (0 = Sunday … 4 = Thursday), `order`, `startDate`, `endDate` (null or date), `createdBy/At`, `updatedBy/At`. A weekday change ends this document and creates a new version (I33), so past days keep their schedule. |
 | `taskDone/{childId}_{date}_{taskId}` | parent app | `childId`, `date`, `taskId`, `done` (bool), `updatedBy`, `updatedAt`. One document per task per day, so it can't be duplicated; correcting means overwriting `done`. |
 | `excusedDays/{childId}_{date}` | parent app | `childId`, `date`, `excused` (bool), `updatedBy`, `updatedAt` |
 | `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
@@ -174,16 +176,28 @@ These queries use automatic single-field indexes:
 
 ### 4.4 Tasks, weekly pay and money ✅
 
-**Pay period (D61): Friday → Thursday.**
+**Pay period (D67): that week's Sunday → Thursday, paid on Friday.**
 - `payoutFridayFor(date)` = the next Friday strictly after `date`.
-- `periodForFriday(F)` = `F − 7 … F − 1`.
+- `periodForFriday(F)` = `F − 5 … F − 1`.
 
 **Expected tasks** are counted per day in the period:
-- Saturday never counts.
-- The task's `days` must include that weekday, and the day must fall between `startDate` and `endDate`.
+- Friday and Saturday never count (`isTaskWeekday`).
+- The task's `days` must include that weekday, and the day must fall between its `startDate` and `endDate`.
 - Excused days are skipped.
 
-**Amount:** `round(max × completed ÷ expected)` in whole shekels (half up). It is 0 if nothing was expected.
+**Amount:** `round(max × completed ÷ expected)` in whole shekels (half up).
+- If every scheduled task-day was excused, the amount is the full maximum (D68).
+- If no tasks were scheduled at all, it is 0, and the parent banner doesn't offer that week.
+
+**Reminder plan** (`planReminders`, shared): for each of the next 28 days, skip excused days and non-task days. Group the due tasks that have
+a `reminderTime` by time, giving one reminder per date and time with the task titles. The tablet turns this into one-off local notifications (§8).
+
+**Task edits never change the past** (D70):
+- in-place edits may only change name, label, reminder time and order, or set `endDate` once (today or later);
+- new tasks and new versions start today or later;
+- start and end dates must be after `summaries.paidThrough`.
+
+These are enforced by the rules and tested.
 
 **Payout flow** (`applyPayout`, one transaction):
 1. A parent creates `weeklyPayouts/{childId}_{friday}`. The rules require a real Friday, not in the future, created only once.
@@ -244,7 +258,7 @@ The next consequence comes at 6. This is tested; confirm it in real use.
 | `sadEvents/{id}` | read; create; note-edit; one-time removal | ❌ **never** | ❌ |
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
-| `tasks/{id}` | read (written by bootstrap) | read **own** | ❌ |
+| `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
 | `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, a weekday it's due, not Saturday, not before its start, ID must match the fields | read **own** | ❌ |
 | `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
 | `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
@@ -305,7 +319,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 - ✅ Task confirmations, excused days, purchases, bonuses, corrections and weekly-pay requests are queued offline too.
   Money entries show "בעיבוד…" ("processing") until the server has applied or rejected them.
   A purchase recorded offline can still be **rejected** later if the balance turns out to be too low.
-- ✅ The 19:30 reminders are **local scheduled notifications** on the tablet, so they don't need internet.
+- ✅ Task reminders are **local scheduled notifications** on the tablet: a 28-day plan rebuilt whenever the child's app is open, so they don't need internet.
 - Weekly 😢 counts and "consequence due" records update only after the server processes a synced 😢, just like heart progress.
 
 ## 9. Transactions, idempotency and duplicate protection
@@ -349,7 +363,8 @@ It doesn't depend on Hermes' `Intl` support or the device time zone. Tested for 
 
 - `app.config.ts` reads the Firebase config file from `process.env.GOOGLE_SERVICES_JSON` (an EAS file environment variable) or `./google-services.json` (local, gitignored).
 - Config plugins: `expo-router`, `expo-font`, `expo-build-properties`, `expo-splash-screen`, `expo-localization`,
-  `@react-native-firebase/app`, `@react-native-firebase/auth`, `expo-notifications` (adds the Android 13+ notification permission).
+  `@react-native-firebase/app`, `@react-native-firebase/auth`, `expo-notifications` (its manifest adds the Android 13+ notification permission).
+- `android.permissions` adds `SCHEDULE_EXACT_ALARM`, so reminders can fire on the minute once the tablet allows "Alarms & reminders".
 - `eas.json` has two profiles:
   - `development`: a dev client APK for live development with `npx expo start --dev-client`,
   - `preview`: a standalone APK for the family's devices.

@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { doneKey, isTaskDue } from '@shared/week';
+import { doneKey, isTaskDue, isTaskWeekday } from '@shared/week';
 import { t } from '@/i18n';
 import type { Task } from '@/lib/data';
 import { colors, radius } from '@/theme';
@@ -63,13 +63,13 @@ export function TaskList({
   onToggle?: (task: Task, nextDone: boolean) => void;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
-  const isSaturday = new Date(`${date}T12:00:00Z`).getUTCDay() === 6;
+  const isWeekend = !isTaskWeekday(date); // Friday and Saturday are days off
 
   if (due.length === 0) {
     return (
       <View style={styles.empty}>
         <Flower size={large ? 30 : 24} petal={colors.mint} />
-        <Txt size={large ? 18 : 15} color={colors.textSoft}>{isSaturday ? t('noTasksSaturday') : t('noTasksDay')}</Txt>
+        <Txt size={large ? 18 : 15} color={colors.textSoft}>{isWeekend ? t('noTasksWeekend') : t('noTasksDay')}</Txt>
       </View>
     );
   }
@@ -98,7 +98,11 @@ export function TaskList({
             <AnimatedCheck done={isDone} size={large ? 34 : 28} />
             <View style={{ flex: 1 }}>
               <Txt weight="medium" size={large ? 19 : 16}>{task.title}</Txt>
-              <Txt size={large ? 15 : 13} color={colors.textSoft}>{task.time}</Txt>
+              {task.time || task.reminderTime ? (
+                <Txt size={large ? 15 : 13} color={colors.textSoft}>
+                  {[task.time, task.reminderTime ? t('reminderAt', { time: task.reminderTime }) : null].filter(Boolean).join(' · ')}
+                </Txt>
+              ) : null}
             </View>
             <Txt weight="bold" size={large ? 16 : 14} color={isDone ? colors.success : colors.textSoft}>
               {editable ? (isDone ? t('taskDone') : t('taskNotDone')) : isDone ? t('taskDoneChild') : t('taskWaitingChild')}

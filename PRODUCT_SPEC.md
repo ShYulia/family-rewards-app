@@ -143,6 +143,8 @@ All details are decided: D40–D60 in [DECISIONS.md](DECISIONS.md).
   5. Counting **continues** within the same week toward another threshold of three.
      For example, the 6th 😢 in the same week makes a second consequence due.
 - Each threshold crossing creates **at most one consequence**; duplicate consequences must be impossible.
+- **Confirmed rule (D65):** if a consequence was already completed and a 😢 from that week is later removed, reaching three again in the
+  same week does **not** create another consequence. The next threshold is six.
 - **An unfinished consequence stays pending when a new week begins**, until a parent marks it Completed.
 - Consequences **never deduct hearts or pocket money**, automatically or otherwise.
 
@@ -210,56 +212,68 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 ---
 
-## 5. Household responsibilities — ✅ Implemented (Phase 2)
+## 5. Household responsibilities — ✅ Implemented (Phase 2, adjusted after review)
 
 ### 5.1 Rules
 
 - Tasks are **strictly binary: Done / Not Done.** No partial credit, quality scores or behaviour ratings.
-- Tasks repeat **Sunday through Friday**. **Saturday is excluded** from paid household responsibilities. Hearts can still be awarded on Saturdays.
+- **Mandatory tasks run Sunday–Thursday only.** **Friday and Saturday are regular days off**: no mandatory tasks and no task reminders.
+  Hearts and 😢 work all seven days.
 - **Only parents** confirm completion. Children cannot mark tasks. Children see today's tasks and whether they are done.
-- **Excused days (Q2):** a parent can mark a child's day as excused (sick day, holiday, trip). That day's tasks are removed from
-  the expected total, so pay isn't reduced. This is possible until that week is paid.
-- Parents can **correct completion for previous days until the weekly payout is finalised.**
+- Parents can **correct completion for previous days until that week is paid**. Paid weeks are locked.
 - Tasks involve tidying **shared family spaces, including other family members' belongings**. This is intentional and reciprocal.
 - **Do not invent tasks** to give both children the same number.
 
-### 5.2 Initial tasks
+### 5.2 Initial tasks (created by the setup script; afterwards edited in the app)
 
-| Child | Task | When |
-|---|---|---|
-| Arbel | Unload the dishwasher | During the day, before evening |
-| Arbel | Check and tidy the playroom | 19:30 |
-| Naomi | Check and tidy the living room **and** bedroom (**ONE combined task**) | 19:30 |
+| Child | Task | Label | Reminder |
+|---|---|---|---|
+| Arbel | Unload the dishwasher | During the day, before evening | none |
+| Arbel | Check and tidy the playroom | — | 19:30 |
+| Naomi | Check and tidy the living room **and** bedroom (**ONE combined task**) | — | 19:30 |
 
-Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1 × 6).
+Expected tasks per full week (Sunday–Thursday): **Arbel 10** (2 × 5), **Naomi 5** (1 × 5).
 
-### 5.3 Task management
+### 5.3 Holidays, vacations and excused days
 
-- **Default chosen (Q7):** tasks are defined in the family setup file and written by the setup script
-  (`functions/scripts/family.local.json` → `npm run bootstrap`). There is no in-app task editor, to keep the app simple.
-- To stop a task, set `"active": false` and re-run the script: it ends that day. To change a schedule later, add a task with a new id.
-  Past weeks are never recalculated (Q8). A task only counts on days between its start and end dates.
+- From the calendar, a parent can excuse **a single day** ("פטור ליום הזה", excuse this day) or **a range of dates** ("פטור לכמה ימים…", excuse several days, up to 4 weeks ahead).
+- A range can be applied to **one child or both children at once**. The same sheet can also **cancel** excuses.
+- **Excused days never reduce weekly pay.** Their tasks are removed from the expected total.
+- **If the entire week is excused, the child receives the full weekly payment** (20 ₪).
+- **Task reminders are suppressed** on excused days.
+- Friday and Saturday, and days in already-paid weeks, are skipped automatically.
+
+### 5.4 Task management in the app (no config files, no rebuild)
+
+- Each child's page on the parent phone has a **משימות** (Tasks) tab. Parents can:
+  - add a task,
+  - edit its **name**, optional **label** (for example "during the day"), **weekdays** (any of Sunday–Thursday) and **reminder time** (or no reminder),
+  - **remove** it.
+- **Changes never affect the past or paid weeks:**
+  - name, label and reminder time change immediately; they don't affect pay;
+  - a **weekday change** ends the current task today and starts a new version **tomorrow**, so earlier days keep the schedule they had;
+  - **removing** a task keeps it for today and stops it from tomorrow;
+  - a new task counts from today;
+  - nothing can start or end inside a paid week, and nothing is deleted (history stays).
+- These rules are enforced by the security rules, not only by the app.
 
 ---
 
 ## 6. Pocket money — ✅ Implemented (Phase 2)
 
-- Each child can earn **up to 20 ILS per week** from household tasks.
+- Each child can earn **up to 20 ILS per week** from household tasks (unchanged).
 - **Proportional payment:**
 
   > **Weekly payment = 20 ILS × completed tasks ÷ expected tasks**, rounded to the nearest whole shekel (an exact half rounds up — Q3).
 
   - Each child is evaluated independently, so a different number of tasks doesn't change the maximum (20 ILS).
-  - Examples: Arbel 11/12 → 18 ILS. Naomi 5/6 → 17 ILS. Naomi 6/6 → 20 ILS.
-- **Payment is confirmed and credited on Friday.** The amount is calculated automatically, then credited once, after a parent confirms it.
-- **Accounting period (Q1, decided): Friday → Thursday.** The payment on Friday covers the six task days from the previous
-  Friday through this Thursday. That Friday's own evening task counts toward the **next** payment.
-  Example: the payment on Friday 27.11 covers 20.11–26.11.
-  The app shows the covered dates on the confirmation banner, in the confirmation dialog, and on each weekly-pay history entry.
+  - Examples: Arbel 9/10 → 18 ILS. Naomi 4/5 → 16 ILS. Naomi 5/5 → 20 ILS. Naomi with the whole week excused → 20 ILS.
+- **Friday is pay day.** The payment on Friday covers **that week's Sunday–Thursday**.
+  Example: the payment on Friday 27.11 covers 22.11–26.11. The covered dates are shown on the banner, in the confirmation dialog, and in history.
 - A parent confirms on (or after) the Friday. The **server recalculates** the amount and credits it exactly once.
-  After that, that period's task confirmations and excused days are **locked**.
+  After that, that week's task confirmations and excused days are **locked**.
 - Parents can record **purchases**, **bonuses** and **corrections**.
-- **The wallet balance can never become negative.** A purchase larger than the balance must be rejected.
+- **The wallet balance can never become negative.** A purchase larger than the balance is rejected (kept in history, marked rejected).
 - A **complete financial history** is kept. Nothing is deleted; corrections are separate entries.
 - **Only parents** can change balances.
 - **Children see (Q6):** their balance plus a simple history ("Weekly pay +17 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
@@ -269,33 +283,37 @@ Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1
 
 ## 7. Weekly calendar — ✅ Implemented (Phase 2)
 
-- The main calendar shows **one week at a time, not a month**.
-- Seven days, **Sunday through Saturday**, with simple navigation to previous and future weeks.
-- Visually appealing, with small hearts, flowers, butterflies or similar decorations.
+- The main calendar shows **one week at a time, not a month**: **Sunday through Saturday**, with previous/next week navigation.
+- Decorated with small hearts, flowers and butterflies:
+  - a mint flower for a completed day,
+  - a lavender flower for an excused day,
+  - a pink flower on Friday and Saturday (days off),
+  - a butterfly on today.
 - Selecting a day shows:
-  - hearts earned
-  - positive notes
+  - hearts earned and positive notes
   - household tasks and their Done / Not Done status
   - 😢 events, **for parents only**
+  - (parents) excuse this day / several days
 - Children see their own calendar and **never** negative records.
-- Parents can correct task completion for earlier days until that week's payout is finalised.
 
 ---
 
-## 8. Daily 19:30 reminder — ✅ Implemented (Phase 2)
+## 8. Task reminders on the tablets — ✅ Implemented (Phase 2, adjusted after review)
 
-- At **19:30 Israel time**, each child's tablet shows a friendly notification reminding her to check her assigned room or rooms.
-- Example (Hebrew): **"הגיע הזמן לבדוק שהכול מסודר! 🦋"** ("Time to check that everything is tidy! 🦋")
-- Use a **gentle notification sound** if supported.
-- Use **local scheduled notifications** where practical, so reminders work without internet.
-- Respect Android notification permissions and the device's sound settings.
-- **Sunday through Friday only (Q4).** No reminder on Saturday.
-- The text names the child's room(s), for example "לבדוק ולסדר את חדר המשחקים" ("check and tidy the playroom").
-  Only tasks marked `"reminder": true` are included. **No separate dishwasher reminder (Q5, default chosen).**
-- Scheduled with the tablet's own clock, so the tablet must use automatic date and time (Israel time zone).
-  Reminders are rescheduled each time the child's app opens, and cancelled when the tablet signs out.
+- Each task can have its **own reminder time** (default 19:30 for the room checks; none for the dishwasher). Parents set it in the app.
+- At that time on **Sunday–Thursday**, the child's tablet shows **"הגיע הזמן לבדוק שהכול מסודר! 🦋"** ("Time to check that everything is tidy! 🦋")
+  with the task name(s). It uses the default (gentle) notification sound and respects the device's sound settings.
+- **No reminders on Friday, Saturday or excused days.**
+- **Local scheduled notifications:** the tablet plans the next **4 weeks** of reminders itself, so they work without internet.
+  The plan is rebuilt whenever the child's app is open and tasks or excused days change.
+  - The tablet must open the app at least every few weeks.
+  - It must use automatic date and time (Israel).
+- Android permissions:
+  - **notifications**, asked on first use;
+  - **Alarms & reminders**, opened once on setup, for on-the-minute delivery. Without it, a reminder can be a few minutes late.
+- Reminders are cancelled when the tablet signs out.
 - Children's tablets **never** receive notifications about 😢 or consequences.
-  The only parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications are used for it.
+  The only parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications.
 
 ---
 
@@ -316,7 +334,8 @@ Goal: as few taps as possible.
 | Weekly payment confirmation (with preview and covered dates) | ✅ |
 | Weekly calendar (week, money and history tabs per child) | ✅ |
 | Purchases, bonuses, corrections | ✅ |
-| Excusing a day | ✅ |
+| Excusing a day or a date range, for one child or both | ✅ |
+| Task management (add, edit name, weekdays and reminder time, remove) | ✅ |
 | "Last 😢: who, when" hint on each child's card | ✅ (§3.4) |
 | Each child's 😢 count for the current week (parents only) | ✅ (§3.4) |
 | In-app "consequence due" banner on both parent phones | ✅ (§3.4) |
@@ -340,7 +359,7 @@ Each child sees **only her own** information:
 | Weekly calendar | ✅ |
 | Household tasks (today's tasks, read-only) | ✅ |
 | Pocket-money balance and simple history | ✅ |
-| 19:30 reminder, Sunday–Friday | ✅ |
+| Task reminders, Sunday–Thursday, not on excused days | ✅ |
 
 Children cannot edit records, award hearts, confirm tasks or change money.
 Children never see 😢 records, 😢 counts or consequences, and receive no negative-behaviour notifications.
@@ -356,7 +375,7 @@ Children never see 😢 records, 😢 counts or consequences, and receive no neg
 | 😢 weekly counters and consequences | read; select date and mark Completed (counting and cancellation are automatic) | ❌ never | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
-| Tasks, completions, excused days | read and write (tasks via the setup script) | read | ❌ |
+| Tasks, completions, excused days | read and write (tasks: add, edit, end; never retroactive) | read | ❌ |
 | Money balance and entries | read; create entries (the server applies them) | balance and applied entries | ❌ |
 
 Note: siblings participate in each other's family *activities*, but they don't read each other's records in the app.

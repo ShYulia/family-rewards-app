@@ -1,13 +1,13 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`_
+_Last updated: 27 November 2026 (Phase 2 adjustments: Sunday–Thursday tasks, excuse ranges, task editing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0` + adjustments commit_
 
 ## Summary
 
 | Phase | Scope | Status |
 |---|---|---|
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
-| **2** | Weekly calendar, daily tasks (binary), Friday pocket money (Friday→Thursday period), money ledger and purchases, 19:30 tablet reminders, **weekly 😢 count and tablet-free-day consequence** | ✅ **Code complete and tested locally** |
+| **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
 | **3** | Family activity scheduling, Russian, visual polish (icon, splash), APK installation guide, testing and fixes | ⏳ Not started |
 
 > ⚠️ **Nothing has been deployed.** No Firebase project exists yet, and no APK has been built or installed.
@@ -35,29 +35,37 @@ _Last updated: 27 November 2026 · branch `claude/family-rewards-consultation-zn
 ## Phase 2 — what the code does ✅
 
 ### Household tasks and weekly calendar
-- [x] Tasks come from the family setup file (`functions/scripts/family.example.json` → `family.local.json`) via the bootstrap script:
-  - Arbel: "Unload the dishwasher" and "Check and tidy the playroom" (19:30),
-  - Naomi: **one** combined task, "Check and tidy the living room and the bedroom" (19:30),
-  - all Sunday–Friday.
+- [x] **Tasks run Sunday–Thursday only.** Friday and Saturday are days off: no tasks and no reminders. Hearts and 😢 work every day.
+- [x] The first tasks come from the family setup file via the bootstrap script, which only creates them if they don't exist:
+  - Arbel: "Unload the dishwasher" (no reminder) and "Check and tidy the playroom" (reminder 19:30),
+  - Naomi: **one** combined task, "Check and tidy the living room and the bedroom" (reminder 19:30).
+- [x] **Task editing in the app** (child → **משימות** / Tasks tab):
+  - add a task, edit its name, label, weekdays (Sunday–Thursday) and reminder time (or none), remove it;
+  - weekday changes start **tomorrow** as a new version, removal keeps today, new tasks start today;
+  - the rules forbid anything retroactive or inside a paid week.
 - [x] Each task is strictly **Done / Not done**. Only parents toggle it.
   - On the parent card for today; in the calendar for any past day.
   - The check mark bounces when a task is done.
-- [x] **Excused day** toggle in the calendar (sick, holiday, trip): that day's tasks don't count.
+- [x] **Excused days:**
+  - "excuse this day" in the calendar;
+  - **"excuse several days…"** for a date range (up to 28 days), for **one child or both girls**, which can also cancel;
+  - excused days never reduce pay, a **fully excused week pays the full 20 ₪**, and there are no reminders on excused days.
 - [x] **Weekly calendar**, Sunday → Saturday, with "previous" and "next" week buttons.
-  - Each day shows hearts, task dots, a flower for a completed day, a lavender flower for an excused day and a pink flower on Saturday.
+  - Each day shows hearts, task dots, a mint flower for a completed day, a lavender flower for an excused day, and a pink flower on Friday and Saturday.
   - Today has a butterfly. Parents also see the 😢 count.
 - [x] Selecting a day shows its tasks, hearts with notes, and 😢 (parents only).
 - [x] Corrections to past days are possible **until that week is paid**. After that the rules lock them, and the UI says so.
 
 ### Pocket money
-- [x] **Pay period Friday → Thursday (D61).**
-  - From Friday on, the parent home shows a **weekly-pay banner** per child: "Naomi: 5/6 tasks ← 17 ₪", with the covered dates (for example 20.11-26.11).
+- [x] **Friday pay covers that week's Sunday–Thursday (D67).**
+  - From Friday on, the parent home shows a **weekly-pay banner** per child: "Naomi: 4/5 tasks ← 16 ₪", with the covered dates (for example 22.11-26.11).
+  - A fully excused week shows "all days excused ← 20 ₪".
   - A confirmation dialog shows the amount and the period.
 - [x] The **server recalculates** the amount (`20 × completed ÷ expected`, whole shekels, half up), credits it **exactly once**, writes a history entry,
   and **locks** the period (`paidThrough`).
 - [x] Purchases (a description is required), bonuses, and corrections (add or subtract, a reason is required).
   - The server applies them in a transaction. **The balance can never go below 0**: such an entry is kept, marked rejected, and the parent sees why.
-- [x] The balance and the next payment (for example "Friday 27.11, for the tasks of 20.11-26.11") are shown on both parent and child screens.
+- [x] The balance and the next payment (for example "Friday 27.11, for the tasks of 22.11-26.11") are shown on both parent and child screens.
 - [x] **Children see** their balance plus a simple history (D64). Rejected entries are hidden from them.
 
 ### Weekly 😢 count and consequence (PRODUCT_SPEC §3.4)
@@ -75,17 +83,18 @@ _Last updated: 27 November 2026 · branch `claude/family-rewards-consultation-zn
 - [x] The parent card shows **"😢 השבוע: N"** ("😢 this week: N") and **"עצוב אחרון: אבא, לפני 15 דק׳"** ("Last 😢: Dad, 15 min ago"). Nothing is blocked automatically.
 - [x] Children can't read any of it, and their tablets get no negative notifications. Hearts and money are never touched.
 
-### 19:30 reminders
-- [x] Local scheduled notifications on the **child tablets only**, **Sunday–Friday at 19:30**, with the default sound and an Android channel.
-  - Title: "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋"); the body names the room(s).
-- [x] Permission is requested on Android 13+. Reminders are rescheduled whenever the child's app opens and cancelled on sign-out. They work offline.
+### Task reminders
+- [x] Local notifications on the **child tablets only**, at **each task's reminder time**, **Sunday–Thursday**, **never on excused days**.
+  - The tablet plans 28 days ahead and rebuilds the plan whenever its app is open and tasks or excused days change. They work offline.
+  - Title: "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋"); the body names the task(s); default sound; Android channel.
+- [x] The notification permission is requested (Android 13+). "Alarms & reminders" (exact timing) is requested **once** at setup. Reminders are cancelled on sign-out.
 
 ### Tablet layout
 - [x] Three large tabs: **הלבבות שלי · השבוע שלי · הכסף שלי** (my hearts · my week · my money).
 - [x] The home tab adds "המשימות שלי היום" ("my tasks today"), read-only: "בוצע! 🌟" ("done!") or "עוד לא" ("not yet").
 
 ### Parent per-child screen
-- [x] Three tabs: **שבוע · כסף · היסטוריה** (week · money · history).
+- [x] Four tabs: **שבוע · כסף · משימות · היסטוריה** (week · money · tasks · history).
 
 ---
 
@@ -98,22 +107,24 @@ _Last updated: 27 November 2026 · branch `claude/family-rewards-consultation-zn
 | App lint (`npm run lint` → `expo lint`, ESLint now configured) | ✅ 0 problems |
 | App unit tests (`npm test`): Israel dates 6, money formatting 2 | ✅ **8/8** |
 | Functions TypeScript (`npm run typecheck`) | ✅ |
-| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **105/105** |
+| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **116/116** |
 | — Phase 1 security rules (`rules.test.ts`) | ✅ 24 |
-| — Phase 2 security rules (`rules.phase2.test.ts`) | ✅ 20 |
+| — Phase 2 security rules (`rules.phase2.test.ts`), including task editing | ✅ 27 |
 | — heart accounting on the emulator (`hearts.test.ts`) | ✅ 7 |
-| — sad faces, money, weekly pay on the emulator (`phase2.test.ts`) | ✅ 20 |
-| — pure logic: hearts 9, sad faces 7, week and payout 18 (`unit/`) | ✅ 34 |
-| Rules tests catch real holes: (a) `sadEvents` readable by children (Phase 1); (b) paid-week lock removed, and children allowed to read consequences (Phase 2) | ✅ each weakened rule made a test fail; rules restored |
+| — sad faces, money, weekly pay on the emulator (`phase2.test.ts`) | ✅ 22 |
+| — pure logic: hearts 9, sad faces 7, week, payout and reminder plan 20 (`unit/`) | ✅ 36 |
+| Rules tests catch real holes: (a) `sadEvents` readable by children; (b) paid-week lock removed, and children allowed to read consequences; (c) tasks allowed to start in the past or inside a paid week | ✅ each weakened rule made a test fail; rules restored |
 | Android JS bundle (`expo export --platform android`), including the shared `@shared/week` logic | ✅ Hermes bytecode ~4.3 MB |
-| Native Android generation (`expo prebuild`, dummy Firebase file, deleted afterwards) | ✅ plugins apply; RTL forced; `POST_NOTIFICATIONS` permission present |
+| Native Android generation (`expo prebuild`, dummy Firebase file, deleted afterwards) | ✅ plugins apply; RTL forced; `SCHEDULE_EXACT_ALARM` in the app manifest (`POST_NOTIFICATIONS` comes from the expo-notifications library manifest) |
 | Visual check in a temporary browser preview with sample data (mocks removed afterwards) | ✅ Screenshots in `docs/screenshots/`. Several RTL fixes made from it (date ranges, amounts, arrows, alignment). |
 
 What the Phase 2 backend tests cover:
 
 **Weekly pay**
-- the Friday→Thursday period (a Friday's own task and Saturday are ignored)
-- 5/6 → 17 ₪ and 12/12 → 20 ₪
+- Sunday–Thursday paid on Friday (Friday and Saturday marks ignored)
+- 4/5 → 16 ₪ and 10/10 → 20 ₪
+- a fully excused week → 20 ₪
+- an edited schedule keeps the old weekdays for old days
 - excused days, credited exactly once, period locked, added to the existing balance
 - non-Friday requests rejected
 
@@ -170,9 +181,12 @@ What the Phase 2 backend tests cover:
 | L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | Checked in source, not on Windows. |
 | L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build. |
 | L17 | The weekly-pay banner looks back **three Fridays**. An older unpaid week won't be offered; once a newer week is paid, older days are locked anyway. | Confirm each Friday (or within three weeks). |
-| L18 | Tasks have no in-app editor (I21). Changing tasks means editing the setup file and re-running bootstrap. | Matches "keep it simple"; revisit if needed. |
 | L19 | The reminder uses the default notification sound, not a custom "gentle" sound file. | Could be added in Phase 3 polish. |
 | L20 | The tablet-free date can be picked from today to 6 days ahead. Completing it is offered once that date has arrived. | Simple by design (I26). |
+| L21 | Reminders are planned 28 days ahead **on the tablet**. If a tablet's app isn't opened for 4 weeks, reminders stop until it's opened again. | Children normally open it daily. Documented. |
+| L22 | Without "Alarms & reminders", Android may deliver a reminder a few minutes late. Battery optimisation or Do Not Disturb can delay or silence it. | SETUP_GUIDE Part 11. |
+| L23 | The rules check "today or later" for task dates with a few hours' tolerance around Israeli midnight (the rules only know UTC). Right after midnight, a task could start one day earlier than intended. That day is never in a paid week. | Acceptable. |
+| L24 | The excuse-range picker reaches 28 days from the selected day. For longer vacations, repeat it from a later day. | Simple by design. |
 
 ---
 
@@ -180,7 +194,7 @@ What the Phase 2 backend tests cover:
 
 ### Next — first real deployment (on your PC, following [SETUP_GUIDE.md](SETUP_GUIDE.md))
 1. Create the Firebase project; deploy rules, indexes and the four functions; run the bootstrap (it now also creates the tasks).
-2. Build a preview APK, install it on the four devices, allow notifications on the tablets, and run the manual checklist (SETUP_GUIDE Part 11).
+2. Build a preview APK, install it on the four devices, set up notifications on the tablets (SETUP_GUIDE Part 11), and run the **real-device test plan (SETUP_GUIDE Part 14)**.
 3. Report problems so they can be fixed before Phase 3.
 
 ### Phase 3 (not started) — open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume)

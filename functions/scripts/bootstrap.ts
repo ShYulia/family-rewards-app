@@ -10,8 +10,8 @@
  *   - creates the four Auth accounts if missing (prints generated passwords ONCE)
  *   - sets custom claims { familyId, role, childId } — the basis of all security rules
  *   - writes members, children, settings and empty summaries (never resets existing balances)
- *   - writes household tasks (Sunday–Friday). A task's startDate is set once, when it is first
- *     created; "active": false sets an endDate (today). To restart a task later, use a new id.
+ *   - creates the initial household tasks (Sunday–Thursday) ONLY if they don't exist yet.
+ *     After that, parents manage tasks in the app; re-running this script never changes them.
  *
  * Flags:
  *   --project <id>       Firebase project id (required unless GCLOUD_PROJECT is set)
@@ -38,13 +38,12 @@ interface TaskConfig {
   id: string;
   childId: string;
   title: string;
-  /** shown to the family, e.g. "19:30" or "במהלך היום" */
-  time: string;
-  /** schedule the 19:30 tablet reminder for this task */
-  reminder?: boolean;
-  /** weekdays 0 = Sunday … 5 = Friday; Saturday is never a task day */
+  /** label shown to the family, e.g. "במהלך היום, לפני הערב" (optional) */
+  time?: string;
+  /** "HH:MM" for a tablet reminder, or null / omitted for none */
+  reminderTime?: string | null;
+  /** weekdays 0 = Sunday … 4 = Thursday (Friday and Saturday are days off) */
   days?: number[];
-  active?: boolean;
 }
 interface FamilyConfig {
   familyId: string;
@@ -87,8 +86,11 @@ function validate(config: FamilyConfig): void {
     taskIds.add(task.id);
     if (!childIds.has(task.childId)) throw new Error(`task "${task.id}" belongs to unknown child "${task.childId}"`);
     if (!task.title?.trim()) throw new Error(`task "${task.id}" needs a title`);
-    if (task.days && !task.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 5)) {
-      throw new Error(`task "${task.id}": days must be 0 (Sunday) … 5 (Friday)`);
+    if (task.days && (task.days.length === 0 || !task.days.every((d) => Number.isInteger(d) && d >= 0 && d <= 4))) {
+      throw new Error(`task "${task.id}": days must be 0 (Sunday) … 4 (Thursday)`);
+    }
+    if (task.reminderTime != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(task.reminderTime)) {
+      throw new Error(`task "${task.id}": reminderTime must look like "19:30"`);
     }
   }
   if (config.weeklyMaxIls != null && !(Number.isInteger(config.weeklyMaxIls) && config.weeklyMaxIls >= 0 && config.weeklyMaxIls <= 1000)) {
@@ -173,28 +175,28 @@ async function main() {
   }
 
   const today = israelToday();
+  const skippedTasks: string[] = [];
   for (const [order, task] of (config.tasks ?? []).entries()) {
     const taskRef = familyRef.collection('tasks').doc(task.id);
-    await db.runTransaction(async (tx) => {
-      const snap = await tx.get(taskRef);
-      const existing = snap.data();
-      const endDate = task.active === false ? (existing?.endDate ?? today) : (existing?.endDate ?? null);
-      tx.set(
-        taskRef,
-        {
-          childId: task.childId,
-          title: task.title.trim(),
-          time: task.time,
-          reminder: task.reminder === true,
-          days: task.days ?? [0, 1, 2, 3, 4, 5],
-          order,
-          startDate: existing?.startDate ?? today,
-          endDate,
-        },
-        { merge: true },
-      );
+    const created = await db.runTransaction(async (tx) => {
+      if ((await tx.get(taskRef)).exists) return false; // managed in the app from now on
+      tx.create(taskRef, {
+        childId: task.childId,
+        title: task.title.trim(),
+        time: task.time ?? null,
+        reminderTime: task.reminderTime ?? null,
+        days: task.days ?? [0, 1, 2, 3, 4],
+        order,
+        startDate: today,
+        endDate: null,
+        createdBy: 'setup',
+        createdAt: FieldValue.serverTimestamp(),
+      });
+      return true;
     });
+    if (!created) skippedTasks.push(task.id);
   }
+  if (skippedTasks.length) console.log(`Tasks already exist (left unchanged, edit them in the app): ${skippedTasks.join(', ')}`);
 
   console.log(`\nFamily "${config.familyId}" is set up in project ${project}.`);
   if (newPasswords.length) {

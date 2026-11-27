@@ -9,6 +9,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type DocumentData,
   type DocumentSnapshot,
   type Query,
@@ -16,7 +17,7 @@ import {
 } from '@react-native-firebase/firestore';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useState } from 'react';
-import { DEFAULT_WEEKLY_MAX_AGOROT, doneKey, type TaskSchedule } from '@shared/week';
+import { addDays, DEFAULT_WEEKLY_MAX_AGOROT, doneKey, isTaskWeekday, type TaskSchedule } from '@shared/week';
 import { israelDate } from './dates';
 import { db } from './firebase';
 
@@ -283,8 +284,10 @@ export function useWaitingChoices(familyId: string): Live<FamilyChoice[]> {
 
 export interface Task extends TaskSchedule {
   title: string;
-  time: string;
-  reminder: boolean;
+  /** optional label, e.g. "במהלך היום, לפני הערב" */
+  time: string | null;
+  /** "HH:MM" tablet reminder, or null */
+  reminderTime: string | null;
   order: number;
 }
 
@@ -339,8 +342,8 @@ export function useTasks(familyId: string, childId: string): Live<Task[]> {
         id: s.id,
         childId: d.childId,
         title: d.title ?? '',
-        time: d.time ?? '',
-        reminder: d.reminder === true,
+        time: typeof d.time === 'string' && d.time.trim() ? d.time : null,
+        reminderTime: typeof d.reminderTime === 'string' ? d.reminderTime : null,
         order: d.order ?? 0,
         days: Array.isArray(d.days) ? d.days : [],
         startDate: d.startDate ?? '9999-12-31',
@@ -554,4 +557,109 @@ export function completeConsequence(familyId: string, id: string, uid: string) {
     completedBy: uid,
     completedAt: serverTimestamp(),
   }).catch((err) => console.warn('completeConsequence failed', err));
+}
+
+// ---------- Task management and excused date ranges (parents) ----------
+
+/** Parents only: last paid day per child ('' if none). Days up to it are locked. */
+export function usePaidThroughAll(familyId: string): Record<string, string> {
+  const live = useLiveQuery(
+    `paid-through:${familyId}`,
+    () => query(collection(db, `${familyPath(familyId)}/summaries`)),
+    (s) => ({ id: s.id, paidThrough: typeof s.data()?.paidThrough === 'string' ? (s.data()!.paidThrough as string) : '' }),
+  );
+  return Object.fromEntries(live.data.map((x) => [x.id, x.paidThrough]));
+}
+
+export interface TaskFields {
+  title: string;
+  time: string | null;
+  reminderTime: string | null;
+  days: number[];
+}
+
+function taskDoc(childId: string, fields: TaskFields, order: number, startDate: string, uid: string) {
+  return {
+    childId,
+    title: fields.title.trim().slice(0, 80),
+    time: fields.time?.trim().slice(0, 60) || null,
+    reminderTime: fields.reminderTime,
+    days: [...fields.days].sort(),
+    order,
+    startDate,
+    endDate: null,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+  };
+}
+
+/** A new task counts from today. */
+export function createTask(familyId: string, childId: string, fields: TaskFields, order: number, uid: string) {
+  setDoc(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(childId, fields, order, israelDate(), uid)).catch((err) =>
+    console.warn('createTask failed', err),
+  );
+}
+
+/** Name, label and reminder time change in place (they don't affect pay). */
+export function updateTaskInfo(familyId: string, taskId: string, fields: Omit<TaskFields, 'days'>, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/tasks/${taskId}`), {
+    title: fields.title.trim().slice(0, 80),
+    time: fields.time?.trim().slice(0, 60) || null,
+    reminderTime: fields.reminderTime,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('updateTaskInfo failed', err));
+}
+
+/**
+ * A weekday change never rewrites the past: the current task ends today and a new version with
+ * the new weekdays starts tomorrow. Both writes happen atomically.
+ */
+export function changeTaskSchedule(familyId: string, task: Task, fields: TaskFields, uid: string) {
+  const today = israelDate();
+  const batch = writeBatch(db);
+  batch.update(doc(db, `${familyPath(familyId)}/tasks/${task.id}`), { endDate: today, updatedBy: uid, updatedAt: serverTimestamp() });
+  batch.set(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(task.childId, fields, task.order, addDays(today, 1), uid));
+  batch.commit().catch((err) => console.warn('changeTaskSchedule failed', err));
+}
+
+/** Removing a task: it still counts today, and stops from tomorrow. */
+export function endTask(familyId: string, taskId: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/tasks/${taskId}`), {
+    endDate: israelDate(),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('endTask failed', err));
+}
+
+/**
+ * Excuses (or un-excuses) a range of dates for one or more children in one atomic write.
+ * Friday/Saturday (days off) and days in already-paid weeks are skipped.
+ * Returns how many child-days were written.
+ */
+export function setExcusedRange(
+  familyId: string,
+  childIds: string[],
+  dates: string[],
+  excused: boolean,
+  uid: string,
+  paidThrough: Record<string, string>,
+): number {
+  const batch = writeBatch(db);
+  let count = 0;
+  for (const childId of childIds) {
+    for (const date of dates) {
+      if (!isTaskWeekday(date) || date <= (paidThrough[childId] ?? '')) continue;
+      batch.set(doc(db, `${familyPath(familyId)}/excusedDays/${childId}_${date}`), {
+        childId,
+        date,
+        excused,
+        updatedBy: uid,
+        updatedAt: serverTimestamp(),
+      });
+      count += 1;
+    }
+  }
+  if (count > 0) batch.commit().catch((err) => console.warn('setExcusedRange failed', err));
+  return count;
 }

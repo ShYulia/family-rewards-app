@@ -71,8 +71,9 @@ beforeEach(async () => {
     await db.doc(`${F}/children/arbel`).set({ name: 'ארבל', order: 0 });
     await db.doc(`${F}/children/naomi`).set({ name: 'נעמי', order: 1 });
     await db.doc(`${F}/summaries/naomi`).set({ moneyAgorot: 500, paidThrough: '2026-11-19' });
-    await db.doc(`${F}/tasks/naomi-rooms`).set({ childId: 'naomi', title: 'סלון', days: [0, 1, 2, 3, 4, 5], startDate: '2026-11-01', endDate: null });
-    await db.doc(`${F}/tasks/arbel-playroom`).set({ childId: 'arbel', title: 'חדר משחקים', days: [0, 1, 2, 3, 4, 5], startDate: '2026-11-01', endDate: null });
+    const task = { title: 'סלון', time: '19:30', reminderTime: '19:30', order: 0, days: [0, 1, 2, 3, 4], startDate: '2026-11-01', endDate: null };
+    await db.doc(`${F}/tasks/naomi-rooms`).set({ ...task, childId: 'naomi' });
+    await db.doc(`${F}/tasks/arbel-playroom`).set({ ...task, childId: 'arbel', title: 'חדר משחקים' });
     await db.doc(`${F}/taskDone/naomi_2026-11-26_naomi-rooms`).set({ childId: 'naomi', date: '2026-11-26', taskId: 'naomi-rooms', done: true });
     await db.doc(`${F}/moneyEntries/existing-naomi-1`).set({ childId: 'naomi', type: 'bonus', amount: 500, status: 'applied' });
     await db.doc(`${F}/moneyEntries/existing-arbel-1`).set({ childId: 'arbel', type: 'bonus', amount: 500, status: 'applied' });
@@ -99,8 +100,9 @@ describe('tasks and task confirmations', () => {
     await assertFails(setDoc(doc(as('naomi'), `${F}/taskDone/naomi_2026-11-25_naomi-rooms`), done('naomi', '2026-11-25')));
   });
 
-  it('rejects Saturdays, wrong ids, other children’s tasks and dates before the task started', async () => {
+  it('rejects Fridays, Saturdays, wrong ids, other children’s tasks and dates before the task started', async () => {
     const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-27_naomi-rooms`), done('mom', '2026-11-27')));
     await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-28_naomi-rooms`), done('mom', '2026-11-28')));
     await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_other`), done('mom', '2026-11-25')));
     await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-11-25_arbel-playroom`), done('mom', '2026-11-25', { taskId: 'arbel-playroom' })));
@@ -109,12 +111,78 @@ describe('tasks and task confirmations', () => {
 
   it('locks days that were already paid', async () => {
     await assertFails(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-19_naomi-rooms`), done('mom', '2026-11-19')));
-    await assertSucceeds(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-20_naomi-rooms`), done('mom', '2026-11-20')));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-22_naomi-rooms`), done('mom', '2026-11-22')));
   });
 
-  it('nobody deletes confirmations or writes tasks', async () => {
+  it('nobody deletes confirmations; malformed tasks are rejected', async () => {
     await assertFails(deleteDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-26_naomi-rooms`)));
     await assertFails(setDoc(doc(as('mom'), `${F}/tasks/new-task-1`), { childId: 'naomi', days: [0] }));
+  });
+});
+
+describe('editing tasks in the app', () => {
+  // The rules compare with the real clock, so use today's and nearby dates in Israel.
+  const israelDay = (offsetDays: number) =>
+    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(Date.now() + offsetDays * 86_400_000));
+  const today = israelDay(0);
+  const newTask = (extra: Record<string, unknown> = {}) => ({
+    childId: 'naomi',
+    title: 'להשקות את העציצים',
+    time: null,
+    reminderTime: '18:00',
+    days: [0, 2, 4],
+    order: 3,
+    startDate: today,
+    endDate: null,
+    createdBy: 'mom',
+    createdAt: serverTimestamp(),
+    ...extra,
+  });
+  const edit = (extra: Record<string, unknown>) => ({ ...extra, updatedBy: 'mom', updatedAt: serverTimestamp() });
+
+  it('a parent adds a task starting today or later', async () => {
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/tasks/new-task-0001`), newTask()));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/tasks/new-task-0002`), newTask({ startDate: israelDay(1), reminderTime: null })));
+  });
+
+  it('a new task can never start in the past or inside a paid week', async () => {
+    await assertFails(setDoc(doc(as('mom'), `${F}/tasks/new-task-0003`), newTask({ startDate: israelDay(-2) })));
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`${F}/summaries/naomi`).update({ paidThrough: israelDay(3) }));
+    await assertFails(setDoc(doc(as('mom'), `${F}/tasks/new-task-0004`), newTask()));
+  });
+
+  it('rejects Friday/Saturday weekdays, empty schedules, bad times and children', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/tasks/new-task-0005`), newTask({ days: [0, 5] })));
+    await assertFails(setDoc(doc(db, `${F}/tasks/new-task-0006`), newTask({ days: [] })));
+    await assertFails(setDoc(doc(db, `${F}/tasks/new-task-0007`), newTask({ reminderTime: '7:30' })));
+    await assertFails(setDoc(doc(db, `${F}/tasks/new-task-0008`), newTask({ title: '' })));
+    await assertFails(setDoc(doc(as('naomi'), `${F}/tasks/new-task-0009`), newTask({ createdBy: 'naomi' })));
+  });
+
+  it('a parent edits the name, label and reminder time in place', async () => {
+    const ref = doc(as('mom'), `${F}/tasks/naomi-rooms`);
+    await assertSucceeds(updateDoc(ref, edit({ title: 'לסדר את הסלון ואת חדר השינה', reminderTime: '19:00' })));
+    await assertSucceeds(updateDoc(ref, edit({ reminderTime: null, time: 'אחרי ארוחת הערב' })));
+  });
+
+  it('weekdays and start dates cannot be changed in place (no retroactive schedules)', async () => {
+    const ref = doc(as('mom'), `${F}/tasks/naomi-rooms`);
+    await assertFails(updateDoc(ref, edit({ days: [0] })));
+    await assertFails(updateDoc(ref, edit({ startDate: '2026-12-01' })));
+    await assertFails(updateDoc(ref, edit({ childId: 'arbel' })));
+  });
+
+  it('a task can be ended once, today or later, never in the past', async () => {
+    const ref = doc(as('mom'), `${F}/tasks/naomi-rooms`);
+    await assertFails(updateDoc(ref, edit({ endDate: israelDay(-2) })));
+    await assertSucceeds(updateDoc(ref, edit({ endDate: today })));
+    await assertFails(updateDoc(ref, edit({ endDate: israelDay(5) })));
+  });
+
+  it('children cannot edit tasks and nobody deletes them', async () => {
+    await assertFails(updateDoc(doc(as('naomi'), `${F}/tasks/naomi-rooms`), { title: 'x', updatedBy: 'naomi', updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(as('mom'), `${F}/tasks/naomi-rooms`)));
   });
 });
 

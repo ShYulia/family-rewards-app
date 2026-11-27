@@ -11,8 +11,8 @@
     { "id": "naomi", "email": "naomi.tablet@example.com", "displayName": "נעמי" }
   ],
   "tasks": [
-    { "id": "arbel-dishwasher", "childId": "arbel", "title": "לפרוק את מדיח הכלים", "time": "במהלך היום, לפני הערב", "reminder": false },
-    { "id": "arbel-playroom", "childId": "arbel", "title": "לבדוק ולסדר את חדר המשחקים", "time": "19:30", "reminder": true },
-    { "id": "naomi-living-bedroom", "childId": "naomi", "title": "לבדוק ולסדר את הסלון ואת חדר השינה", "time": "19:30", "reminder": true }
+    { "id": "arbel-dishwasher", "childId": "arbel", "title": "לפרוק את מדיח הכלים", "time": "במהלך היום, לפני הערב", "reminderTime": null },
+    { "id": "arbel-playroom", "childId": "arbel", "title": "לבדוק ולסדר את חדר המשחקים", "time": "19:30", "reminderTime": "19:30" },
+    { "id": "naomi-living-bedroom", "childId": "naomi", "title": "לבדוק ולסדר את הסלון ואת חדר השינה", "time": "19:30", "reminderTime": "19:30" }
   ]
 }
