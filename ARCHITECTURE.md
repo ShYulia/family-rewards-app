@@ -53,7 +53,7 @@ Principles:
 Why the **native** React Native Firebase SDK rather than the Firebase JS SDK? It gives a persistent offline cache on Android, so queued
 writes survive app restarts, and more reliable auth persistence. The trade-off is that it can't run in Expo Go and needs a real build (APK).
 
-**Shared logic.** `functions/src/logic/week.ts` holds the pure calendar, pay-period, task-schedule and payout rules. It has no imports.
+**Shared logic.** `functions/src/logic/week.ts` holds the pure calendar, pay-period, task-schedule, payout and reminder-planning rules. It has no imports.
 - The Cloud Functions use it directly.
 - The app imports it as `@shared/week` (a `tsconfig.json` path alias that Metro resolves).
 
@@ -78,7 +78,7 @@ family-rewards-app/
 │   │   ├── sign-in.tsx        email + password sign-in
 │   │   ├── parent/_layout.tsx     guard: parent role only
 │   │   ├── parent/index.tsx       parent home: banners (consequences, weekly pay, family choices), child cards, undo/note bar
-│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar) · Money · History (hearts / 😢, edit note, remove)
+│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar, excuse days) · Money · Tasks (edit) · History (hearts / 😢, edit note, remove)
 │   │   ├── child/_layout.tsx      guard: child role only
 │   │   └── child/index.tsx        child tablet tabs: My hearts (garden, today's tasks, choices, notes) · My week · My money; reminders
 │   ├── components/
@@ -110,7 +110,7 @@ family-rewards-app/
 │   └── theme.ts               pastel palette, child accents, fonts, radius, shadow
 ├── functions/                 Cloud Functions package (separate npm project)
 │   ├── src/index.ts             4 triggers: hearts, sad faces, money entries, weekly payouts
-│   ├── src/logic/week.ts        SHARED pure rules: dates, pay period, task schedule, payout amount
+│   ├── src/logic/week.ts        SHARED pure rules: dates, pay period, task schedule, payout amount, reminder plan
 │   ├── src/heartLogic.ts        pure heart accounting      src/applyHeart.ts       transaction
 │   ├── src/sadLogic.ts          pure sad-face counting     src/applySadEvent.ts    transaction
 │   ├── src/applyMoneyEntry.ts   purchase / bonus / correction → wallet (never below zero)
@@ -214,7 +214,7 @@ These are enforced by the rules and tested.
 
 ### 4.5 Weekly 😢 count and consequences ✅
 
-Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60. Pure rules are in `sadLogic.ts`; the transaction is in `applySadEvent.ts`.
+Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60 and D65. Pure rules are in `sadLogic.ts`; the transaction is in `applySadEvent.ts`.
 
 1. **New, not-removed 😢:**
    - `count` goes up by 1 in the week of its `localDate`.
@@ -226,8 +226,8 @@ Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60. Pure
 3. **Removed before it was counted:** marked `neverCounted`; nothing changes.
 4. **Hearts and money are never touched** (tested).
 
-*Derived rule (I27):* a completed consequence keeps "using up" its group of three, so a correction followed by a recount to 3 creates no duplicate.
-The next consequence comes at 6. This is tested; confirm it in real use.
+*Recount rule (D65, confirmed by the family):* a completed consequence keeps "using up" its group of three, so a correction followed by a
+recount to 3 creates no duplicate. The next consequence comes at 6. This is tested.
 
 **Parent UI:**
 - A banner from a live query on consequences with status `due` or `scheduled`, on both parent phones, in-app only (no push, D56).
@@ -241,11 +241,13 @@ The next consequence comes at 6. This is tested; confirm it in real use.
 - `functions/scripts/bootstrap.ts` runs on a parent's computer with Google admin credentials. It:
   - creates any missing accounts and prints each generated password once,
   - sets **custom claims** `{ familyId, role: 'parent' }` or `{ familyId, role: 'child', childId }`,
-  - writes `members`, `children`, `settings/config` and empty `summaries`. It never overwrites existing balances.
+  - writes `members`, `children`, `settings/config` and empty `summaries`. It never overwrites existing balances,
+  - creates the initial `tasks` only if they don't exist (afterwards parents manage tasks in the app).
 - The app reads claims from the ID token (`src/lib/session.tsx`). It refreshes the token on start, and falls back to the cached token when offline.
   - An account with no valid claims sees a "החשבון עדיין לא הוגדר" ("account not set up yet") screen.
 - Sessions persist. Each tablet is signed in once by a parent, and the children never need a password.
-- **Public sign-up must be disabled** in the Firebase console (Authentication → Settings → User actions), so nobody can create accounts with the app's public config.
+- **Public sign-up should be disabled** in the Firebase console (Authentication → Settings → User actions), so nobody can create accounts with the app's public config.
+  Even if someone did, the security rules give nothing to an account without claims set by the bootstrap script.
 
 ## 6. Authorisation — security rules ✅ (`firestore.rules`)
 
@@ -259,7 +261,7 @@ The next consequence comes at 6. This is tested; confirm it in real use.
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
 | `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
-| `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, a weekday it's due, not Saturday, not before its start, ID must match the fields | read **own** | ❌ |
+| `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, Sunday–Thursday only, a weekday the task is scheduled, not before its start date, ID must match the fields | read **own** | ❌ |
 | `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
 | `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
 | `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
@@ -285,6 +287,9 @@ A second create with the same ID counts as an update and is rejected.
 
 Four `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
 transaction and uses server markers, so it is idempotent.
+
+⚠️ **The Firestore database must be in `europe-west1`** (database ID `(default)`, Standard edition). 2nd-gen Firestore triggers must run in the
+database's region; a database elsewhere makes the deploy fail (SETUP_GUIDE §7.1).
 
 | Trigger | Collection | Work |
 |---|---|---|

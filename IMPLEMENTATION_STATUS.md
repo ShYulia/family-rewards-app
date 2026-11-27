@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 (Phase 2 adjustments: Sunday–Thursday tasks, excuse ranges, task editing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, adjustments `2db807d`_
+_Last updated: 27 November 2026 (documentation review before real-device testing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`. No application code changed since `2db807d`._
 
 ## Summary
 
@@ -8,7 +8,7 @@ _Last updated: 27 November 2026 (Phase 2 adjustments: Sunday–Thursday tasks, e
 |---|---|---|
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
-| **3** | Family activity scheduling, Russian, visual polish (icon, splash), APK installation guide, testing and fixes | ⏳ Not started |
+| **3** | Family activity scheduling, Russian, visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
 > ⚠️ **Nothing has been deployed.** No Firebase project exists yet, and no APK has been built or installed.
 > All tests run locally against the Firebase **emulator** with `demo-` project IDs. The screenshots come from a temporary browser preview with sample data.
@@ -141,7 +141,8 @@ What the Phase 2 backend tests cover:
 - removal before counting is ignored, hearts and money untouched, 6 concurrent 😢 → exactly 2 consequences
 
 **Rules**
-- tasks: child-own reads; only parents confirm; no Saturdays, wrong IDs, other children's tasks or days before the start; paid weeks locked
+- task confirmations: child-own reads; only parents confirm; no Friday or Saturday, wrong IDs, other children's tasks or days before the start; paid weeks locked
+- task editing: new tasks start today or later and after the last paid day; Sunday–Thursday weekdays only; valid reminder times; weekdays and start dates can't be edited in place; a task can be ended once, not in the past; children can't edit; nothing is deleted
 - excused days
 - money: types, notes, amounts; no `weekly` or status from phones; no edit or delete; child-own history
 - payouts: Fridays only, not future, once, no amount from the phone
@@ -150,12 +151,18 @@ What the Phase 2 backend tests cover:
 ## Not verified yet (honest list)
 
 - ❌ **No real Firebase project.** Rules, indexes and the four functions have never been deployed. Sign-in against real Auth is untested.
-- ❌ **No real Android device.** Nothing has been checked on a device: rendering, RTL, fonts, animations, keyboard, permissions,
-  **19:30 notification delivery and sound**, offline sync, tablet layouts.
+- ❌ **No real Android device.** Nothing has been checked on a device:
+  - rendering, RTL, fonts, animations, the keyboard, tablet and phone layouts;
+  - the notification and "Alarms & reminders" permission flow;
+  - **reminder delivery and sound** at per-task times, and their absence on Friday, Saturday and excused days;
+  - offline queueing and sync;
+  - the task editor and the excuse-range sheet on a real screen.
 - ❌ **Triggers end to end.** In this container the Functions emulator couldn't register with the Firestore emulator (a network proxy limitation).
   All four `apply*` functions are tested directly; the triggers are thin wrappers around them.
 - ❌ **Bootstrap script** (now including tasks) has never run against real Firebase or the Auth emulator.
-- ❌ **No EAS build** yet.
+- ❌ **No EAS build** yet (`eas init` / `eas build` never run; `extra.eas.projectId` not set yet).
+- ❌ **Firebase MCP route** (SETUP_GUIDE Part 5A) is documented from the firebase-tools v15.37 source, not tried against a real project.
+- ❌ **The Windows instructions** were written carefully but haven't been run on a Windows PC.
 - ❌ **Expo docs** couldn't be fetched from the container. APIs were checked against the installed package sources and types.
 
 ---
@@ -170,7 +177,7 @@ What the Phase 2 backend tests cover:
 | L4 | The celebration's "already seen" memory is per device. Reinstalling shows it again for rewards still waiting. | Acceptable. |
 | L5 | Summaries are maintained incrementally (hearts, money). There is no "rebuild from history" tool. | Could be added if ever needed. |
 | L6 | Progress, balances, 😢 counts and consequences update only after the server processes a synced record. An offline purchase may be rejected later. | By design: totals are server-only. |
-| L7 | `localDate`, today's tasks and the 19:30 reminders use the **device clock**. A wrong clock or time zone gives wrong days and times. | Keep automatic date and time (Israel) on all devices. |
+| L7 | `localDate`, today's tasks and the task reminders use the **device clock**. A wrong clock or time zone gives wrong days and times. | Keep automatic date and time (Israel) on all devices. |
 | L8 | A role change by the bootstrap script needs an app restart or a new sign-in. | Documented in SETUP_GUIDE. |
 | L9 | Sign-out controls are deliberately hidden (butterfly tap, 3 s long press). | Intentional. |
 | L10 | Two parents can still record the same moment twice. | "Last ❤️" and "Last 😢" hints; can't be fully prevented. |
@@ -181,24 +188,39 @@ What the Phase 2 backend tests cover:
 | L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | Checked in source, not on Windows. |
 | L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build. |
 | L17 | The weekly-pay banner looks back **three Fridays**. An older unpaid week won't be offered; once a newer week is paid, older days are locked anyway. | Confirm each Friday (or within three weeks). |
+| L18 | *(Resolved: tasks are now edited in the app, D70.)* | — |
 | L19 | The reminder uses the default notification sound, not a custom "gentle" sound file. | Could be added in Phase 3 polish. |
 | L20 | The tablet-free date can be picked from today to 6 days ahead. Completing it is offered once that date has arrived. | Simple by design (I26). |
 | L21 | Reminders are planned 28 days ahead **on the tablet**. If a tablet's app isn't opened for 4 weeks, reminders stop until it's opened again. | Children normally open it daily. Documented. |
 | L22 | Without "Alarms & reminders", Android may deliver a reminder a few minutes late. Battery optimisation or Do Not Disturb can delay or silence it. | SETUP_GUIDE Part 11. |
 | L23 | The rules check "today or later" for task dates with a few hours' tolerance around Israeli midnight (the rules only know UTC). Right after midnight, a task could start one day earlier than intended. That day is never in a paid week. | Acceptable. |
 | L24 | The excuse-range picker reaches 28 days from the selected day. For longer vacations, repeat it from a later day. | Simple by design. |
+| L25 | Billing (Blaze), the budget alert and the "disable sign-up" switch can only be set in the Firebase/Google Cloud console. The Firebase MCP server has no tools for them. | Manual steps in SETUP_GUIDE Part 6. |
+| L26 | A Firestore database outside `europe-west1` makes the functions deploy fail, and the location can't be changed. | Create it in `europe-west1` (SETUP_GUIDE §7.1). |
 
 ---
 
-## Remaining work
+## Testing requirements before Phase 3
 
-### Next — first real deployment (on your PC, following [SETUP_GUIDE.md](SETUP_GUIDE.md))
-1. Create the Firebase project; deploy rules, indexes and the four functions; run the bootstrap (it now also creates the tasks).
-2. Build a preview APK, install it on the four devices, set up notifications on the tablets (SETUP_GUIDE Part 11), and run the **real-device test plan (SETUP_GUIDE Part 14)**.
-3. Report problems so they can be fixed before Phase 3.
+Phase 2 counts as accepted only when the family has done this on the real devices and approved it (D71):
 
-### Phase 3 (not started) — open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume)
+1. ☐ Every item of the **real-device test plan** in [SETUP_GUIDE.md Part 14](SETUP_GUIDE.md#part-14--real-device-test-plan-do-this-before-approving-phase-3) passes:
+   hearts, sync, offline, security, tasks, excused days, task editing, money, Friday pay, sad faces and reminders.
+2. ☐ Any problem has been reported to Claude Code (exact text or a screenshot), fixed, the local tests re-run (116 backend + 8 app), and the item re-tested on the device.
+3. ☐ The family explicitly says "Phase 2 approved; start Phase 3."
+
+## Next steps (in this order)
+
+1. **Firebase setup** on the PC: SETUP_GUIDE Parts 5–10.
+   - The manual console route, or the **Firebase MCP route with Claude Code** (Part 5A).
+   - Billing (Blaze), the budget alert, Firestore in `europe-west1`, email/password sign-in, disabling sign-up, `google-services.json` and `.firebaserc`.
+   - Deploy the rules, indexes and the four functions; run the bootstrap to create the four accounts and the first tasks.
+2. **APK** with EAS and installation on the two phones and two tablets: SETUP_GUIDE Parts 11–13, including the tablet notification, alarm and battery settings.
+3. **Real-device testing:** SETUP_GUIDE Part 14 and the requirements above.
+4. **Only then Phase 3**, after explicit approval. The open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions) must be answered first.
+
+### Phase 3 scope (not started)
 - Family activity scheduling: record the chosen activity and date, mark it completed, show it on both tablets.
 - Russian translation and a per-device language switch (LTR/RTL).
 - Visual polish: app icon, splash, refinements after real-device feedback, possibly a custom gentle reminder sound.
-- APK installation and update guide, final testing and fixes.
+- Final testing and fixes.

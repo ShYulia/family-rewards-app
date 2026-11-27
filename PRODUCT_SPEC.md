@@ -73,7 +73,7 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 
 These are **examples for parents only**. They aren't app categories, achievements, challenges or progress trackers, and earn no extra reward beyond the normal ❤️.
 
-### 3.2 Recording sad-face events 😢 — ✅ Implemented (recording only)
+### 3.2 Recording sad-face events 😢 — ✅ Implemented
 
 - A parent records 😢 with **a single tap**, optionally adding a note. It stays a single tap with the weekly consequence system (§3.4).
 - 😢 **never subtracts hearts or money.**
@@ -119,7 +119,7 @@ The app can't judge incidents. These rules are guidance for both parents, so the
 
 ### 3.4 Weekly sad-face count and consequence — ✅ Implemented (Phase 2)
 
-All details are decided: D40–D60 in [DECISIONS.md](DECISIONS.md).
+All details are decided: D40–D60 and D65 in [DECISIONS.md](DECISIONS.md).
 
 **Counting**
 
@@ -236,7 +236,7 @@ Expected tasks per full week (Sunday–Thursday): **Arbel 10** (2 × 5), **Naomi
 
 ### 5.3 Holidays, vacations and excused days
 
-- From the calendar, a parent can excuse **a single day** ("פטור ליום הזה", excuse this day) or **a range of dates** ("פטור לכמה ימים…", excuse several days, up to 4 weeks ahead).
+- From the calendar, a parent can excuse **a single day** ("פטור ליום הזה", excuse this day) or **a range of dates** ("פטור לכמה ימים…", excuse several days, up to 28 days from the selected day; past days only until that week is paid).
 - A range can be applied to **one child or both children at once**. The same sheet can also **cancel** excuses.
 - **Excused days never reduce weekly pay.** Their tasks are removed from the expected total.
 - **If the entire week is excused, the child receives the full weekly payment** (20 ₪).
@@ -332,7 +332,7 @@ Goal: as few taps as possible.
 | Pocket-money balances | ✅ |
 | Today's tasks with completion buttons | ✅ |
 | Weekly payment confirmation (with preview and covered dates) | ✅ |
-| Weekly calendar (week, money and history tabs per child) | ✅ |
+| Per-child screen with four tabs: week (calendar), money, tasks, history | ✅ |
 | Purchases, bonuses, corrections | ✅ |
 | Excusing a day or a date range, for one child or both | ✅ |
 | Task management (add, edit name, weekdays and reminder time, remove) | ✅ |
@@ -413,7 +413,7 @@ Note: siblings participate in each other's family *activities*, but they don't r
 
 ## 14. Explicitly out of scope
 
-Purchased gifts · heart-to-money conversion · team jars or shared balances · extra reward tiers · weekly behaviour goals or rotating targets ·
+Purchased gifts · heart-to-money conversion · mandatory tasks or task reminders on Friday or Saturday · team jars or shared balances · extra reward tiers · weekly behaviour goals or rotating targets ·
 complex scoring · partial task credit · quality scores · streaks · leaderboards · sibling comparisons · real payments or banking ·
 publishing on Google Play · behaviour subcategories or achievement categories for ❤️ or 😢 · special behaviour challenges or progress trackers ·
 extra rewards for improved behaviour beyond the normal ❤️ · child-facing punishment dashboards or negative notifications on tablets ·

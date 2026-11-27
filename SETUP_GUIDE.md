@@ -8,10 +8,49 @@ is shown in full. Commands are for **PowerShell** (Start menu → "Windows Power
 
 **Time needed:** about 2–3 hours the first time (mostly installing and waiting for builds).
 
+### Quick start (after installing the tools in Part 1)
+
+Open **PowerShell** and run exactly this to get the code on the working branch and start Claude Code in the project:
+
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned    # once per PC; answer Y
+mkdir C:\dev -Force
+cd C:\dev
+git clone https://github.com/ShYulia/family-rewards-app.git
+cd C:\dev\family-rewards-app
+git checkout claude/family-rewards-consultation-znixdz
+git pull
+git branch --show-current          # must print: claude/family-rewards-consultation-znixdz
+npm ci
+cd functions
+npm ci
+npm test                           # expect: 116 passed
+cd ..
+claude
+```
+
+Already cloned it earlier? Skip `git clone` and run:
+
+```powershell
+cd C:\dev\family-rewards-app
+git fetch origin
+git checkout claude/family-rewards-consultation-znixdz
+git pull
+claude
+```
+
+### The road ahead (in this order)
+
+1. **Firebase setup:** Parts 5–10, done by hand or **with Claude Code and the official Firebase MCP server** (Part 5A).
+2. **APK installation** on the two phones and two tablets: Parts 11–13.
+3. **Real-device testing:** Part 14.
+4. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
+
 | Part | What | Needed for |
 |---|---|---|
 | 1–4 | Install tools, get the code, run the tests | Working on the code with Claude Code |
 | 5 | Costs and the Firebase pricing plan | Knowing what you sign up for |
+| 5A | Optional: let Claude Code do most of the Firebase setup via the Firebase MCP server | A faster, guided setup |
 | 6–10 | Firebase project, services, config files, deploy, family accounts | Running the real app |
 | 11–13 | Android settings, build the APK, install on the four devices | Using the app at home |
 | 14 | Real-device test plan (security, sync, offline, notifications) | Approving Phase 2 |
@@ -76,15 +115,17 @@ Then run `claude` once and sign in.
 Use a short folder path. Very long Windows paths can cause problems with `node_modules`.
 
 ```powershell
-mkdir C:\dev
+mkdir C:\dev -Force
 cd C:\dev
 git clone https://github.com/ShYulia/family-rewards-app.git
-cd family-rewards-app
+cd C:\dev\family-rewards-app
 git checkout claude/family-rewards-consultation-znixdz
 git pull
+git branch --show-current          # must print: claude/family-rewards-consultation-znixdz
 ```
 
 If GitHub asks you to sign in, a browser window opens (Git Credential Manager). Sign in with the GitHub account that owns the repository.
+All work continues on the branch `claude/family-rewards-consultation-znixdz`.
 
 ---
 
@@ -149,6 +190,66 @@ Blaze needs a billing account with a payment card. It **includes the same free q
 EAS Build (Expo) has a free tier that is enough for occasional APK builds. Installing the APK yourself has no Google Play fees.
 
 **Protect yourself (step 6.2):** create a **budget alert** of a few dollars. A budget sends emails; it doesn't stop spending. With this app's usage it should never trigger.
+
+---
+
+## Part 5A — Optional: let Claude Code do most of the Firebase setup (official Firebase MCP server)
+
+**What it is.** Firebase's official MCP server is part of the Firebase CLI (`firebase-tools`). This project already pins v15.37.0 in `functions/`.
+It lets Claude Code work with Firebase directly: sign in, create the project and the Android app, fetch the config, deploy, check accounts and data, and read function logs.
+**Claude Code asks your permission before every tool call.** Read each one, especially anything that creates, deploys or changes something.
+
+**What it can and can't do for this project** (checked against the tool list in firebase-tools 15.37):
+
+| Setup step | With the Firebase MCP server | You do it yourself |
+|---|---|---|
+| Sign in to Firebase | `login` tool | — (or run `npx firebase login` yourself, recommended) |
+| Create the project (6.1) | `create_project` | or create it in the console |
+| **Blaze plan + budget alert (6.2)** | ❌ no tool | ✅ console (billing needs a card) |
+| **Firestore database in `europe-west1` (7.1)** | ⚠️ technically via `init`, but **don't use it**: `init` writes its own `firebase.json` and `firestore.rules` templates | ✅ console (one click; the location is critical) |
+| **Email/Password sign-in + disable sign-up (7.2)** | ❌ no tool | ✅ console |
+| Register the Android app + `google-services.json` (8.1) | `create_app` (Android, package `app.familyrewards.home`) + `get_sdk_config`; Claude saves the file in the project root | — |
+| `.firebaserc` (8.2) | `update_environment` (active project), or Claude copies `.firebaserc.example` | — |
+| Check the security rules | `validate_security_rules`, `get_security_rules` | — |
+| Deploy rules, indexes, functions (9) | `deploy` (uses the project's `firebase.json`), or Claude runs `npx firebase deploy …` in the terminal | — |
+| **Admin login for the setup script (10.2)** | ❌ needs a browser | ✅ `gcloud auth application-default login` (+ `set-quota-project`) |
+| Create the family accounts (10.3) | not an MCP tool: Claude runs `npm run bootstrap -- --project <id>` in the terminal | — (you fill in `family.local.json`) |
+| Check the accounts and their roles | `get_users` (shows the custom claims) | — |
+| Look at data / function logs while testing | `query_collection`; `list_functions`, `get_logs` | — |
+| EAS login, `GOOGLE_SERVICES_JSON` upload, APK build (12) | not Firebase; Claude can run `eas` commands | ✅ Expo sign-in and the environment variable on expo.dev |
+
+### 5A.1 Connect the Firebase MCP server to Claude Code (once)
+
+Do Parts 1–3 first. Then, in PowerShell:
+
+```powershell
+cd C:\dev\family-rewards-app\functions
+npx firebase login                                   # browser opens; use the Google account for the Firebase project
+cd C:\dev\family-rewards-app
+claude mcp add firebase --scope local -- cmd /c npx --prefix C:\dev\family-rewards-app\functions firebase mcp --dir C:\dev\family-rewards-app --only core,firestore,auth,functions
+claude mcp list                                      # should list "firebase"
+```
+
+- `cmd /c` is needed on Windows so Claude Code can start `npx`.
+- `--prefix …\functions` uses the Firebase CLI version this project was tested with. Alternative, the newest version:
+  `claude mcp add firebase --scope local -- cmd /c npx -y firebase-tools@latest mcp --dir C:\dev\family-rewards-app --only core,firestore,auth,functions`
+- `--scope local` keeps the setting on this PC for this project only. Nothing goes into git, and no keys are stored in the repository.
+- `--only core,firestore,auth,functions` hides tools this project doesn't use.
+- Start Claude Code with `claude` and type `/mcp`. **firebase** should show as connected.
+- To remove it later: `claude mcp remove firebase`.
+
+### 5A.2 Ask Claude Code to guide the setup
+
+A good message to start with:
+
+> Use the Firebase MCP server to set up Firebase for this project, following SETUP_GUIDE.md Parts 6–10 and the table in Part 5A.
+> Go one step at a time and ask me before every action that creates, deploys or changes anything.
+> Don't run the MCP `init` tool, and don't change firebase.json, firestore.rules, any app code or any test.
+> Save google-services.json and .firebaserc only in the project root (they're gitignored) and never commit them. Never create service-account keys.
+> Tell me exactly which steps I must do myself in the console (Blaze and budget, Firestore in europe-west1, Email/Password, disable sign-up, gcloud login), and wait until I confirm each one.
+> After deploying and running the bootstrap, use get_users to check that the four accounts have the right roles.
+
+Afterwards, continue with Part 11 (Android settings) and Part 12 (APK). Parts 6–10 below remain the reference: do by hand anything the MCP server can't do.
 
 ---
 
@@ -446,17 +547,24 @@ Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `
 
 ## Part 17 — Continue working with Claude Code
 
+Every time you sit down to work:
+
 ```powershell
 cd C:\dev\family-rewards-app
+git fetch origin
 git checkout claude/family-rewards-consultation-znixdz
 git pull
+git branch --show-current          # must print: claude/family-rewards-consultation-znixdz
 claude
 ```
 
-A good first message:
+The first time on the PC, a good first message:
 
 > Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
-> We finished Phases 1 and 2 in previous sessions. Summarise the current state and the open decisions, then wait for my instructions.
+> We finished Phases 1 and 2 in previous sessions. Summarise the current state, the next steps and the open questions, then wait for my instructions.
+> Don't start Phase 3: we first set up Firebase, install the APK and test Phase 2 on our devices.
+
+For the Firebase setup itself, see Part 5A (Firebase MCP server). While testing on the devices, tell Claude Code the step number from Part 14 and the exact text or a screenshot of anything unexpected.
 
 Claude Code asks before running commands. Read them before approving, especially `firebase deploy`, `eas build` and anything that changes Firebase.
 

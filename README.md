@@ -1,9 +1,9 @@
 # Family Rewards · הלבבות שלנו
 
-A private Android app for our family. Parents tap ❤️ to recognise good moments, and record 😢 privately.
-Each child sees her own heart garden on her tablet. Every 20 hearts earns the right to choose an activity for the whole family.
-Household tasks (Done / Not done, Sunday–Thursday) earn up to 20 ₪ a week, paid on Friday. A weekly calendar shows each day.
-Three 😢 in a week mean one tablet-free day, visible to parents only. The tablets remind the girls to tidy up at each task's reminder time. Parents edit tasks and excuse holidays in the app.
+A private Android app for our family:
+- **Hearts:** parents tap ❤️ to recognise good moments. Each child sees her own heart garden on her tablet, and every 20 hearts earns the right to choose an activity for the whole family.
+- **Tasks and pocket money:** household tasks (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off) earn up to **20 ₪ a week, paid on Friday**. A weekly calendar shows each day. Parents edit tasks and excuse holidays in the app. The tablets remind the girls at each task's reminder time.
+- **Sad faces:** parents record 😢 privately. **Three 😢 in a week mean one tablet-free day**, visible to parents only.
 
 <p>
   <img src="docs/screenshots/parent-home.png" width="260" alt="Parent home" />
@@ -19,80 +19,108 @@ Three 😢 in a week mean one tablet-free day, visible to parents only. The tabl
 
 _The screenshots come from a temporary browser preview with sample data. The real app runs on Android only._
 
-## Documentation
-
-| Document | What's inside |
-|---|---|
-| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, 😢 recording guidelines and the weekly 😢 consequence (planned for Phase 2), the 20-heart family reward, tasks, pocket money, weekly calendar, 19:30 reminder, interfaces, localisation, design. Marked implemented / planned / open. |
-| [DECISIONS.md](DECISIONS.md) | Every confirmed decision, rejected ideas, implementation choices, and **open questions** (including the Friday payment period). |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, folder structure, Firestore data model, auth and claims, security rules, Cloud Functions, offline behaviour, transactions. |
-| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phases 1 and 2 do, which tests pass, what is **not** verified yet, known limitations, remaining phases. |
-| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Beginner-friendly **Windows** guide: tools, costs (Blaze plan, ≈ $0), Firebase project and services, config files, deploy, family accounts, Android notification settings, APK build, installing on the four devices, and a real-device test plan. |
-| [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants working on this Expo project. |
-
 ## Status
 
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, tested locally |
-| 2 | Weekly calendar, binary tasks Sunday–Thursday (Friday and Saturday off), Friday pocket money, excused days and ranges (one or both children), task editing in the app, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally (124 tests, lint clean) · ⏳ real-device test next |
-| 3 | Activity scheduling, Russian, visual polish, APK guide | ⏳ Not started — only after the family approves Phase 2 on real devices |
+| 2 | Weekly calendar; binary tasks Sunday–Thursday; Friday pocket money; excused days and ranges (one or both children); task editing in the app; money ledger and purchases; per-task tablet reminders; weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally (116 backend + 8 app tests, lint clean) · ⏳ **real-device test next** |
+| 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
-> ⚠️ **Nothing has been deployed to Firebase or run on a real device yet.** The first real test follows [SETUP_GUIDE.md](SETUP_GUIDE.md).
+> ⚠️ **Nothing has been deployed to Firebase or run on a real device yet.** What's verified and what isn't is listed in
+> [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md#not-verified-yet-honest-list).
+
+### Next steps (in this order)
+
+1. **Firebase setup**, by hand or with Claude Code and the official Firebase MCP server: [SETUP_GUIDE.md](SETUP_GUIDE.md) Parts 5–10 and 5A.
+2. **APK installation** on the two phones and two tablets: SETUP_GUIDE Parts 11–13.
+3. **Real-device testing**: SETUP_GUIDE Part 14.
+4. **Phase 3**, only after the family explicitly approves Phase 2.
+
+## Documentation
+
+| Document | What's inside |
+|---|---|
+| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, the 😢 guidelines and the weekly tablet-free-day rule, the 20-heart family reward, tasks (Sunday–Thursday), excused days, task editing, pocket money, the weekly calendar, reminders, interfaces, localisation, design. Marked implemented / planned / open. |
+| [DECISIONS.md](DECISIONS.md) | All decisions in force, rejected ideas, implementation choices, resolved and open questions (Q9–Q11 for Phase 3), and superseded decisions kept for history. |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, folder structure, Firestore data model, auth and claims, security rules, Cloud Functions, offline behaviour, transactions, testing. |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phases 1 and 2 do, which tests pass, what is **not** verified yet, known limitations, the testing requirements before Phase 3, and next steps. |
+| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Beginner-friendly **Windows** guide: quick start, tools, costs (Blaze plan, ≈ $0), Firebase setup (manual or **with the Firebase MCP server**), config files, deploy, family accounts, Android notification settings, APK build and install, and the real-device test plan. |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants working on this Expo project. |
 
 ## Continue on another computer
 
 All the project's context is in this repository: the code plus the documents above. Nothing important exists only in a previous chat.
 
-**Branch:** `claude/family-rewards-consultation-znixdz`
+**Working branch:** `claude/family-rewards-consultation-znixdz`
 
-On Windows (PowerShell), after installing Git, Node.js 22, Java 21 and Claude Code (see [SETUP_GUIDE.md](SETUP_GUIDE.md) Part 1):
+On Windows (PowerShell), after installing Git, Node.js 22, Java 21, the Google Cloud CLI and Claude Code (SETUP_GUIDE Part 1):
 
 ```powershell
-mkdir C:\dev; cd C:\dev
+Set-ExecutionPolicy -Scope CurrentUser -ExecutionPolicy RemoteSigned    # once per PC; answer Y
+mkdir C:\dev -Force
+cd C:\dev
 git clone https://github.com/ShYulia/family-rewards-app.git
-cd family-rewards-app
+cd C:\dev\family-rewards-app
 git checkout claude/family-rewards-consultation-znixdz
+git pull
 npm ci
-cd functions; npm ci; npm test; cd ..     # expect: 116 passed
+cd functions
+npm ci
+npm test                           # expect: 116 passed
+cd ..
 claude
 ```
 
 Then tell Claude Code:
 
 > Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
-> We finished Phases 1 and 2 in previous sessions. Summarise the current state and the open decisions, then wait for my instructions.
+> We finished Phases 1 and 2 in previous sessions. Summarise the current state, the next steps and the open questions, then wait for my instructions.
+> Don't start Phase 3: we first set up Firebase, install the APK and test Phase 2 on our devices.
 
 What isn't in git, and why:
 
 | File | Where it comes from |
 |---|---|
-| `google-services.json` | Download from your Firebase project (SETUP_GUIDE Part 8) |
-| `.firebaserc` | Copy from `.firebaserc.example` and add your project ID (Part 8.2) |
-| `functions/scripts/family.local.json` | Copy from `family.example.json` and add your emails (Part 10) |
+| `google-services.json` | Your Firebase project (SETUP_GUIDE Part 8.1, or via the Firebase MCP server, Part 5A) |
+| `.firebaserc` | Copy of `.firebaserc.example` with your project ID (Part 8.2) |
+| `functions/scripts/family.local.json` | Copy of `family.example.json` with your emails (Part 10) |
 | `node_modules/` | `npm ci` |
 | Account passwords | Printed once by the bootstrap script; keep them in a password manager |
+
+No service-account keys are used anywhere. The setup script uses `gcloud auth application-default login`.
 
 ## Quick reference
 
 ```powershell
 npm ci                         # install app dependencies (repo root)
 npx tsc --noEmit               # type check the app
-npm test                       # app unit tests (Jest)
+npm test                       # app unit tests (Jest) — 8
+npm run lint                   # ESLint — no problems expected
 
 cd functions
 npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
-npm test                       # security rules + heart accounting on the Firestore emulator (Java 21 needed)
+npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 116
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
-npm run bootstrap -- --project <id>      # create/update the four family accounts
+npm run bootstrap -- --project <id>      # create the four accounts and the first tasks (safe to re-run)
 
 cd ..
+claude mcp add firebase --scope local -- cmd /c npx --prefix C:\dev\family-rewards-app\functions firebase mcp --dir C:\dev\family-rewards-app --only core,firestore,auth,functions
 npx eas-cli@latest build --profile preview --platform android            # build the APK
 ```
 
 ## How it works (short)
 
-Parents' phones **create** heart and 😢 records. **Only a Cloud Function** turns hearts into progress and earned rewards, in a transaction,
-exactly once. **Firestore security rules** make sure children can only read their own data, and can never read 😢 records.
+- **Parents' phones create records:** hearts, 😢, task confirmations, excused days, purchases, weekly-pay confirmations.
+- **Only Cloud Functions change totals,** in transactions, exactly once:
+  - heart progress and the 20-heart reward,
+  - the weekly 😢 count and consequences,
+  - the wallet (never below zero),
+  - the Friday payment (recalculated on the server; the week is then locked).
+- **Firestore security rules:**
+  - children can only read their own data and can never read 😢 records, counts or consequences;
+  - task edits can never change the past or a paid week.
+- **Reminders** are local notifications that each tablet schedules for itself.
+
 Details are in [ARCHITECTURE.md](ARCHITECTURE.md).
