@@ -1,7 +1,8 @@
 # Family Rewards · הלבבות שלנו
 
 A private Android app for our family. Parents tap ❤️ to recognise good moments, and record 😢 privately.
-Each child sees her own heart garden on her tablet. Every 20 hearts earns the right to choose a family activity.
+Each child sees her own heart garden on her tablet. Every 20 hearts earns the right to choose an activity for the whole family.
+Later phases add household tasks, a weekly calendar, Friday pocket money and a 19:30 tablet reminder.
 
 <p>
   <img src="docs/screenshots/parent-home.png" width="260" alt="Parent home" />
@@ -9,131 +10,80 @@ Each child sees her own heart garden on her tablet. Every 20 hearts earns the ri
 </p>
 <img src="docs/screenshots/child-tablet.png" width="640" alt="Child tablet" />
 
-_The screenshots come from a browser preview with sample data. The real app runs on Android._
+_The screenshots come from a temporary browser preview with sample data. The real app runs on Android only._
+
+## Documentation
+
+| Document | What's inside |
+|---|---|
+| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, 😢, the 20-heart family reward, tasks, pocket money, weekly calendar, 19:30 reminder, interfaces, localisation, design. Marked implemented / planned / open. |
+| [DECISIONS.md](DECISIONS.md) | Every confirmed decision, rejected ideas, implementation choices, and **open questions** (including the Friday payment period). |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, folder structure, Firestore data model, auth and claims, security rules, Cloud Functions, offline behaviour, transactions. |
+| [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phase 1 does, which tests pass, what is **not** verified yet, known limitations, remaining phases. |
+| [SETUP_GUIDE.md](SETUP_GUIDE.md) | Beginner-friendly **Windows** guide: tools, Firebase project, deploy, family accounts, APK build, installing on devices, testing. |
+| [AGENTS.md](AGENTS.md) | Instructions for AI coding assistants working on this Expo project. |
 
 ## Status
 
 | Phase | Scope | State |
 |---|---|---|
-| 1 | Setup, Firebase, auth and security rules, parent hearts, child heart progress, automatic 20-heart rewards | **Done** |
-| 2 | Weekly calendar, daily tasks, Friday allowance, money ledger, 19:30 tablet reminders | Not started |
-| 3 | Activity scheduling, Russian, visual polish, APK install guide | Not started |
+| 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, 46 local tests pass. ⚠️ **Not yet deployed to Firebase or run on a real device.** |
+| 2 | Weekly calendar, daily tasks, Friday allowance, money ledger, 19:30 tablet reminders | ⏳ Not started; waits on the open decision about the Friday payment period |
+| 3 | Activity scheduling, Russian, visual polish, APK guide | ⏳ Not started |
 
-## How it works
+## Continue on another computer
 
-```
-Parent phone ──tap ❤️──▶ Firestore  families/{familyId}/hearts/{id}
-                                  │   (security rules: parents only, create once, no server fields)
-                                  ▼
-                     Cloud Function onHeartWritten  ── transaction, exactly once ──▶
-                         summaries/{childId}       heartProgress, heartsLifetime, choicesEarned
-                         familyChoices/{heartId}   created automatically at 20 hearts
-                                  │
-Child tablet ◀── live listener ───┘   (rules: own data only, never sad events)
-```
+All the project's context is in this repository: the code plus the documents above. Nothing important exists only in a previous chat.
 
-- **Accounts:** four Firebase Auth accounts (two parents, two tablets). A role is stored as a *custom claim*
-  (`familyId`, `role`, `childId`). Only the bootstrap script can set claims; the app can't.
-- **Balances are server-only.** Phones create records, but only the Cloud Function changes heart progress
-  or creates rewards. That includes parents' phones.
-- **No duplicates.** Every tap gets a unique ID. A retried write reuses that ID, and the rules reject a second create.
-  A 1.2-second guard ignores accidental double taps.
-- **Undo and corrections.** Records are never deleted. Undo or "remove" marks a record as removed, with who removed it and
-  why. The server then reverses it exactly once. An earned family choice is never taken back.
-- **Offline.** Hearts recorded without internet are kept on the phone and synced later. Records not yet synced show
-  "ממתין לסנכרון" (waiting to sync) in the history.
-- **Dates** are calculated in Israel time, independently of the device's time zone (`src/lib/dates.ts`).
+**Branch:** `claude/family-rewards-consultation-znixdz`
 
-### Project layout
+On Windows (PowerShell), after installing Git, Node.js 22, Java 21 and Claude Code (see [SETUP_GUIDE.md](SETUP_GUIDE.md) Part 1):
 
-```
-src/app/            screens (Expo Router): sign-in, parent/, child/
-src/components/     UI: hearts, flowers and butterflies (SVG), heart garden, toast, celebration
-src/lib/            firebase, session (roles), data hooks/actions, Israel dates
-src/i18n/           Hebrew strings (Russian comes in Phase 3)
-functions/          Cloud Functions, bootstrap script, tests
-firestore.rules     security rules            firestore.indexes.json   query indexes
+```powershell
+mkdir C:\dev; cd C:\dev
+git clone https://github.com/ShYulia/family-rewards-app.git
+cd family-rewards-app
+git checkout claude/family-rewards-consultation-znixdz
+npm ci
+cd functions; npm ci; npm test; cd ..     # expect: 40 passed
+claude
 ```
 
-## One-time setup
+Then tell Claude Code:
 
-You need a computer with Node.js 22 and Java 21+ (Java is only for the local test emulator).
+> Please read README.md, PRODUCT_SPEC.md, DECISIONS.md, ARCHITECTURE.md, IMPLEMENTATION_STATUS.md and SETUP_GUIDE.md.
+> We finished Phase 1 in a previous session. Summarise the current state and the open decisions, then wait for my instructions.
 
-### 1. Firebase project (Firebase console)
+What isn't in git, and why:
 
-1. Create a project at <https://console.firebase.google.com>. Google Analytics isn't needed.
-2. **Upgrade to the Blaze plan**, which Cloud Functions requires. Family-sized use stays inside the free quotas, so expect
-   $0 a month. Add a **budget alert** of a few dollars in Google Cloud Billing as a safety net.
-3. **Firestore Database → Create database**, production mode, location `europe-west1` (Belgium).
-4. **Authentication → Get started → Email/Password → Enable.**
-5. **Authentication → Settings → User actions → untick "Enable create (sign-up)".** This stops anyone else from
-   creating accounts in your project.
-6. **Project settings → Add app → Android** with package name `app.familyrewards.home`. Download
-   `google-services.json` and put it in the repo root. It is gitignored. It isn't a secret, but it is specific to your project.
+| File | Where it comes from |
+|---|---|
+| `google-services.json` | Download from your Firebase project (SETUP_GUIDE Part 5) |
+| `.firebaserc` | Copy from `.firebaserc.example` and add your project ID (Part 6) |
+| `functions/scripts/family.local.json` | Copy from `family.example.json` and add your emails (Part 8) |
+| `node_modules/` | `npm ci` |
+| Account passwords | Printed once by the bootstrap script; keep them in a password manager |
 
-### 2. Deploy rules, indexes and functions
+## Quick reference
 
-```bash
-npm install
-npm --prefix functions install
-cp .firebaserc.example .firebaserc            # put your project id inside
-npx --prefix functions firebase login
-npx --prefix functions firebase deploy --only firestore:rules,firestore:indexes,functions
+```powershell
+npm ci                         # install app dependencies (repo root)
+npx tsc --noEmit               # type check the app
+npm test                       # app unit tests (Jest)
+
+cd functions
+npm ci                         # install backend dependencies
+npm run typecheck              # type check functions, tests and scripts
+npm test                       # security rules + heart accounting on the Firestore emulator (Java 21 needed)
+npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
+npm run bootstrap -- --project <id>      # create/update the four family accounts
+
+cd ..
+npx eas-cli@latest build --profile preview --platform android            # build the APK
 ```
 
-If the CLI asks about an Artifact Registry clean-up policy, accept the default.
+## How it works (short)
 
-### 3. Create the family accounts
-
-```bash
-cp functions/scripts/family.example.json functions/scripts/family.local.json   # gitignored
-# edit: the parents' real emails, and an email for each tablet account
-gcloud auth application-default login           # or set GOOGLE_APPLICATION_CREDENTIALS
-cd functions && npm run bootstrap -- --project <your-project-id>
-```
-
-The script prints each new password **once**. Save them in a password manager. You can run it again safely:
-it never resets balances or existing passwords. `--reset-password <email>` generates a new password for one account.
-Tablet emails don't have to be real inboxes.
-
-### 4. Install on the phones and tablets
-
-The app uses native Firebase, so it can't run in Expo Go. Build an installable APK with EAS (free tier):
-
-```bash
-npx eas-cli@latest login
-npx eas-cli@latest init                         # links the project to your Expo account
-# Upload google-services.json: expo.dev → project → Environment variables →
-#   name GOOGLE_SERVICES_JSON, type "File", for the preview and development environments.
-npx eas-cli@latest build --profile preview --platform android
-```
-
-Open the build link on each Android device, download the APK, and allow "Install unknown apps" when asked.
-Sign in once on each device: parents with their own accounts; on each tablet, a parent signs in with that child's account.
-
-Phase 3 will add a fuller installation and update guide.
-
-## Testing
-
-```bash
-npm run typecheck && npm test                   # app: TypeScript and Israel-time date logic
-cd functions && npm run typecheck && npm test   # starts the Firestore emulator and runs:
-                                                #  - security rules tests (children can't write or read sad events, etc.)
-                                                #  - heart accounting (idempotency, 20-heart reward, undo, concurrency)
-```
-
-### Manual test checklist (Phase 1)
-
-Use two devices: a parent phone and a child tablet.
-
-1. The parent taps ❤️ for Naomi. A heart floats up, a snackbar appears, and the card shows "1 מתוך 20" within a few seconds.
-   Naomi's tablet fills one heart with a pop animation.
-2. Tap **הוספת הערה** (Add note) in the snackbar and type a note. It appears on Naomi's tablet under "לבבות אחרונים" (Recent hearts).
-3. Tap ❤️ then **ביטול** (Undo). Progress goes back down, and the history shows the heart as "הוסר" (Removed).
-4. Tap 😢. It appears only in the parent history tab "עצוב (רק להורים)" (Sad, parents only), never on the tablet.
-5. Award hearts until 20. The tablet shows the celebration, progress restarts at 0, and a "בחירה משפחתית" (family choice)
-   banner appears for both parents.
-6. Both parents tap ❤️ at the same moment. Both hearts count.
-7. Turn on airplane mode on the parent phone and award a heart. It shows "ממתין לסנכרון" (waiting to sync) in the history and
-   syncs once you're back online.
-8. To sign out on a tablet, long-press the greeting for 3 seconds. Parents tap the butterfly in the header.
+Parents' phones **create** heart and 😢 records. **Only a Cloud Function** turns hearts into progress and earned rewards, in a transaction,
+exactly once. **Firestore security rules** make sure children can only read their own data, and can never read 😢 records.
+Details are in [ARCHITECTURE.md](ARCHITECTURE.md).
