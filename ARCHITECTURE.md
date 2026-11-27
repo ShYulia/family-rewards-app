@@ -153,6 +153,36 @@ Planned money flow: a parent creates a money entry, then a Cloud Function in a t
 the entry or marks it `rejected`. The weekly payout amount is **recalculated on the server** from task completions and never trusted from the phone.
 Settled weeks are locked against further task corrections.
 
+### 4.5 Proposed: weekly 😢 count and consequences 🔜 (not built — design sketch only)
+
+Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D44–D51; open questions Q12–Q18.
+Today, `sadEvents` are stored and parent-only, but **no server logic processes them**.
+
+The proposed design mirrors the proven heart pipeline:
+
+| Path | Written by | Purpose |
+|---|---|---|
+| `sadEvents/{uuid}` (exists) | parent app | Unchanged one-tap record. The server would add markers such as `countedAt`, `weekId`, `uncountedAt`. |
+| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday date (Israel) of the week the record belongs to. Fields: `count`, `consequencesCreated`. A new week simply means a new document, so the "reset at the start of Sunday" needs **no scheduled job**. |
+| `consequences/{childId}_{weekId}_{n}` | server creates; **parents** update status | Fixed ID per threshold crossing (n = 1 at 3, n = 2 at 6, …), so it **can't be duplicated**. Fields: `childId`, `weekId`, `dueAt`, `status` (`due` → `applied` → `fulfilled`), `appliedBy/At`, `fulfilledBy/At`, plus fields from Q15. Consequences aren't tied to the week document's lifetime, so **pending ones survive the weekly reset**. |
+
+Proposed flow:
+
+1. A trigger on `sadEvents` writes runs a transaction, like `applyHeart`.
+2. A new, not-removed record:
+   - the week comes from the record's Israel `localDate`,
+   - `count` goes up by 1,
+   - if `count` reaches 3 × (`consequencesCreated` + 1), the transaction creates the next consequence.
+3. A removed record that was counted: `count` goes down by 1. What happens to an already created consequence is **open (Q12)**.
+4. **Security rules:** parents read everything and may only move a consequence's status forward (`due → applied → fulfilled`), stamped with their uid and the server time.
+   Children get **no read access at all** to `sadWeeks` or `consequences`.
+5. **Parent alert:** a live query for consequences with status `≠ fulfilled` drives a prominent banner on both parent phones.
+   Push notifications would additionally need Firebase Cloud Messaging and stored parent device tokens (Q14).
+6. Hearts and money are **never** touched by this pipeline.
+7. **Tests to add:**
+   - rules: children can't read; parents can't create or skip states,
+   - counting: exactly once, removal, week boundary at Sunday 00:00 Israel time, the 3rd and 6th 😢, no duplicate consequences under retries or concurrency.
+
 ## 5. Authentication ✅
 
 - **Four Firebase Auth accounts**, email + password: two parents and one per tablet.
@@ -177,6 +207,7 @@ Settled weeks are locked against further task corrections.
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
 | delete anything | ❌ | ❌ | ❌ |
+| 🔜 `sadWeeks`, `consequences` (proposed, §4.5) | read; advance consequence status only | ❌ **never** | ❌ |
 
 Create validation for hearts and 😢:
 - The ID matches `^[A-Za-z0-9_-]{8,64}$`.
@@ -217,6 +248,8 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 - Progress and rewards update **only after the server processes the heart**, so an offline phone won't show the new progress until it reconnects.
 - ✅ Sign-in state and role claims survive restarts without network (cached ID token).
 - 🔜 The 19:30 reminders are planned as **local scheduled notifications**, so they don't need internet.
+- 🔜 Weekly 😢 counts and "consequence due" records (proposed, §4.5) would update only after the server processes a synced 😢,
+  just like heart progress. The one-tap recording itself works offline today.
 
 ## 9. Transactions, idempotency and duplicate protection
 
@@ -231,6 +264,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 | Reward created twice | Reward ID = completing heart's ID, created with `tx.create` |
 | 🔜 Weekly payout twice | Fixed `weeklyPayouts/{childId}_{periodId}` ID (planned) |
 | 🔜 Negative wallet | Server-side check inside a transaction (planned) |
+| 🔜 😢 counted twice / duplicate consequence | Server markers on each 😢 and a fixed consequence ID per threshold crossing (proposed, §4.5) |
 
 ## 10. Localisation and RTL
 

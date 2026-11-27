@@ -1,7 +1,8 @@
 # Family Rewards — Product Specification
 
 > **Status legend** used throughout this document
-> ✅ **Implemented** (Phase 1, in the codebase) · 🔜 **Planned** (Phase 2 or 3, not built yet) · ❓ **Open** (not decided yet; see [DECISIONS.md](DECISIONS.md))
+> ✅ **Implemented** (Phase 1, in the codebase) · 🔜 **Planned** (a future phase, not built yet) · ❓ **Open** (not decided yet; see [DECISIONS.md](DECISIONS.md)) ·
+> 📘 **Guidance** (rules for parents' judgment, not an app feature)
 >
 > What is actually built is described in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md). This document describes the agreed product.
 
@@ -20,6 +21,7 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 1. **Simplicity is a core requirement.** Both parents must be able to use it every day with almost no administration.
 2. **Recognise genuine improvement**, not perfection. A calmer reaction than before deserves a heart.
 3. **Positive-first.** Problematic behaviour is recorded privately for parents and never takes away hearts or money.
+   **Emotions are never punished.** Only behaviour such as aggression, insults, deliberate provocation or unsafe actions has boundaries (§3.3–3.4).
 4. **No competition between siblings.** Each child progresses independently, and rewards benefit the whole family.
 5. **No feature creep.** No tiers, team jars, gamification layers or extra currencies.
 
@@ -61,12 +63,104 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
   - Each child's card shows "Last ❤️: Dad, 2 min ago", so one parent can see the other already recorded a moment.
 - **Children see** their hearts and the notes attached to them.
 
-### 3.2 Sad-face events 😢 — ✅ Implemented
+**Recognising improved behaviour.** Parents should actively give ❤️ when a child handles a hard moment better. Examples:
 
-- A parent records 😢 for problematic behaviour, with an optional note.
+- expressing frustration in words rather than throwing objects
+- asking for a break when overwhelmed
+- calming down and returning to a difficult task
+- stopping a conflict before it escalates
+- respecting a sibling's request to stop teasing
+
+These are **examples for parents only**. They aren't app categories, achievements, challenges or progress trackers, and earn no extra reward beyond the normal ❤️.
+
+### 3.2 Recording sad-face events 😢 — ✅ Implemented (recording only)
+
+- A parent records 😢 with **a single tap**, optionally adding a note. This must stay a single tap when the weekly consequence system (§3.4) is added.
 - 😢 **never subtracts hearts or money.**
-- 😢 records and any statistics about them are **visible to parents only**. Children can never read them; this is enforced by security rules.
-- Undo and removal work the same way as for hearts.
+- 😢 records and anything derived from them (counts, consequences, statistics) are **visible to parents only**.
+  Children can never read them; Phase 1 enforces this for the records with security rules.
+- Undo and removal work the same way as for hearts. A removed record stays in the history with who removed it, when and why.
+
+### 3.3 Purpose and recording guidelines for parents — 📘 Guidance (parent judgment, not an app feature)
+
+**Purpose.** Sad-face tracking helps Arbel (9) and Naomi (6) learn appropriate behaviour and emotional regulation.
+The family distinguishes **emotions** from **behaviour**:
+
+- Children are allowed to feel angry, frustrated, sad, overwhelmed or disappointed. **Emotions are never punished.**
+- Aggression, insults, deliberate provocation and unsafe behaviour have **boundaries and consequences**.
+
+**Record 😢 for:**
+
+- insulting parents or siblings
+- name-calling
+- deliberately teasing or provoking a sibling, especially continuing after being asked to stop
+- hitting, pushing, or physically hurting another person
+- throwing objects in anger, even when not aimed at someone, because it can cause accidental harm
+- persistent demanding or aggressive shouting intended to force others to comply, especially after a calm reminder
+
+**Do NOT automatically record 😢 for:**
+
+- crying or feeling angry
+- expressing disappointment or frustration
+- shouting "I don't understand!" when overwhelmed by homework
+- being unable to process explanations during emotional overload
+- struggling with homework
+- simply disagreeing with a parent
+- failing to complete a household chore. That is already handled by the pocket-money system.
+
+**How to apply it:**
+
+- Parents use judgment, considering the child's age, emotional state and circumstances.
+- **One continuous incident earns at most ONE 😢**, however many behaviours happen during it.
+- When appropriate, give a **calm warning and a chance to stop** first.
+- **Dangerous behaviour requires immediate intervention**, without waiting for a warning.
+
+The app can't judge incidents. These rules are guidance for both parents, so they apply them consistently.
+
+### 3.4 Weekly sad-face count and consequence — 🔜 Planned (new requirement; not implemented; phase not yet assigned)
+
+**Counting**
+
+- Each child has her **own, independent** weekly 😢 counter.
+- The counting week runs **Sunday through Saturday in Israel local time**. The active weekly count **resets automatically at the start of each Sunday**.
+- Removed (erroneous) 😢 records **do not count**. Parents can correct mistakes, and the audit history is kept.
+- Each 😢 is counted **exactly once**: no double counting from retries, offline sync or repeated processing.
+
+**Threshold and consequence**
+
+- **Threshold: 3 sad faces** within the counting week. When a child reaches it:
+  1. The system **records that a consequence is due** (automatically).
+  2. **Parents receive a notification or prominent alert.** The exact mechanism is open (Q14).
+  3. The consequence is **ONE DAY without recreational tablet use**. Essential school-related tablet use is still allowed.
+  4. Parents **confirm applying** the consequence and later **explicitly confirm that it was fulfilled**.
+  5. Counting **continues** within the same week toward another threshold of three.
+     For example, the 6th 😢 in the same week makes a second consequence due.
+- Each threshold crossing creates **at most one consequence**; duplicate consequences must be impossible.
+- **A pending (unfulfilled) consequence survives the weekly reset** and stays pending until a parent marks it fulfilled.
+- Consequences **never deduct hearts or pocket money**, automatically or otherwise.
+
+**Visibility**
+
+- Only parents see 😢 records, weekly counters and consequences.
+- Children **never** see them, and their tablets **never** receive negative-behaviour notifications.
+  There is no child-facing punishment dashboard.
+
+**Simplicity**
+
+- Recording stays one tap.
+- Counting, the weekly reset and the "consequence due" record are automatic.
+- The only parent steps are confirming that the consequence is applied and that it is fulfilled.
+- No complicated workflows.
+
+**Example (illustrative)**
+
+- Naomi gets 😢 on Sunday, Tuesday and Wednesday. On Wednesday a consequence becomes due, and both parents are alerted.
+- The parents confirm applying it (one day without recreational tablet use), and afterwards mark it fulfilled.
+- A 4th 😢 on Thursday makes the count 4. A second consequence would follow only at 6.
+- On the next Sunday the count starts again at 0. If the consequence hadn't been marked fulfilled yet, it would still be pending.
+
+Open details (removing a 😢 after a consequence became due, the alert mechanism, what "applying" records, technical enforcement and others)
+are listed in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume), Q12–Q18.
 
 ---
 
@@ -163,6 +257,8 @@ Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1
 - Use **local scheduled notifications** where practical, so reminders work without internet.
 - Respect Android notification permissions and the device's sound settings.
 - ❓ Whether the reminder also fires on Saturday (when no tasks are paid) is open (Q4).
+- Children's tablets **never** receive notifications about 😢 or consequences.
+  The only planned parent alert is "consequence due" (§3.4); its mechanism is open (Q14).
 
 ---
 
@@ -182,6 +278,8 @@ Goal: as few taps as possible.
 | Today's tasks with completion buttons | 🔜 Phase 2 |
 | Weekly payment confirmation | 🔜 Phase 2 |
 | Weekly calendar | 🔜 Phase 2 |
+| Each child's 😢 count for the current week (parents only) | 🔜 Planned (§3.4) |
+| "Consequence due" alert, plus confirming applied and fulfilled | 🔜 Planned (§3.4) |
 
 The parent interface may be simpler and more practical than the children's.
 
@@ -203,6 +301,7 @@ Each child sees **only her own** information:
 | Pocket-money balance | 🔜 Phase 2 |
 
 Children cannot edit records, award hearts, confirm tasks or change money.
+Children never see 😢 records, 😢 counts or consequences, and receive no negative-behaviour notifications.
 
 ---
 
@@ -212,6 +311,7 @@ Children cannot edit records, award hearts, confirm tasks or change money.
 |---|---|---|---|
 | Hearts and their notes | ✅ read and write | read | ❌ |
 | 😢 events and notes | ✅ read and write | ❌ never | ❌ never |
+| 😢 weekly counters and consequences 🔜 | read; confirm applied and fulfilled (counting is automatic) | ❌ never | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
 | Tasks and completions 🔜 | read and write | read | ❌ |
@@ -254,4 +354,6 @@ Note: siblings participate in each other's family *activities*, but they don't r
 
 Purchased gifts · heart-to-money conversion · team jars or shared balances · extra reward tiers · weekly behaviour goals or rotating targets ·
 complex scoring · partial task credit · quality scores · streaks · leaderboards · sibling comparisons · real payments or banking ·
-publishing on Google Play.
+publishing on Google Play · behaviour subcategories or achievement categories for ❤️ or 😢 · special behaviour challenges or progress trackers ·
+extra rewards for improved behaviour beyond the normal ❤️ · child-facing punishment dashboards or negative notifications on tablets ·
+deducting hearts or money as a consequence · recording 😢 for emotions alone.
