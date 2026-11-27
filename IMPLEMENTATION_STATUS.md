@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 (Phase 2 adjustments: Sunday–Thursday tasks, excuse ranges, task editing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0` + adjustments commit_
+_Last updated: 27 November 2026 (Phase 2 adjustments: Sunday–Thursday tasks, excuse ranges, task editing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, adjustments `2db807d`_
 
 ## Summary
 
