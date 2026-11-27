@@ -1,0 +1,131 @@
+import { useCallback, useState } from 'react';
+import { Alert, Pressable, StyleSheet, View } from 'react-native';
+import { Butterfly, Heart } from '@/components/Art';
+import { ChildCard } from '@/components/ChildCard';
+import { TextSheet } from '@/components/TextSheet';
+import { Toast } from '@/components/Toast';
+import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
+import { t } from '@/i18n';
+import {
+  recordEvent,
+  removeEvent,
+  setEventNote,
+  useChildren,
+  useHeartThreshold,
+  useMembers,
+  useWaitingChoices,
+  type Child,
+  type EventKind,
+} from '@/lib/data';
+import { signOutEverywhere, useSession } from '@/lib/session';
+import { colors, radius } from '@/theme';
+
+interface LastAction {
+  kind: EventKind;
+  id: string;
+  child: Child;
+}
+
+export default function ParentHome() {
+  const session = useSession();
+  const { familyId, uid } = session;
+  const children = useChildren(familyId);
+  const members = useMembers(familyId);
+  const threshold = useHeartThreshold(familyId);
+  const waiting = useWaitingChoices(familyId);
+
+  const [last, setLast] = useState<LastAction | null>(null);
+  const [noteFor, setNoteFor] = useState<LastAction | null>(null);
+  const hideToast = useCallback(() => setLast(null), []);
+
+  function record(kind: EventKind, child: Child) {
+    const id = recordEvent(familyId, kind, child.id, uid);
+    setLast({ kind, id, child });
+  }
+
+  function undo() {
+    if (!last) return;
+    removeEvent(familyId, last.kind, last.id, uid, t('undoReason'));
+    setLast(null);
+  }
+
+  function confirmSignOut() {
+    Alert.alert(t('signOut'), t('signOutConfirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('signOut'), style: 'destructive', onPress: () => signOutEverywhere() },
+    ]);
+  }
+
+  if (children.loading) return <Loading />;
+  if (children.error) return <Message title={t('loadError')} body={children.error} />;
+
+  const myName = members[uid]?.displayName || session.displayName;
+  const childName = (id: string) => children.data.find((c) => c.id === id)?.name ?? '';
+
+  return (
+    <View style={{ flex: 1 }}>
+      <Screen contentStyle={styles.content}>
+        <View style={styles.header}>
+          <View style={{ flex: 1 }}>
+            <Txt weight="bold" size={26}>{t('hello', { name: myName })}</Txt>
+            <Txt color={colors.textSoft}>{t('parentSubtitle')}</Txt>
+          </View>
+          <Pressable onPress={confirmSignOut} hitSlop={10} accessibilityRole="button">
+            <Butterfly size={48} />
+          </Pressable>
+        </View>
+
+        {waiting.data.length > 0 ? (
+          <Card style={styles.banner}>
+            <Heart size={28} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt weight="bold">{t('choicesWaiting', { count: waiting.data.length })}</Txt>
+              {waiting.data.map((c) => (
+                <Txt key={c.id} size={14} color={colors.textSoft}>{t('choiceWaitingFor', { name: childName(c.childId) })}</Txt>
+              ))}
+            </View>
+          </Card>
+        ) : null}
+
+        <View style={styles.cards}>
+          {children.data.map((child) => (
+            <View key={child.id} style={styles.cardWrap}>
+              <ChildCard familyId={familyId} child={child} threshold={threshold} members={members} onRecord={record} />
+            </View>
+          ))}
+        </View>
+      </Screen>
+
+      {last ? (
+        <Toast
+          message={t(last.kind === 'heart' ? 'heartSaved' : 'sadSaved', { name: last.child.name })}
+          onHide={hideToast}
+          actions={[
+            { label: t('addNote'), onPress: () => { setNoteFor(last); setLast(null); } },
+            { label: t('undo'), onPress: undo },
+          ]}
+        />
+      ) : null}
+
+      <TextSheet
+        visible={noteFor != null}
+        title={noteFor?.kind === 'sad' ? t('noteTitleSad') : t('noteTitleHeart', { name: noteFor?.child.name ?? '' })}
+        placeholder={noteFor?.kind === 'sad' ? t('notePlaceholderSad') : t('notePlaceholderHeart')}
+        confirmColor={noteFor?.kind === 'sad' ? colors.sad : colors.heart}
+        onClose={() => setNoteFor(null)}
+        onConfirm={(text) => {
+          if (noteFor && text.trim()) setEventNote(familyId, noteFor.kind, noteFor.id, text);
+          setNoteFor(null);
+        }}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  content: { paddingBottom: 110 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.heartSoft, borderRadius: radius.md },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  cardWrap: { flexGrow: 1, flexBasis: 320 },
+});

@@ -1,0 +1,12 @@
+{
+  "familyId": "our-family",
+  "heartThreshold": 20,
+  "parents": [
+    { "email": "mom@example.com", "displayName": "אמא" },
+    { "email": "dad@example.com", "displayName": "אבא" }
+  ],
+  "children": [
+    { "id": "arbel", "email": "arbel.tablet@example.com", "displayName": "ארבל" },
+    { "id": "naomi", "email": "naomi.tablet@example.com", "displayName": "נעמי" }
+  ]
+}

@@ -1,0 +1,43 @@
+import type { ExpoConfig } from 'expo/config';
+
+// google-services.json identifies the Firebase project. It is not a secret, but it is
+// project-specific, so it is gitignored. Locally, place it in the repo root; on EAS Build,
+// upload it as a file environment variable named GOOGLE_SERVICES_JSON.
+const googleServicesFile = process.env.GOOGLE_SERVICES_JSON ?? './google-services.json';
+
+const config: ExpoConfig = {
+  name: 'Family Rewards',
+  slug: 'family-rewards',
+  scheme: 'familyrewards',
+  version: '0.1.0',
+  orientation: 'default',
+  icon: './assets/icon.png',
+  userInterfaceStyle: 'light',
+  backgroundColor: '#FFF8F3',
+  android: {
+    package: 'app.familyrewards.home',
+    googleServicesFile,
+    adaptiveIcon: {
+      backgroundColor: '#FDE4EC',
+      foregroundImage: './assets/android-icon-foreground.png',
+      backgroundImage: './assets/android-icon-background.png',
+      monochromeImage: './assets/android-icon-monochrome.png',
+    },
+    predictiveBackGestureEnabled: false,
+  },
+  plugins: [
+    'expo-router',
+    'expo-font',
+    'expo-build-properties',
+    ['expo-splash-screen', { backgroundColor: '#FFF8F3', image: './assets/splash-icon.png', imageWidth: 160 }],
+    // Hebrew is the default language: right-to-left from the very first launch.
+    ['expo-localization', { supportsRTL: true, forcesRTL: true }],
+    '@react-native-firebase/app',
+    '@react-native-firebase/auth',
+  ],
+  experiments: {
+    typedRoutes: true,
+  },
+};
+
+export default config;
