@@ -16,7 +16,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 
 | Document | What's inside |
 |---|---|
-| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, 😢 recording guidelines and the planned weekly 😢 consequence, the 20-heart family reward, tasks, pocket money, weekly calendar, 19:30 reminder, interfaces, localisation, design. Marked implemented / planned / open. |
+| [PRODUCT_SPEC.md](PRODUCT_SPEC.md) | The complete product: hearts, 😢 recording guidelines and the weekly 😢 consequence (planned for Phase 2), the 20-heart family reward, tasks, pocket money, weekly calendar, 19:30 reminder, interfaces, localisation, design. Marked implemented / planned / open. |
 | [DECISIONS.md](DECISIONS.md) | Every confirmed decision, rejected ideas, implementation choices, and **open questions** (including the Friday payment period). |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, folder structure, Firestore data model, auth and claims, security rules, Cloud Functions, offline behaviour, transactions. |
 | [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md) | Exactly what Phase 1 does, which tests pass, what is **not** verified yet, known limitations, remaining phases. |
@@ -28,9 +28,8 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, 46 local tests pass. ⚠️ **Not yet deployed to Firebase or run on a real device.** |
-| 2 | Weekly calendar, daily tasks, Friday allowance, money ledger, 19:30 tablet reminders | ⏳ Not started; waits on the open decision about the Friday payment period |
+| 2 | Weekly calendar, daily tasks, Friday allowance, money ledger, 19:30 tablet reminders, **weekly 😢 count and tablet-free-day consequence** ([PRODUCT_SPEC §3.4](PRODUCT_SPEC.md)) | ⏳ Not started; fully specified except the open Friday payment-period question (Q1) |
 | 3 | Activity scheduling, Russian, visual polish, APK guide | ⏳ Not started |
-| Planned | Weekly 😢 count: 3 in a Sunday–Saturday week → one day without recreational tablet use (parents only, confirmed by parents) | ⏳ Documented requirement only, no code. Phase not assigned. See [PRODUCT_SPEC §3.4](PRODUCT_SPEC.md). |
 
 ## Continue on another computer
 

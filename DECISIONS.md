@@ -14,6 +14,8 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 5. **Sad-face policy (documentation-only update).** The family finalised when to record 😢 (behaviour, not emotions) and a weekly
    accumulation rule: 3 😢 in a Sunday–Saturday week means one day without recreational tablet use, confirmed by parents.
    This is a **planned requirement, not implemented**.
+6. **Sad-face details resolved (documentation-only update).** The family answered Q12–Q18: correction behaviour, no tablet blocking,
+   an in-app banner only, selecting the date and marking Completed, counting by recording week, a "Last 😢" hint, and **implementation in Phase 2**.
 
 ---
 
@@ -61,7 +63,7 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 | D38 | **Incremental delivery** in three phases, with a summary after each phase. Don't add features that weren't requested. |
 | D39 | **Never commit credentials or Firebase secrets.** No irreversible external changes without asking. |
 
-### Sad-face (😢) policy and weekly consequence — confirmed, 🔜 planned (not implemented)
+### Sad-face (😢) policy and weekly consequence — confirmed, 🔜 planned for Phase 2 (not implemented)
 
 | # | Decision |
 |---|---|
@@ -69,16 +71,23 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 | D41 | **Record 😢 for:** insulting parents or siblings; name-calling; deliberately teasing or provoking a sibling (especially continuing after being asked to stop); hitting, pushing or physically hurting someone; throwing objects in anger (even if not aimed at someone); persistent demanding or aggressive shouting to force compliance (especially after a calm reminder). |
 | D42 | **Do NOT automatically record 😢 for:** crying or feeling angry; expressing disappointment or frustration; shouting "I don't understand!" when overwhelmed by homework; being unable to process explanations during emotional overload; struggling with homework; simply disagreeing with a parent; failing to complete a chore (already handled by pocket money). |
 | D43 | Parents use **judgment** (age, emotional state, circumstances). **One continuous incident = at most ONE 😢**, however many behaviours occur. Give a **calm warning and a chance to stop** when appropriate; **dangerous behaviour requires immediate intervention**. These are parent guidelines, not app logic. |
-| D44 | Each child has an **independent weekly 😢 counter**. The counting week is **Sunday–Saturday, Israel local time**, and the active count **resets automatically at the start of each Sunday**. |
+| D44 | Each child has an **independent weekly 😢 counter**. The counting week is **Sunday–Saturday, Israel local time**, and the active count **resets automatically at the start of each Sunday**. A 😢 counts toward the week in which it is **recorded** (see D57). |
 | D45 | **Threshold: 3 😢** within the counting week. |
-| D46 | Reaching the threshold: the system **records a consequence as due**; **parents get a notification or prominent alert**; the consequence is **one day without recreational tablet use** (essential school use is allowed); parents **confirm applying** it and **explicitly confirm when it is fulfilled**. |
+| D46 | Reaching the threshold: the system **records a consequence as due**; **parents see a prominent in-app banner** (D56); the consequence is **one day without recreational tablet use** (educational or school use is allowed); parents **select the date** and **mark it Completed** after it has taken place (D58). |
 | D47 | After a consequence is registered, **counting continues** within the same week toward another threshold of three. |
 | D48 | A **pending consequence survives the weekly reset** until it is fulfilled. |
 | D49 | Consequences **never** deduct hearts or pocket money, automatically or otherwise. |
 | D50 | **Only parents** see 😢 records, counters and consequences. Children never see them, and their tablets never receive negative-behaviour notifications. |
 | D51 | Parents can **correct or remove** erroneous 😢 records, with an audit history. The system must **avoid double counting and duplicate consequences**. |
 | D52 | Parents should also **reward improved behaviour with ❤️**, for example: expressing frustration in words instead of throwing; asking for a break; calming down and returning to a hard task; stopping a conflict before it escalates; respecting a sibling's request to stop teasing. These are **examples only**, not app categories. |
-| D53 | **Keep it extremely simple:** 😢 stays a **single tap** with an optional note. Accumulation and consequences are mostly automatic; parents only confirm applying and completing a consequence. |
+| D53 | **Keep it extremely simple:** 😢 stays a **single tap** with an optional note. Accumulation, the weekly reset, the banner and cancellation after corrections are automatic; parents only select the tablet-free date and mark it Completed. |
+| D54 | **(Q12) Removing a mistaken 😢 after a consequence was triggered:** if the threshold of three is no longer met, a consequence that **isn't Completed is cancelled automatically**. A consequence whose tablet-free day **already happened** stays in the history. An **audit trail** of the correction is kept. **No compensatory rewards or deductions.** |
+| D55 | **(Q13) No tablet control:** the app must **not** block or control a child's tablet. It only tracks consequences and informs parents; **parents enforce** the tablet-free day themselves. |
+| D56 | **(Q14) Parent alert:** a **prominent in-app banner on both parents' devices**, for example "Naomi has reached 3 sad faces. One tablet-free day is due." **No push notifications** for this feature. Children never see these alerts or the records. |
+| D57 | **(Q16) Counting week:** a 😢 counts toward the week in which the parent **records it in the app** (Israel local time, Sunday–Saturday), not necessarily the incident date. **No incident-date selection** in the one-tap flow. |
+| D58 | **(Q15) Scheduling and completion:** parents **select the date** of the tablet-free day, **see the pending consequence** in the parent interface, and **mark it Completed** after the day has taken place. An unfinished consequence **stays pending when a new week begins**. Only recreational use is restricted; educational and school use stay allowed. |
+| D59 | **(Q17) Duplicate records by both parents:** each child's parent card shows **"Last 😢: who, when"** (for example "Last 😢: Dad, 15 minutes ago"), like the "Last ❤️" indicator. Another 😢 is **not blocked automatically**, because separate incidents can happen close together. The rule stays: one continuous incident gets at most one 😢. |
+| D60 | **(Q18) Phase:** the weekly 😢 accumulation and consequence system is implemented in **Phase 2**, together with the weekly calendar, daily tasks, Friday pocket money, money history and purchases, and the 19:30 tablet reminders. |
 
 ---
 
@@ -103,7 +112,12 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md).
 | A child-facing punishment dashboard or negative notifications on tablets | 😢 data and consequences are for parents only. |
 | Deducting hearts or money as a consequence | Consequences are a day without recreational tablet use, never deductions. |
 | Recording 😢 for emotions (crying, anger, frustration, overload) | Emotions are not punished; only specific behaviours are. |
-| Complicated consequence workflows | Counting is automatic; parents only confirm applying and fulfilment. |
+| Complicated consequence workflows | Counting is automatic; parents only select the date and mark Completed. |
+| Automatically blocking or controlling the child's tablet (Q13) | The app only tracks and informs; parents enforce the tablet-free day. |
+| Push notifications for 😢 consequences (Q14) | An in-app banner on both parent phones is enough. |
+| Selecting an incident date when recording 😢 (Q16) | It would break the one-tap flow. The recording week counts. |
+| Automatically blocking a second 😢 shortly after another (Q17) | Separate incidents can happen close together. The "Last 😢" hint helps parents avoid duplicates instead. |
+| Compensatory rewards or deductions when a 😢 is corrected (Q12) | Corrections only cancel a not-yet-completed consequence and keep the audit trail. |
 | Expo Go for the family's devices | It can't run native Firebase. A standalone APK is used instead. |
 
 ---
@@ -134,9 +148,21 @@ These were made by Claude while implementing Phase 1, within the agreed spec. Th
 | I18 | The child screen shows the last 12 visible hearts. Parent history loads up to 100 records per tab. | screens |
 
 Note: in Phase 1, 😢 records are stored (`sadEvents`), shown only to parents, and can be removed with an audit trail.
-**No server logic processes them yet.** There are no counts, weekly reset, consequences or alerts (D44–D51 are planned).
+**No server logic processes them yet.** There are no counts, weekly reset, consequences, banners or "Last 😢" hint yet (D44–D60 are planned for Phase 2).
 
 ---
+
+## Resolved questions
+
+| # | Question | Resolution |
+|---|---|---|
+| Q12 | Removing a 😢 after a consequence became due | Resolved → **D54** (auto-cancel if not Completed; completed stays in history; audit trail; no compensation) |
+| Q13 | Should the app technically restrict the tablet? | Resolved → **D55** (no; tracking and informing only, parents enforce) |
+| Q14 | How are parents alerted? | Resolved → **D56** (in-app banner on both parent devices; no push) |
+| Q15 | What do parents record for a consequence? | Resolved → **D58** (select the tablet-free date; mark Completed afterwards) |
+| Q16 | Which date decides the counting week? | Resolved → **D57** (the week it is recorded, Israel time; no incident-date selection) |
+| Q17 | Avoiding duplicate records by both parents | Resolved → **D59** ("Last 😢: who, when" hint; no automatic blocking) |
+| Q18 | Which phase? | Resolved → **D60** (Phase 2) |
 
 ## Open questions (not decided — do not assume)
 
@@ -153,10 +179,3 @@ Note: in Phase 1, 😢 records are stored (`sadEvents`), shown only to parents, 
 | Q9 | How do family-activity scheduling details work: one free-text activity plus a date? Is a time needed? Can it be rescheduled or cancelled? | Phase 3. |
 | Q10 | How does the language switch work on each device (who can change it, and where), given RTL↔LTR requires an app restart? | Phase 3. |
 | Q11 | Should the app icon and splash art follow a specific idea (a heart, a butterfly, the family's choice)? | Phase 3. |
-| Q12 | **What happens if a parent removes a 😢 after it pushed the count to 3 and a consequence became due?** | Options: cancel the consequence automatically if not yet applied; keep it and let parents cancel it explicitly; ask the parent at removal time. Applied or fulfilled consequences would presumably stay in history. |
-| Q13 | Does the app only **track** the consequence (parents enforce "no recreational tablet" themselves), or should it ever **technically restrict** the tablet? | Assumed so far: tracking only. The app can't tell recreational use from school use, and restricting would add complexity. To be confirmed. |
-| Q14 | **How are parents alerted** when a consequence becomes due? | Options: a prominent in-app banner on both parent phones (simplest, works offline after sync); a push notification to both parent phones (needs push setup); or both. |
-| Q15 | What does **"confirm applying"** record? | Options: a simple "acknowledged / will apply" tap; or choosing the specific day without recreational tablet use. Fulfilment is a separate explicit confirmation. |
-| Q16 | Which **date decides the counting week** for a 😢: when it was recorded (tapped), or a parent-chosen incident time? | Phase 1 stores the Israel date of the tap. Back-dating isn't supported today; supporting it adds a step to the one-tap flow. |
-| Q17 | How do we best avoid **both parents recording the same incident**? | Proposed (not decided): show "Last 😢: who, when" on each child's card, like the existing "Last ❤️" hint, and rely on removal for duplicates. Phase 1 already ignores a second tap within 1.2 s. |
-| Q18 | **Which phase** implements the weekly count and consequences? | Not assigned. Phase 2 also builds the Sunday–Saturday weekly calendar, so it would be a natural fit, but this needs your authorisation. |

@@ -75,7 +75,7 @@ These are **examples for parents only**. They aren't app categories, achievement
 
 ### 3.2 Recording sad-face events 😢 — ✅ Implemented (recording only)
 
-- A parent records 😢 with **a single tap**, optionally adding a note. This must stay a single tap when the weekly consequence system (§3.4) is added.
+- A parent records 😢 with **a single tap**, optionally adding a note. This must stay a single tap when the weekly consequence system (§3.4, Phase 2) is added.
 - 😢 **never subtracts hearts or money.**
 - 😢 records and anything derived from them (counts, consequences, statistics) are **visible to parents only**.
   Children can never read them; Phase 1 enforces this for the records with security rules.
@@ -117,50 +117,75 @@ The family distinguishes **emotions** from **behaviour**:
 
 The app can't judge incidents. These rules are guidance for both parents, so they apply them consistently.
 
-### 3.4 Weekly sad-face count and consequence — 🔜 Planned (new requirement; not implemented; phase not yet assigned)
+### 3.4 Weekly sad-face count and consequence — 🔜 Planned for Phase 2 (not implemented yet)
+
+All details are decided: D40–D60 in [DECISIONS.md](DECISIONS.md). Nothing in this section is built or tested yet.
 
 **Counting**
 
 - Each child has her **own, independent** weekly 😢 counter.
 - The counting week runs **Sunday through Saturday in Israel local time**. The active weekly count **resets automatically at the start of each Sunday**.
+- **A 😢 counts toward the week in which a parent records it in the app**, in Israel time, not necessarily the week of the incident itself.
+  There is **no incident-date selection**: recording stays one tap.
 - Removed (erroneous) 😢 records **do not count**. Parents can correct mistakes, and the audit history is kept.
 - Each 😢 is counted **exactly once**: no double counting from retries, offline sync or repeated processing.
 
 **Threshold and consequence**
 
 - **Threshold: 3 sad faces** within the counting week. When a child reaches it:
-  1. The system **records that a consequence is due** (automatically).
-  2. **Parents receive a notification or prominent alert.** The exact mechanism is open (Q14).
-  3. The consequence is **ONE DAY without recreational tablet use**. Essential school-related tablet use is still allowed.
-  4. Parents **confirm applying** the consequence and later **explicitly confirm that it was fulfilled**.
+  1. The system **automatically records that a consequence is due**.
+  2. A **prominent in-app banner** appears on **both parents' devices**, for example:
+     **"Naomi has reached 3 sad faces. One tablet-free day is due."** (shown in Hebrew in the app).
+     **No push notifications** are used for this feature.
+  3. The consequence is **ONE DAY without recreational tablet use**. Educational or school-related tablet use remains permitted.
+  4. Parents **select the date** of the tablet-free day, **see the pending consequence** in the parent interface, and
+     **mark it Completed** after the tablet-free day has taken place.
   5. Counting **continues** within the same week toward another threshold of three.
      For example, the 6th 😢 in the same week makes a second consequence due.
 - Each threshold crossing creates **at most one consequence**; duplicate consequences must be impossible.
-- **A pending (unfulfilled) consequence survives the weekly reset** and stays pending until a parent marks it fulfilled.
+- **An unfinished consequence stays pending when a new week begins**, until a parent marks it Completed.
 - Consequences **never deduct hearts or pocket money**, automatically or otherwise.
+
+**The app does not control the tablet**
+
+- The app **never blocks, locks or controls** a child's tablet. It only **tracks** consequences and **informs parents**.
+- **Parents enforce** the tablet-free day themselves.
+
+**Correcting a mistaken 😢**
+
+If a parent removes an incorrectly recorded 😢 and the threshold of three is **no longer met**:
+
+- A consequence that **isn't Completed yet** (whether or not a date was selected) is **cancelled automatically**.
+- A consequence whose tablet-free day **already happened** (marked Completed) **stays in the history**.
+- An **audit trail** is kept: the removed 😢 (who, when, why) and the cancelled consequence (when, and because of which removal).
+- **No compensatory rewards or deductions** are created.
+
+**Avoiding duplicate records by both parents**
+
+- Each child's parent card shows a hint like **"Last 😢: Dad, 15 minutes ago"**, similar to the existing "Last ❤️" indicator.
+- A new 😢 is **not** blocked automatically, because separate incidents can happen close together.
+  The rule stays: **one continuous incident gets at most one 😢**.
 
 **Visibility**
 
-- Only parents see 😢 records, weekly counters and consequences.
+- Only parents see 😢 records, the "Last 😢" hint, weekly counters, banners and consequences.
 - Children **never** see them, and their tablets **never** receive negative-behaviour notifications.
   There is no child-facing punishment dashboard.
 
 **Simplicity**
 
-- Recording stays one tap.
-- Counting, the weekly reset and the "consequence due" record are automatic.
-- The only parent steps are confirming that the consequence is applied and that it is fulfilled.
-- No complicated workflows.
+- Recording stays one tap, with an optional note.
+- Counting, the weekly reset, the "consequence due" record, the banner and cancellation after a correction are automatic.
+- The only parent steps are selecting the tablet-free date and marking it Completed.
 
 **Example (illustrative)**
 
-- Naomi gets 😢 on Sunday, Tuesday and Wednesday. On Wednesday a consequence becomes due, and both parents are alerted.
-- The parents confirm applying it (one day without recreational tablet use), and afterwards mark it fulfilled.
+- Naomi gets 😢 on Sunday, Tuesday and Wednesday. On Wednesday both parent phones show the banner "Naomi has reached 3 sad faces. One tablet-free day is due."
+- Mom selects Friday as the tablet-free day. On Saturday she marks it Completed.
 - A 4th 😢 on Thursday makes the count 4. A second consequence would follow only at 6.
-- On the next Sunday the count starts again at 0. If the consequence hadn't been marked fulfilled yet, it would still be pending.
-
-Open details (removing a 😢 after a consequence became due, the alert mechanism, what "applying" records, technical enforcement and others)
-are listed in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume), Q12–Q18.
+- Suppose instead that Dad realises on Thursday that Tuesday's 😢 was recorded by mistake, and removes it before Friday.
+  The count drops to 2, the not-yet-completed consequence is cancelled automatically, and both records stay in the history.
+- On the next Sunday the count starts again at 0. A consequence that wasn't yet marked Completed would still be pending.
 
 ---
 
@@ -258,7 +283,7 @@ Expected tasks per week (Sunday–Friday): **Arbel 12** (2 × 6), **Naomi 6** (1
 - Respect Android notification permissions and the device's sound settings.
 - ❓ Whether the reminder also fires on Saturday (when no tasks are paid) is open (Q4).
 - Children's tablets **never** receive notifications about 😢 or consequences.
-  The only planned parent alert is "consequence due" (§3.4); its mechanism is open (Q14).
+  The only planned parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications are used for it.
 
 ---
 
@@ -278,8 +303,10 @@ Goal: as few taps as possible.
 | Today's tasks with completion buttons | 🔜 Phase 2 |
 | Weekly payment confirmation | 🔜 Phase 2 |
 | Weekly calendar | 🔜 Phase 2 |
-| Each child's 😢 count for the current week (parents only) | 🔜 Planned (§3.4) |
-| "Consequence due" alert, plus confirming applied and fulfilled | 🔜 Planned (§3.4) |
+| "Last 😢: who, when" hint on each child's card | 🔜 Phase 2 (§3.4) |
+| Each child's 😢 count for the current week (parents only) | 🔜 Phase 2 (§3.4) |
+| In-app "consequence due" banner on both parent phones | 🔜 Phase 2 (§3.4) |
+| Pending consequences: select the tablet-free date, mark Completed | 🔜 Phase 2 (§3.4) |
 
 The parent interface may be simpler and more practical than the children's.
 
@@ -311,7 +338,7 @@ Children never see 😢 records, 😢 counts or consequences, and receive no neg
 |---|---|---|---|
 | Hearts and their notes | ✅ read and write | read | ❌ |
 | 😢 events and notes | ✅ read and write | ❌ never | ❌ never |
-| 😢 weekly counters and consequences 🔜 | read; confirm applied and fulfilled (counting is automatic) | ❌ never | ❌ never |
+| 😢 weekly counters and consequences 🔜 | read; select date and mark Completed (counting and cancellation are automatic) | ❌ never | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
 | Tasks and completions 🔜 | read and write | read | ❌ |
@@ -356,4 +383,6 @@ Purchased gifts · heart-to-money conversion · team jars or shared balances · 
 complex scoring · partial task credit · quality scores · streaks · leaderboards · sibling comparisons · real payments or banking ·
 publishing on Google Play · behaviour subcategories or achievement categories for ❤️ or 😢 · special behaviour challenges or progress trackers ·
 extra rewards for improved behaviour beyond the normal ❤️ · child-facing punishment dashboards or negative notifications on tablets ·
-deducting hearts or money as a consequence · recording 😢 for emotions alone.
+deducting hearts or money as a consequence · recording 😢 for emotions alone · automatically blocking or controlling a child's tablet ·
+push notifications for 😢 consequences · selecting an incident date when recording 😢 · automatically blocking a second 😢 shortly after another ·
+compensatory rewards or deductions when a 😢 is corrected.

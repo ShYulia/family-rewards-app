@@ -153,35 +153,72 @@ Planned money flow: a parent creates a money entry, then a Cloud Function in a t
 the entry or marks it `rejected`. The weekly payout amount is **recalculated on the server** from task completions and never trusted from the phone.
 Settled weeks are locked against further task corrections.
 
-### 4.5 Proposed: weekly 😢 count and consequences 🔜 (not built — design sketch only)
+### 4.5 Phase 2 design: weekly 😢 count and consequences 🔜 (planned, not built)
 
-Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D44–D51; open questions Q12–Q18.
-Today, `sadEvents` are stored and parent-only, but **no server logic processes them**.
+Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60 (all questions resolved).
+Today, `sadEvents` are stored and parent-only, but **no server logic processes them**. This design mirrors the proven heart pipeline and may be refined during Phase 2.
 
-The proposed design mirrors the proven heart pipeline:
+**Collections**
 
 | Path | Written by | Purpose |
 |---|---|---|
-| `sadEvents/{uuid}` (exists) | parent app | Unchanged one-tap record. The server would add markers such as `countedAt`, `weekId`, `uncountedAt`. |
-| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday date (Israel) of the week the record belongs to. Fields: `count`, `consequencesCreated`. A new week simply means a new document, so the "reset at the start of Sunday" needs **no scheduled job**. |
-| `consequences/{childId}_{weekId}_{n}` | server creates; **parents** update status | Fixed ID per threshold crossing (n = 1 at 3, n = 2 at 6, …), so it **can't be duplicated**. Fields: `childId`, `weekId`, `dueAt`, `status` (`due` → `applied` → `fulfilled`), `appliedBy/At`, `fulfilledBy/At`, plus fields from Q15. Consequences aren't tied to the week document's lifetime, so **pending ones survive the weekly reset**. |
+| `sadEvents/{uuid}` (exists) | parent app | Unchanged one-tap record. The server adds markers: `countedAt`, `weekId`, `uncountedAt` (or `neverCounted`). |
+| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday date (Israel) of the week containing the record's `localDate`, i.e. the week the parent **recorded** it (D57). Fields: `count`, `consequencesActive`. A new week simply means a new document, so the **Sunday reset needs no scheduled job**. |
+| `consequences/{sadEventId}` | server creates and cancels; **parents** schedule and complete | Created by the 😢 that crossed a threshold; this fixed ID means it **can never be duplicated**. Fields: `childId`, `weekId`, `dueAt`, `status`, `scheduledDate?` (`YYYY-MM-DD`), `scheduledBy/At?`, `completedBy/At?`, `cancelledAt?`, `cancelledBecauseOf?` (ID of the removed 😢). Not tied to the week document, so **pending consequences survive the weekly reset**. |
 
-Proposed flow:
+**Consequence status**
 
-1. A trigger on `sadEvents` writes runs a transaction, like `applyHeart`.
-2. A new, not-removed record:
-   - the week comes from the record's Israel `localDate`,
-   - `count` goes up by 1,
-   - if `count` reaches 3 × (`consequencesCreated` + 1), the transaction creates the next consequence.
-3. A removed record that was counted: `count` goes down by 1. What happens to an already created consequence is **open (Q12)**.
-4. **Security rules:** parents read everything and may only move a consequence's status forward (`due → applied → fulfilled`), stamped with their uid and the server time.
-   Children get **no read access at all** to `sadWeeks` or `consequences`.
-5. **Parent alert:** a live query for consequences with status `≠ fulfilled` drives a prominent banner on both parent phones.
-   Push notifications would additionally need Firebase Cloud Messaging and stored parent device tokens (Q14).
-6. Hearts and money are **never** touched by this pipeline.
-7. **Tests to add:**
-   - rules: children can't read; parents can't create or skip states,
-   - counting: exactly once, removal, week boundary at Sunday 00:00 Israel time, the 3rd and 6th 😢, no duplicate consequences under retries or concurrency.
+- `due`, set by the server.
+- `scheduled`: a parent selects the tablet-free date. The date can still be changed until the consequence is completed.
+- `completed`: a parent marks it Completed after the day took place. This is allowed from `due` or `scheduled`.
+- `cancelled`: set by the server only, after a correction (D54).
+
+**Flow** (a trigger on `sadEvents`, one Firestore transaction, idempotent like `applyHeart`)
+
+1. **New, not-removed 😢:**
+   - `count` goes up by 1 in its week.
+   - If `count ≥ 3 × (consequencesActive + 1)`, the transaction creates `consequences/{sadEventId}` with status `due`, and `consequencesActive` goes up by 1.
+2. **Removed 😢 that was counted:**
+   - `count` goes down by 1.
+   - If `count < 3 × consequencesActive`, the **most recent not-completed** consequence of that week is set to `cancelled` (with `cancelledBecauseOf`), and `consequencesActive` goes down by 1.
+   - If every consequence of that week is already `completed`, nothing is cancelled. Completed consequences **stay in history** (D54).
+3. **Removed before it was counted:** mark it `neverCounted`; nothing changes.
+4. **Hearts and money are never touched.** No compensatory entries are created (D54).
+
+*Derived implementation rule:* a **completed** consequence keeps "using up" its group of three, which is why it stays in `consequencesActive`.
+So if a correction drops the count from 3 to 2 after a completed tablet-free day, and later the count returns to 3, **no second consequence** is created for that same group.
+Only reaching 6 creates the next one. This follows from D51 (no duplicate consequences) and D54 (completed consequences stay).
+Confirm it during the Phase 2 review.
+
+**Security rules (to add)**
+
+- Parents read `sadWeeks` and `consequences`.
+- Parents may only:
+  - set or change `scheduledDate` while the status is `due` or `scheduled`,
+  - set `completed` with `completedAt == request.time` and `completedBy == uid`.
+- Parents can't create, cancel or delete consequences, and can't write `sadWeeks`.
+- Children get **no read access at all**.
+
+**Parent UI data**
+
+- **Banner (D56):** a live query on `consequences` with status `due` or `scheduled`, shown prominently on both parent phones, for example
+  "נעמי הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("Naomi has reached 3 sad faces. One tablet-free day is due.")
+  It's in-app only, with **no push notifications or Firebase Cloud Messaging**.
+- **"Last 😢: who, when" hint (D59):** the newest non-removed record from `sadEvents` (`childId` + `createdAt desc`, an index that already exists),
+  shown like "Last ❤️". It doesn't block new entries.
+- **Weekly count:** read from `sadWeeks/{childId}_{currentWeekId}`.
+
+**Tests to add**
+
+- Rules: children can't read; parents can't create, cancel or skip states.
+- Counting:
+  - exactly once under retries and concurrency,
+  - the week boundary at Sunday 00:00 Israel time,
+  - the 3rd and 6th 😢,
+  - removal cancelling a due or scheduled consequence,
+  - removal after completion keeping it,
+  - no duplicates after a correction and recount,
+  - pending consequences visible after the week changes.
 
 ## 5. Authentication ✅
 
@@ -207,7 +244,7 @@ Proposed flow:
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
 | delete anything | ❌ | ❌ | ❌ |
-| 🔜 `sadWeeks`, `consequences` (proposed, §4.5) | read; advance consequence status only | ❌ **never** | ❌ |
+| 🔜 `sadWeeks`, `consequences` (Phase 2, §4.5) | read; set the tablet-free date and mark Completed only | ❌ **never** | ❌ |
 
 Create validation for hearts and 😢:
 - The ID matches `^[A-Za-z0-9_-]{8,64}$`.
@@ -248,7 +285,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 - Progress and rewards update **only after the server processes the heart**, so an offline phone won't show the new progress until it reconnects.
 - ✅ Sign-in state and role claims survive restarts without network (cached ID token).
 - 🔜 The 19:30 reminders are planned as **local scheduled notifications**, so they don't need internet.
-- 🔜 Weekly 😢 counts and "consequence due" records (proposed, §4.5) would update only after the server processes a synced 😢,
+- 🔜 Weekly 😢 counts and "consequence due" records (Phase 2, §4.5) would update only after the server processes a synced 😢,
   just like heart progress. The one-tap recording itself works offline today.
 
 ## 9. Transactions, idempotency and duplicate protection
@@ -264,7 +301,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 | Reward created twice | Reward ID = completing heart's ID, created with `tx.create` |
 | 🔜 Weekly payout twice | Fixed `weeklyPayouts/{childId}_{periodId}` ID (planned) |
 | 🔜 Negative wallet | Server-side check inside a transaction (planned) |
-| 🔜 😢 counted twice / duplicate consequence | Server markers on each 😢 and a fixed consequence ID per threshold crossing (proposed, §4.5) |
+| 🔜 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; completed consequences keep using up their group of three (Phase 2, §4.5) |
 
 ## 10. Localisation and RTL
 

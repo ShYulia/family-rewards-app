@@ -1,15 +1,14 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 (sad-face policy added as a planned requirement) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code commit `21028ff`_
+_Last updated: 27 November 2026 (sad-face consequence system fully specified for Phase 2; Q12–Q18 resolved) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code commit `21028ff`_
 
 ## Summary
 
 | Phase | Scope | Status |
 |---|---|---|
 | **1** | Project setup and architecture, Firebase configuration, authentication and security rules, parent heart-awarding interface, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally.** ⚠️ **Not yet run against a real Firebase project or on a real Android device.** |
-| **2** | Weekly calendar, daily recurring tasks, Friday allowance, money ledger and spending, local 19:30 tablet notifications | ⏳ Not started (waits for the open decision on the payment period, Q1) |
+| **2** | Weekly calendar, daily recurring tasks, Friday allowance, money ledger and spending, local 19:30 tablet notifications, **weekly 😢 count and tablet-free-day consequence** (PRODUCT_SPEC §3.4) | ⏳ Not started: no code, no tests. Waits for your authorisation and the open decision on the payment period (Q1). |
 | **3** | Family activity scheduling, Russian, visual polish (icon, splash, animations), APK installation guide, testing and fixes | ⏳ Not started |
-| **Planned (phase not assigned)** | **Weekly 😢 count and consequence:** 3 😢 in a Sunday–Saturday week → one day without recreational tablet use, with parent alert and confirmations (PRODUCT_SPEC §3.4) | ⏳ **Not started: no code, no tests.** Requirements are documented only; phase is open (Q18). |
 
 > **Nothing has been deployed.** No Firebase project has been created, and no APK has been built or installed.
 > Every test so far ran locally, against the Firebase **emulator** with a `demo-` project ID.
@@ -42,15 +41,15 @@ _Last updated: 27 November 2026 (sad-face policy added as a planned requirement)
 
 **What Phase 1 does — and doesn't do — for 😢**
 
-| Implemented ✅ | Not implemented ❌ (planned, PRODUCT_SPEC §3.4) |
+| Implemented ✅ | Not implemented ❌ (planned for Phase 2, PRODUCT_SPEC §3.4) |
 |---|---|
 | One-tap 😢 with an optional note (parent only) | Weekly 😢 counter per child (Sunday–Saturday, Israel time) |
 | Stored in a separate `sadEvents` collection that **children can never read** (rule-tested) | Automatic weekly reset at the start of Sunday |
 | Undo, and removal with reason, who removed it and when; nothing deleted | Threshold of 3 → "consequence due" record |
-| Never affects hearts or money (no code connects them) | Parent notification or prominent alert |
-| Parent history tab "עצוב (רק להורים)" ("Sad, parents only") | Parents confirming applied and fulfilled; pending consequences surviving the weekly reset |
+| Never affects hearts or money (no code connects them) | In-app "consequence due" banner on both parent phones (no push) |
+| Parent history tab "עצוב (רק להורים)" ("Sad, parents only") | Selecting the tablet-free date and marking it Completed; pending consequences surviving the weekly reset; automatic cancellation after a correction |
 | 1.2 s double-tap guard on the 😢 button | Counting continuing after a consequence (6, 9, …); duplicate-consequence protection |
-| Children's tablets show and receive nothing about 😢 | "Last 😢: who, when" hint (proposed, Q17) |
+| Children's tablets show and receive nothing about 😢 | "Last 😢: who, when" hint on each child's card |
 
 ### Child tablet
 - [x] Greeting with flower and butterfly art.
@@ -163,7 +162,7 @@ What the backend tests cover:
 | L14 | Use `npm ci`, not `npm install`, for a clean install. The lockfile pins the Jest preset that `jest-expo` needs. | — |
 | L15 | Windows: the `predeploy` hook in `firebase.json` uses `$RESOURCE_DIR`. | firebase-tools runs hooks through `cross-env-shell`, which translates this on Windows, so no change is needed. (Checked in the firebase-tools source, not on a Windows machine.) |
 | L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build for live development. |
-| L17 | 😢 records aren't processed by any server logic: there are no weekly counts or consequences yet. The parent card shows "Last ❤️" but no "Last 😢". | Planned requirement (PRODUCT_SPEC §3.4, ARCHITECTURE §4.5 proposal). |
+| L17 | 😢 records aren't processed by any server logic: there are no weekly counts, consequences or banners yet. The parent card shows "Last ❤️" but no "Last 😢". | Phase 2 (PRODUCT_SPEC §3.4, ARCHITECTURE §4.5). |
 
 ---
 
@@ -173,8 +172,7 @@ What the backend tests cover:
 - **Q1 (blocking):** the exact accounting period for the Friday payment.
 - Q2–Q8 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume): excused days, reminder on Saturday, the dishwasher reminder,
   the child's money history, task management scope, mid-week task changes.
-- Q12–Q18: details of the weekly 😢 consequence (removal after a consequence is due, enforcement, alert mechanism, what "applying" records,
-  week date source, avoiding duplicate incidents, which phase).
+- Q9–Q11 are for Phase 3. Q12–Q18 (sad-face consequences) are **resolved** (D54–D60).
 
 ### Before or alongside Phase 2 — first real deployment (on your PC, following [SETUP_GUIDE.md](SETUP_GUIDE.md))
 1. Create the Firebase project, deploy rules, indexes and functions, and run the bootstrap.
@@ -187,17 +185,15 @@ What the backend tests cover:
 - Money ledger: weekly payment, purchases, bonuses, corrections; server-enforced non-negative balance; full history.
 - Friday weekly payment: automatic calculation `20 × completed ÷ expected`, rounded; confirmed once by a parent; the covered period shown clearly (**after Q1**).
 - Local scheduled 19:30 notifications on tablets ("הגיע הזמן לבדוק שהכול מסודר! 🦋"), with a gentle sound and permission handling.
+- **Weekly 😢 count and consequence** (PRODUCT_SPEC §3.4, design in ARCHITECTURE §4.5):
+  - server-side, exactly-once counting per child, by the week the 😢 is **recorded** (Sunday–Saturday, Israel time), with an automatic Sunday reset;
+  - at 3 😢 (then 6, 9, …), a "consequence due" record: one day without recreational tablet use, with no possible duplicates;
+  - a prominent **in-app banner** on both parent phones (no push notifications);
+  - parents **select the tablet-free date** and **mark it Completed**; unfinished consequences stay pending across weeks;
+  - removing a mistaken 😢 cancels a not-yet-completed consequence when the threshold is no longer met; completed ones stay in history; full audit trail; no compensation;
+  - a **"Last 😢: who, when"** hint on each child's card, with no automatic blocking;
+  - the app never blocks or controls the tablet; parents only; nothing on the children's tablets; 😢 stays one tap; never touches hearts or money.
 - Security rules and server tests for all of the above. Set up ESLint and run lint.
-
-### Weekly 😢 count and consequence (new requirement; not started; phase not assigned — Q18)
-- Server-side, exactly-once weekly counting per child (Sunday–Saturday, Israel time) with an automatic Sunday reset.
-- At 3 😢 (then 6, 9, …): a "consequence due" record (one day without recreational tablet use) with no possible duplicates.
-  Pending consequences survive the weekly reset.
-- Parent alert (mechanism open, Q14). Parents confirm applied and fulfilled. Parent-only visibility; nothing on the tablets.
-- Removal of erroneous 😢 adjusts the count, with audit history. The effect on an already-due consequence is open (Q12).
-- 😢 recording stays a single tap. No deductions of hearts or money.
-- New security rules and emulator tests (see ARCHITECTURE §4.5).
-- Resolve Q12–Q18 in [DECISIONS.md](DECISIONS.md#open-questions-not-decided--do-not-assume) first.
 
 ### Phase 3 (not started)
 - Family activity scheduling: record the chosen activity, date, mark completed, shown on both tablets.
