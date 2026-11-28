@@ -18,7 +18,7 @@ import {
   where,
   type Firestore,
 } from 'firebase/firestore';
-import { afterAll, beforeAll, beforeEach, describe, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 const FAMILY = 'our-family';
 const F = `families/${FAMILY}`;
@@ -100,6 +100,29 @@ describe('tasks and task confirmations', () => {
 
   it('children cannot confirm tasks', async () => {
     await assertFails(setDoc(doc(as('naomi'), `${F}/taskDone/naomi_2026-11-25_naomi-rooms`), done('naomi', '2026-11-25')));
+  });
+
+  it('children cannot undo, flip or delete an existing confirmation, nor touch a sibling’s', async () => {
+    const existing = `${F}/taskDone/naomi_2026-11-26_naomi-rooms`; // seeded done: true
+    // Undo (done → not done), as a full write and as a partial update.
+    await assertFails(setDoc(doc(as('naomi'), existing), done('naomi', '2026-11-26', { done: false })));
+    await assertFails(updateDoc(doc(as('naomi'), existing), { done: false, updatedBy: 'naomi', updatedAt: serverTimestamp() }));
+    await assertFails(deleteDoc(doc(as('naomi'), existing)));
+    // A sibling can't write it either, nor her own name onto it.
+    await assertFails(setDoc(doc(as('arbel'), existing), done('arbel', '2026-11-26', { done: false })));
+    // Re-ticking after a parent unticked it.
+    await assertSucceeds(setDoc(doc(as('mom'), existing), done('mom', '2026-11-26', { done: false })));
+    await assertFails(setDoc(doc(as('naomi'), existing), done('naomi', '2026-11-26')));
+    await assertFails(updateDoc(doc(as('naomi'), existing), { done: true, updatedBy: 'naomi', updatedAt: serverTimestamp() }));
+    // Arbel can't mark her own task on her own day: the child role itself is refused.
+    await assertFails(setDoc(doc(as('arbel'), `${F}/taskDone/arbel_2026-11-25_arbel-playroom`),
+      done('arbel', '2026-11-25', { childId: 'arbel', taskId: 'arbel-playroom' })));
+    // The confirmation is exactly what the parent left.
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const snap = await ctx.firestore().doc(existing).get();
+      expect(snap.data()?.done).toBe(false);
+      expect(snap.data()?.updatedBy).toBe('mom');
+    });
   });
 
   it('rejects Fridays, Saturdays, wrong ids, other children’s tasks and dates before the task started', async () => {

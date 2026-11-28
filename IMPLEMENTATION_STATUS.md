@@ -227,7 +227,7 @@ _Last updated: 8 December 2026, second update (**reminder reason required**, D87
 | — heart accounting on the emulator (`hearts.test.ts`) | ✅ 7 |
 | — sad faces, money, weekly pay on the emulator (`phase2.test.ts`) | ✅ 22 |
 | — pure logic: hearts 9, sad faces 7, week, payout and reminder plan 20 (`unit/`) | ✅ 36 |
-| Rules tests catch real holes: (a) `sadEvents` readable by children; (b) paid-week lock removed, and children allowed to read consequences; (c) tasks allowed to start in the past or inside a paid week | ✅ each weakened rule made a test fail; rules restored |
+| Rules tests catch real holes: (a) `sadEvents` readable by children; (b) paid-week lock removed, and children allowed to read consequences; (c) tasks allowed to start in the past or inside a paid week; (d) children allowed to update task confirmations (28 Nov) | ✅ each weakened rule made a test fail; rules restored |
 | Android JS bundle (`expo export --platform android`), including the shared `@shared/week` logic | ✅ Hermes bytecode ~4.3 MB |
 | Native Android generation (`expo prebuild`, dummy Firebase file, deleted afterwards) | ✅ plugins apply; RTL forced; `SCHEDULE_EXACT_ALARM` in the app manifest (`POST_NOTIFICATIONS` comes from the expo-notifications library manifest) |
 | Visual check in a temporary browser preview with sample data (mocks removed afterwards) | ✅ Screenshots in `docs/screenshots/`. Several RTL fixes made from it (date ranges, amounts, arrows, alignment). |
@@ -273,6 +273,8 @@ What the Phase 2 backend tests cover:
 | `eas init` and `GOOGLE_SERVICES_JSON` file variable (preview, development) | ✅ `extra.eas.projectId` added to `app.config.ts` |
 | Child garden redesign: app typecheck, lint, **22/22** app tests (8 + 14 new garden tests), Android bundle (`expo export`), 116/116 backend tests | ✅ |
 | EAS preview build (APK) | ✅ after one fix: the first build failed in `:react-native-firebase_auth:compileReleaseKotlin` (firebase-auth 25 has Kotlin 2.4 metadata; the Expo template uses 2.2). Fixed by `kotlinVersion: '2.4.0'` via `expo-build-properties`. |
+| EAS preview build with the garden redesign (`0dbedad`) | ✅ Build `a0b8ab0a`, first try |
+| **Chore permissions** (only parents mark, undo or correct chores; children can't reward themselves): code review of rules, UI and server | ✅ Already enforced by the rules (`taskDone`, `hearts`, `summaries`, `moneyEntries`, `weeklyPayouts` are parent- or server-only) and the UI (child task rows not tappable, no parent controls on tablets). New rules test: a child can't undo, re-tick or delete an existing confirmation, or write her sister's → **117/117**. Weakening the `taskDone` rule to let a child update made the new test fail (the older create-only test still passed); rules restored. Device checks added to SETUP_GUIDE §14.2 items 8–9 |
 
 ## Not verified yet (honest list)
 

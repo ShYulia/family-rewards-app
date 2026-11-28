@@ -479,12 +479,19 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 ### 14.2 Security (children can't see or change what they shouldn't)
 6. ☐ Arbel's tablet never shows Naomi's hearts, tasks or money, and the reverse.
 7. ☐ Add a warning (אזהרה) for Naomi with a reason → on both phones (card, calendar, History with the reason). **Naomi's** tablet shows only "1 מתוך 3 אזהרות" — **never the reason**; **Arbel's** tablet shows nothing of it. No notification on either tablet.
-8. ☐ Tablets have no buttons to award, mark, pay or edit anything.
-9. ☐ *(Optional, deeper check)* Firebase console → Firestore → **Rules → Rules Playground**:
-   - simulate a **get** of a `sadEvents` document;
-   - turn **Authenticated** on, provider "custom", with token claims `{"familyId":"our-family","role":"child","childId":"naomi"}`;
-   - the result must be **denied**.
-   Then try `families/our-family/summaries/arbel` with the same claims: also denied.
+8. ☐ Tablets have no buttons to award, mark, pay or edit anything. **Only parents mark chores**, so check this on **each** tablet:
+   - **Home tab** → "המשימות שלי היום" ("my tasks today"): tap each chore, including a long press. Nothing changes; it still reads "בוצע! 🌟" ("done!") or "עוד לא" ("not yet").
+   - **שבוע (Week) tab** → open today and a past weekday: tap each chore. Nothing changes, and there's no "excuse this day" link.
+   - On a parent phone, the same chores still show the status the parent set. Then a parent taps a chore to undo it (**לא בוצע**, not done) → the tablet follows within seconds. The tablet can't tick it back.
+   - **הכסף שלי (My money) tab**: no purchase, bonus or correction buttons. The garden has no way to add a flower or heart; tapping flowers, butterflies and extras only plays animations, and the "X of 20" sign doesn't change.
+9. ☐ *(Optional, deeper check)* Firebase console → Firestore → **Rules → Rules Playground**. For each check, turn **Authenticated** on, provider "custom", with token claims `{"familyId":"our-family","role":"child","childId":"naomi"}`. Every result must be **denied**:
+   - a **get** of a `families/our-family/sadEvents/…` document;
+   - a **get** of `families/our-family/summaries/arbel` (her sister's);
+   - a **create** of `families/our-family/taskDone/naomi_<a recent Sunday–Thursday date>_<Naomi's task ID>`, with the fields `childId: "naomi"`, `date`, `taskId`, `done: true`, `updatedBy: "<any id>"`, `updatedAt: <timestamp>`: a child marking her own chore done;
+   - an **update** of an existing `taskDone` document of Naomi's (copy its ID from the Data tab) setting `done: false`: a child undoing a confirmation;
+   - a **create** of `families/our-family/hearts/test-heart-0001` with `childId: "naomi"`: a child giving herself a heart.
+
+   Control: switch the claims to a parent (`{"familyId":"our-family","role":"parent"}`) and repeat the `taskDone` **create**. It should be **allowed**, which shows that only the child role is refused, not the document itself. Playground simulations write nothing.
 
 ### 14.3 Tasks, calendar and excused days
 10. ☐ **Sunday–Thursday:** today's tasks appear on each parent card. Tap → **בוצע** (done) with a bouncing check; the tablet's home tab shows "בוצע! 🌟" ("done!"). Tap again → **לא בוצע** (not done).
