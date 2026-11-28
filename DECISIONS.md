@@ -119,6 +119,9 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); what is bu
 | D38 | **Incremental delivery** in three phases, with a summary after each phase. Don't add features that weren't requested. |
 | D39 | **Never commit credentials or Firebase secrets.** No irreversible external changes without asking. |
 | D71 | **Next step before Phase 3:** connect the app to the family's own Firebase project, install it on the four devices, and test Phase 2 in real life. **Phase 3 starts only after explicit approval following that test.** |
+| D72 | **The children's visual redesign was brought forward** from Phase 3 polish at the family's request (28 November 2026), after mockup rounds and explicit approval. Each girl has her own storybook garden: **Naomi a pink-and-purple fairy garden, Arbel a yellow-and-red sunny garden**, equally rich but not identical. Parent screens stay simple and unchanged. The rest of Phase 3 still waits for D71. |
+| D73 | **One flower = one earned heart.** Every earned flower has a large, high-contrast heart centre; unearned spots are plain buds without hearts. **Earned flowers never move**; only a newly earned heart grows and blooms once. |
+| D74 | **Calm, balanced motion:** two flying butterflies per garden, a few gentle ambient touches each, tap-to-play elements (three per garden), nothing busy. Both 20-heart celebrations are equally spectacular, with the same message structure ("וואו, {name}! הגינה ... שלך פרחה!"). |
 
 ---
 
@@ -179,7 +182,7 @@ These were made by Claude while implementing, within the agreed spec. They can b
 | I14 | Cloud Functions region **`europe-west1`**; `maxInstances: 2`, 256 MiB. **The Firestore database must be created in the same region.** | `functions/src/index.ts` |
 | I15 | The celebration shows **once per earned reward per tablet**, remembered with on-device storage. | `src/app/child/index.tsx` |
 | I16 | **Sign-out:** a 3-second long press on the greeting (child tablet); tapping the butterfly in the header (parent phone). Both ask for confirmation. | child and parent screens |
-| I17 | Each child has her own accent colour: lavender for Arbel, peach for Naomi. Font: Rubik. | `src/theme.ts` |
+| I17 | **Parent screens:** each child has an accent colour (lavender for Arbel, peach for Naomi). **Child screens:** the garden theme decides the colours (D72), chosen by child ID (`naomi` → fairy, `arbel` → sunny; any other child alternates by order). Font: Rubik. | `src/theme.ts`, `src/lib/garden.ts` |
 | I18 | The child screen shows the last 12 visible hearts. Parent history loads up to 100 records per tab. | screens |
 
 ### Phase 2 (including the adjustments)
@@ -199,6 +202,16 @@ These were made by Claude while implementing, within the agreed spec. They can b
 | I33 | **Task versions:** name, label and reminder time update in place. A **weekday change** ends the task today and creates a new version starting **tomorrow**. Removing sets `endDate` = today. New tasks start today. Rules require dates today or later (with a few hours' tolerance around Israeli midnight) and after the last paid day; weekdays and start dates can't be edited in place. | `TaskManager.tsx`, `firestore.rules` |
 | I34 | **Pay period:** `periodForFriday(F)` = F−5 … F−1 (Sunday–Thursday). A week whose scheduled task-days are all excused pays the full maximum; a week with no scheduled tasks pays 0 and isn't offered. | `week.ts` |
 | I35 | The bootstrap script **creates the first tasks only if they don't exist** and never overwrites app edits. Task fields: `title`, optional `time` label, `reminderTime` ("HH:MM" or null), `days` (0–4). The template has no reminder for the dishwasher task (Q5 default). | `bootstrap.ts`, `family.example.json` |
+
+### Child garden redesign (D72–D74)
+
+| # | Choice | Where |
+|---|---|---|
+| I36 | The garden is drawn on a fixed **1200 × 400 design canvas** (one SVG backdrop, 20 flower SVGs, an SVG foreground, animated overlays) and scaled to the screen width. The canvas uses `direction: 'ltr'` so design coordinates aren't mirrored by the forced RTL layout; the sign and bubble switch back to RTL. | `src/components/garden/GardenScene.tsx` |
+| I37 | Spot layout, flower kinds, which heart blooms which spot (spread so the garden fills evenly), earned-flower scaling and the 5/10/15 extras are pure functions with unit tests. | `src/lib/garden.ts` (+test) |
+| I38 | **Which flowers bloom:** each tablet remembers the progress it last showed (`garden-seen:<childId>` in on-device storage). Only hearts since then bloom, at most three, one after another; nothing animates on first launch or after a reset or undo. | `src/lib/useGardenBlooms.ts` |
+| I39 | Animations use **Reanimated 4 only** (no new dependencies): butterflies are two separately flapping wing views moving along timed waypoint loops; landings are holds on a flower head computed from the layout. Shared values are written with `.set()` so the React Compiler lint rules pass. `useReducedMotion()` turns all loops off. | `Butterflies.tsx`, `motion.tsx` |
+| I40 | No haptics or sounds were added (no answer yet on whether to add them). | — |
 
 ---
 

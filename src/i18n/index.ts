@@ -65,9 +65,6 @@ const he = {
 
   // Child
   childHello: 'שלום, {name}',
-  childSubtitle: 'כל לב הוא רגע טוב שלך',
-  heartsToGo: 'עוד {n} לבבות לבחירה משפחתית!',
-  oneHeartToGo: 'עוד לב אחד בלבד לבחירה משפחתית!',
   lifetimeChild: 'אספת כבר {count} לבבות בסך הכול',
   myChoices: 'הבחירות המשפחתיות שלי',
   choiceWaiting: 'הרווחת בחירה משפחתית! ההורים יתאמו איתך מועד',
@@ -76,9 +73,18 @@ const he = {
   recentHearts: 'לבבות אחרונים',
   noHeartsChild: 'הלבבות שלך יופיעו כאן 💗',
   heartFrom: 'מ{who}',
-  celebrateTitle: 'כל הכבוד, {name}!',
-  celebrateBody: 'אספת {total} לבבות! עכשיו את בוחרת פעילות לכל המשפחה 🎉',
-  celebrateButton: 'יש!',
+  celebrateFairyTitle: 'וואו, {name}! הגינה הקסומה שלך פרחה!',
+  celebrateSunnyTitle: 'וואו, {name}! הגינה השמשית שלך פרחה!',
+  celebrateBody: 'אספת {total} לבבות והרווחת בחירה משפחתית',
+  celebrateFairyButton: 'איזה כיף!',
+  celebrateSunnyButton: 'מעולה!',
+  fairySubtitle: 'כל לב הוא פרח חדש בגינה הקסומה שלך',
+  sunnySubtitle: 'כל לב מצמיח פרח בגינה השמשית שלך',
+  flowersToGo: 'עוד {n} פרחים עד לבחירה משפחתית!',
+  oneFlowerToGo: 'עוד פרח אחד עד לבחירה משפחתית!',
+  gardenFull: 'הגינה מלאה! הגיע הזמן לבחירה משפחתית',
+  newHeartFrom: 'לב חדש מ{who}!',
+  gardenA11y: 'הגינה שלי: {count} פרחי לב מתוך {total}',
   holdToSignOut: 'לחיצה ארוכה ליציאה',
 
   // Phase 2 — tabs

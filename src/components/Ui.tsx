@@ -32,15 +32,17 @@ export function Screen({
   children,
   scroll = true,
   decor = true,
+  background,
   contentStyle,
 }: {
   children: ReactNode;
   scroll?: boolean;
   decor?: boolean;
+  background?: string;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
   return (
-    <SafeAreaView style={styles.screen} edges={['top', 'left', 'right']}>
+    <SafeAreaView style={[styles.screen, background ? { backgroundColor: background } : null]} edges={['top', 'left', 'right']}>
       {decor ? <FloatingDecor /> : null}
       {scroll ? (
         <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled">

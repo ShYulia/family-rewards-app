@@ -396,17 +396,53 @@ Note: siblings participate in each other's family *activities*, but they don't r
 **This is extremely important.**
 
 - Beautiful, charming and child-friendly, **not** a corporate dashboard.
-- **Soft pastel colours**: cream background, pink hearts, lavender, mint, peach, sky blue, butter yellow, deep-plum text.
-- **Butterflies, flowers and hearts** as playful illustrations. ✅ Hand-made SVG art is in `src/components/Art.tsx`.
-- **Gentle animations:**
-  - ✅ A heart floats up from the parent's button.
-  - ✅ A new heart pops into the child's garden.
-  - ✅ Decorations float softly in the background.
-  - ✅ A check mark bounces when a parent marks a task done; finished days show a small flower in the calendar.
-- ✅ A **special celebration** at 20 hearts: falling butterflies, flowers and hearts, and a beating heart.
+- **Parents:** soft pastel colours (cream background, pink hearts, lavender, mint, peach, sky blue, butter yellow, deep-plum text) and a simpler, practical interface.
+- **Butterflies, flowers and hearts** as playful illustrations. ✅ Hand-made SVG art is in `src/components/Art.tsx` and `src/components/garden/`.
 - **Large, readable text** and intuitive controls. The font is **Rubik**, which covers Hebrew and Cyrillic.
 - It must appeal to a 6-year-old without looking too childish for a 9-year-old.
-- Parents can have a simpler interface.
+
+### 13.1 The children's gardens — ✅ implemented (approved design, 28 November 2026)
+
+The child tablet's home tab is a **storybook garden** that fills the width of the screen. Each girl has her own garden;
+both are equally rich, not identical.
+
+| | **Naomi — fairy garden** | **Arbel — sunny garden** |
+|---|---|---|
+| Colours | pink, lilac and purple on a soft lilac sky | warm yellow and red on a sunny cream sky |
+| Scenery | a castle on a far hill, a blossom tree with a fairy door, toadstools, a pond with lily pads, stepping stones | a big sun, a red barn and fields, an apple tree with a swing, a white picket fence, a birdhouse, a watering can |
+| Heart-flowers | daisy, cosmos, tulip, rose, bellflower, lavender | sunflower, poppy, tulip, marigold, gerbera, zinnia |
+| Extras as hearts grow | fairy lights glow (5), a lotus on the pond (10), a rainbow (15) | party flags on the fence (5), bees (10), a kite (15) |
+| Things to tap | the fairy door glows, the toadstool bounces, the pond ripples | the sun spins its rays, the swing swings, a bird pops out of the birdhouse |
+| Always moving (gently) | 2 butterflies, drifting clouds, 3 soft sparkles, a pond ripple, fairy lights | 2 butterflies, drifting clouds, a ladybug, bees and kite once unlocked |
+
+- **One flower = one earned heart.** The garden has 20 flower spots. Each earned heart is a blooming flower with a
+  **large, high-contrast heart in its centre**; spots not earned yet are plain green **buds without hearts**, so the
+  girls can count their hearts at a glance. Earned flowers are drawn about a third larger than buds and are equally
+  prominent in both gardens.
+- **Earned flowers are completely still.** Only a **newly earned** heart animates: its flower grows, blooms, shows its
+  heart with a sparkle, then stays still. A speech bubble shows the parent's note ("לב חדש מאמא!"). If hearts arrived
+  while the tablet was closed, they bloom the next time the garden opens (at most three at once).
+- **Butterflies really fly:** two per garden, each flying a natural loop across the whole garden with flapping wings,
+  sometimes landing on a flower to rest. Tapping one makes it dart away.
+- **Calm by design:** lively but peaceful. Arbel's sun and swing move only when tapped. With Android's "Remove
+  animations" setting, everything is still.
+- A progress sign in the garden shows "7 מתוך 20", how many flowers are left and the lifetime total.
+- The rest of the child screen (header, tabs, cards) uses the same colours.
+
+### 13.2 The 20-heart celebrations — ✅ implemented
+
+Equally spectacular for both girls, each in her garden's style, with the same message structure:
+- **Naomi:** "וואו, נעמי! הגינה הקסומה שלך פרחה!" A giant glowing flower opens in a twilight sky, a large **20** appears
+  in its golden centre, rings of fairy lights and golden sparkles twinkle, and pink and purple butterflies burst out.
+- **Arbel:** "וואו, ארבל! הגינה השמשית שלך פרחה!" A radiant sun rises with turning golden rays and a large **20**,
+  20 little hearts pop in and circle it, red and yellow petals swirl, monarch butterflies burst out and confetti falls.
+- Small flowers along the bottom stay subtle. The celebration still shows once per reward per tablet.
+
+### 13.3 Other animations
+
+- ✅ A heart floats up from the parent's button.
+- ✅ Decorations float softly in the background of the parent screens.
+- ✅ A check mark bounces when a parent marks a task done; finished days show a small flower in the calendar.
 - 🔜 A proper app icon and splash screen (Phase 3). The app still uses the Expo template's placeholders.
 
 ---

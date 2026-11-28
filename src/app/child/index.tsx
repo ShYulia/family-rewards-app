@@ -3,8 +3,8 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Butterfly, Flower, Heart } from '@/components/Art';
-import { Celebration } from '@/components/Celebration';
-import { HeartGarden } from '@/components/HeartGarden';
+import { Celebration } from '@/components/garden/Celebration';
+import { GardenScene } from '@/components/garden/GardenScene';
 import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
 import { TaskList } from '@/components/TaskList';
@@ -25,10 +25,12 @@ import {
 } from '@/lib/data';
 import { israelDate, shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
+import { earnedFlowers, gardenKindFor } from '@/lib/garden';
 import { cancelTidyReminders, REMINDER_DAYS_AHEAD, scheduleReminderPlan } from '@/lib/reminders';
 import { addDays, planReminders } from '@shared/week';
 import { signOutEverywhere, useSession } from '@/lib/session';
-import { accentFor, colors, radius } from '@/theme';
+import { useGardenBlooms } from '@/lib/useGardenBlooms';
+import { gardenThemes } from '@/theme';
 
 const seenKey = (childId: string) => `celebrated-choices:${childId}`;
 
@@ -76,6 +78,7 @@ export default function ChildHome() {
   const id = childId!;
   const { width } = useWindowDimensions();
   const wide = width >= 820;
+  const [gardenWidth, setGardenWidth] = useState(0);
 
   const child = useChild(familyId, id);
   const summary = useSummary(familyId, id);
@@ -89,6 +92,9 @@ export default function ChildHome() {
   const tasks = useTasks(familyId, id);
   const doneToday = useDoneRange(familyId, id, today, today).data;
   const excusedToday = useExcusedRange(familyId, id, today, today).data;
+  const progress = summary.data.heartProgress;
+  // Only hearts that arrived since this tablet last showed the garden play their bloom.
+  const bloomFrom = useGardenBlooms(id, progress, !summary.loading);
 
   // Task reminders for the next 4 weeks: Sunday–Thursday only, at each task's reminder time,
   // never on excused days. Local notifications, so they work offline; rebuilt whenever
@@ -105,12 +111,12 @@ export default function ChildHome() {
   if (!child.data) return <Message title={t('loadError')} body={child.error ?? undefined} />;
 
   const name = child.data.name;
-  const accent = accentFor(child.data.order);
-  const progress = summary.data.heartProgress;
+  const kind = gardenKindFor(id, child.data.order);
+  const theme = gardenThemes[kind];
   const toGo = Math.max(0, threshold - progress);
   const visibleHearts = hearts.data.filter((h) => !h.removed);
   const openChoices = choices.data.filter((c) => c.status !== 'done');
-  const gardenSize = wide ? Math.min(64, (width / 2 - 120) / 5) : Math.min(56, (width - 110) / 5);
+  const latestHeart = visibleHearts[0];
 
   function askSignOut() {
     Alert.alert(t('signOut'), t('signOutConfirm'), [
@@ -126,37 +132,45 @@ export default function ChildHome() {
     ]);
   }
 
-  const todayCard = (
-    <Card style={{ gap: 10 }}>
-      <Txt weight="bold" size={22}>{t('myTasksToday')}</Txt>
-      <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
-    </Card>
-  );
+  const garden =
+    gardenWidth > 0 && bloomFrom !== null ? (
+      <GardenScene
+        kind={kind}
+        heartProgress={progress}
+        bloomFrom={bloomFrom}
+        width={gardenWidth}
+        sign={{
+          count: t('heartsProgress', { count: progress, total: threshold }),
+          toGo: toGo === 0 ? t('gardenFull') : toGo === 1 ? t('oneFlowerToGo') : t('flowersToGo', { n: toGo }),
+          lifetime: t('lifetimeChild', { count: summary.data.heartsLifetime }),
+        }}
+        note={
+          latestHeart
+            ? { title: t('newHeartFrom', { who: members[latestHeart.createdBy]?.displayName ?? '' }), text: latestHeart.note || undefined }
+            : null
+        }
+        accessibilityLabel={t('gardenA11y', { count: earnedFlowers(progress), total: threshold })}
+      />
+    ) : (
+      <View style={{ height: gardenWidth / 3 }} />
+    );
 
-  const garden = (
-    <Card style={[styles.gardenCard, { backgroundColor: accent.soft }]}>
-      <HeartGarden filled={progress} total={threshold} size={gardenSize} />
-      <Txt weight="bold" size={wide ? 28 : 24} style={styles.center}>
-        {t('heartsProgress', { count: progress, total: threshold })}
-      </Txt>
-      <Txt weight="medium" size={20} color={accent.deep} style={styles.center}>
-        {toGo === 1 ? t('oneHeartToGo') : t('heartsToGo', { n: toGo })}
-      </Txt>
-      <Txt size={16} color={colors.textSoft} style={styles.center}>
-        {t('lifetimeChild', { count: summary.data.heartsLifetime })}
-      </Txt>
+  const todayCard = (
+    <Card style={{ gap: 10, shadowColor: theme.shadow }}>
+      <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
+      <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
     </Card>
   );
 
   const side = (
     <View style={{ gap: 16 }}>
       {openChoices.length > 0 ? (
-        <Card style={{ gap: 10, backgroundColor: colors.butter }}>
-          <Txt weight="bold" size={20}>{t('myChoices')}</Txt>
+        <Card style={{ gap: 10, backgroundColor: theme.soft, shadowColor: theme.shadow }}>
+          <Txt weight="bold" size={20} color={theme.text}>{t('myChoices')}</Txt>
           {openChoices.map((c) => (
             <View key={c.id} style={styles.row}>
-              <Butterfly size={36} />
-              <Txt size={17} style={{ flex: 1 }}>
+              <Butterfly size={36} wing={kind === 'fairy' ? '#F48FB9' : '#F08A24'} wingLow={kind === 'fairy' ? '#C9A7EB' : '#E5483A'} />
+              <Txt size={17} color={theme.text} style={{ flex: 1 }}>
                 {c.status === 'scheduled' && c.activity
                   ? t('choiceScheduled', { activity: c.activity, date: c.scheduledFor ? shortDate(c.scheduledFor) : '' })
                   : t('choiceWaiting')}
@@ -166,19 +180,19 @@ export default function ChildHome() {
         </Card>
       ) : null}
 
-      <Txt weight="bold" size={22}>{t('recentHearts')}</Txt>
+      <Txt weight="bold" size={22} color={theme.text}>{t('recentHearts')}</Txt>
       {visibleHearts.length === 0 ? (
-        <Card>
-          <Txt size={18} color={colors.textSoft} style={styles.center}>{t('noHeartsChild')}</Txt>
+        <Card style={{ shadowColor: theme.shadow }}>
+          <Txt size={18} color={theme.textSoft} style={styles.center}>{t('noHeartsChild')}</Txt>
         </Card>
       ) : (
         visibleHearts.slice(0, 12).map((h) => (
           <Animated.View key={h.id} entering={FadeInDown.springify().damping(15)}>
-            <Card style={styles.heartRow}>
-              <Heart size={34} />
+            <Card style={[styles.heartRow, { shadowColor: theme.shadow }]}>
+              <Heart size={34} color={theme.heart} />
               <View style={{ flex: 1, gap: 2 }}>
-                {h.note ? <Txt size={18} weight="medium">{h.note}</Txt> : null}
-                <Txt size={15} color={colors.textSoft}>
+                {h.note ? <Txt size={18} weight="medium" color={theme.text}>{h.note}</Txt> : null}
+                <Txt size={15} color={theme.textSoft}>
                   {t('heartFrom', { who: members[h.createdBy]?.displayName ?? '' })} · {dayAndTime(h.localDate, h.createdAt)}
                 </Txt>
               </View>
@@ -191,19 +205,19 @@ export default function ChildHome() {
 
   return (
     <>
-      <Screen contentStyle={wide && styles.wideContent}>
+      <Screen decor={false} background={theme.background} contentStyle={wide && styles.wideContent}>
         <Pressable onLongPress={askSignOut} delayLongPress={3000} style={styles.header} accessibilityHint={t('holdToSignOut')}>
-          <Flower size={46} petal={accent.main} />
+          <Flower size={46} petal={theme.headerFlower} />
           <View style={{ flex: 1 }}>
-            <Txt weight="bold" size={wide ? 34 : 28}>{t('childHello', { name })}</Txt>
-            <Txt size={18} color={colors.textSoft}>{t('childSubtitle')}</Txt>
+            <Txt weight="bold" size={wide ? 34 : 28} color={theme.text}>{t('childHello', { name })}</Txt>
+            <Txt size={18} color={theme.textSoft}>{t(kind === 'fairy' ? 'fairySubtitle' : 'sunnySubtitle')}</Txt>
           </View>
-          <Butterfly size={56} wing={colors.rose} wingLow={colors.peach} />
         </Pressable>
 
         <Tabs
           large
-          accent={accent.soft}
+          accent={theme.tab}
+          textColor={theme.text}
           tabs={[
             { key: 'home', label: t('childTabHome') },
             { key: 'week', label: t('childTabWeek') },
@@ -216,23 +230,24 @@ export default function ChildHome() {
         {section === 'week' ? <WeekView familyId={familyId} childId={id} parent={false} members={members} large={wide} /> : null}
         {section === 'money' ? <MoneyPanel familyId={familyId} childId={id} childName={name} parent={false} large={wide} /> : null}
 
-        {section !== 'home' ? null : wide ? (
-          <View style={styles.columns}>
-            <View style={{ flex: 1, gap: 16 }}>
-              {garden}
-              {todayCard}
-            </View>
-            <View style={{ flex: 1 }}>{side}</View>
-          </View>
-        ) : (
+        {section !== 'home' ? null : (
           <>
-            {garden}
-            {todayCard}
-            {side}
+            <View onLayout={(e) => setGardenWidth(Math.floor(e.nativeEvent.layout.width))}>{garden}</View>
+            {wide ? (
+              <View style={styles.columns}>
+                <View style={{ flex: 1 }}>{todayCard}</View>
+                <View style={{ flex: 1 }}>{side}</View>
+              </View>
+            ) : (
+              <>
+                {todayCard}
+                {side}
+              </>
+            )}
           </>
         )}
       </Screen>
-      <Celebration visible={celebration.show} name={name} total={threshold} onClose={celebration.dismiss} />
+      <Celebration visible={celebration.show} kind={kind} name={name} total={threshold} onClose={celebration.dismiss} />
     </>
   );
 }
@@ -241,7 +256,6 @@ const styles = StyleSheet.create({
   wideContent: { paddingHorizontal: 32, paddingTop: 24 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   columns: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
-  gardenCard: { gap: 12, alignItems: 'center', paddingVertical: 28, borderRadius: radius.lg },
   center: { textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   heartRow: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14 },

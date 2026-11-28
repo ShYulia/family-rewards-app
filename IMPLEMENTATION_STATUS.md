@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 28 November 2026 (Firebase deployed and first APK built from the Windows PC) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`. No screen or server code changed since `2db807d`._
+_Last updated: 28 November 2026 (children's garden redesign implemented) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign (this update). Server code and security rules unchanged since `2db807d`._
 
 ## Summary
 
@@ -8,12 +8,27 @@ _Last updated: 28 November 2026 (Firebase deployed and first APK built from the 
 |---|---|---|
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
-| **3** | Family activity scheduling, Russian, visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
+| **Child redesign** | Two storybook gardens (Naomi: fairy garden, Arbel: sunny garden), heart-flowers that bloom once, flying butterflies, tap-to-play elements, two 20-heart celebrations. Brought forward from Phase 3 at the family's request (D72–D74) | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE §14.8) |
+| **3** | Family activity scheduling, Russian, remaining visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
 > ✅ **Deployed on 28 November 2026** (SETUP_GUIDE Parts 1–12, run on the Windows PC): a real Firebase project on Blaze, Firestore in `europe-west1`,
 > the rules, the 9 indexes and the four functions deployed, the four family accounts created by the bootstrap (roles checked), and a **preview APK built with EAS**.
 > ⏳ **Not yet done:** installing the APK on the four devices (Part 13) and the real-device test plan (Part 14).
 > The local tests still run against the Firebase **emulator** with `demo-` project IDs.
+
+---
+
+## Children's garden redesign ✅ (PRODUCT_SPEC §13.1–13.2)
+
+- [x] **Per-child themes** by child ID: Naomi's pink-and-purple **fairy garden**, Arbel's yellow-and-red **sunny garden**. Header, tabs and cards on the child screen use the theme; parent screens are unchanged.
+- [x] **Storybook garden** across the full width of the home tab, scaled from a 1200 × 400 design canvas. Layered scenery, 20 flower spots at three depths, a progress sign.
+- [x] **Heart-flowers:** six flower kinds per garden, each with a large, high-contrast heart centre; unearned spots are green buds without hearts. Earned flowers are larger and equally prominent in both gardens.
+- [x] **Earned flowers never move.** Only new hearts bloom (grow, bloom, sparkle, note bubble), once per tablet, at most three in a row, including hearts that arrived while the tablet was closed.
+- [x] **Two flying butterflies per garden** on natural loops across the garden, with flapping wings and landings on flowers; tap to make one dart away.
+- [x] **Calm ambient life**, balanced between the girls (D74). **Tap-to-play:** Naomi: fairy door, toadstool, pond · Arbel: sun, swing, birdhouse. **Extras at 5/10/15 hearts:** fairy lights, lotus, rainbow · flags, bees, kite.
+- [x] **Two equally spectacular 20-heart celebrations:** a giant magic flower (Naomi) and a radiant sun with 20 orbiting hearts (Arbel); same message structure; subtle flowers along the bottom. Still once per reward per tablet.
+- [x] "Remove animations" (Android) turns all loops off.
+- No new dependencies (Reanimated 4 and react-native-svg only). The old heart grid, the old celebration and the floating decorations on the child screen were removed; the parent screens keep theirs.
 
 ---
 
@@ -158,10 +173,12 @@ What the Phase 2 backend tests cover:
 | Deploy of rules, indexes and the four functions to the real project | ✅ The first functions deploy hit the expected Eventarc service-agent error; it succeeded 8 minutes later. Artifact Registry clean-up policy configured. |
 | Bootstrap against real Firebase | ✅ 4 accounts; custom claims checked (2 × `parent`, `child` + `arbel` / `naomi`, all `our-family`) |
 | `eas init` and `GOOGLE_SERVICES_JSON` file variable (preview, development) | ✅ `extra.eas.projectId` added to `app.config.ts` |
+| Child garden redesign: app typecheck, lint, **22/22** app tests (8 + 14 new garden tests), Android bundle (`expo export`), 116/116 backend tests | ✅ |
 | EAS preview build (APK) | ✅ after one fix: the first build failed in `:react-native-firebase_auth:compileReleaseKotlin` (firebase-auth 25 has Kotlin 2.4 metadata; the Expo template uses 2.2). Fixed by `kotlinVersion: '2.4.0'` via `expo-build-properties`. |
 
 ## Not verified yet (honest list)
 
+- ❌ **The garden redesign on a real tablet:** animation smoothness, butterfly flight, bloom-once behaviour, tap targets, celebration layout on the real screen size (SETUP_GUIDE §14.8).
 - ❌ **Sign-in against real Auth** from the app is untested (the accounts exist; no device has signed in yet).
 - ❌ **No real Android device.** Nothing has been checked on a device:
   - rendering, RTL, fonts, animations, the keyboard, tablet and phone layouts;
@@ -208,6 +225,8 @@ What the Phase 2 backend tests cover:
 | L25 | Billing (Blaze), the budget alert and the "disable sign-up" switch can only be set in the Firebase/Google Cloud console. The Firebase MCP server has no tools for them. | Manual steps in SETUP_GUIDE Part 6. |
 | L26 | A Firestore database outside `europe-west1` makes the functions deploy fail, and the location can't be changed. | Create it in `europe-west1` (SETUP_GUIDE §7.1). |
 | L27 | Android builds pin Kotlin 2.4.0 (`expo-build-properties`) because React Native Firebase 27's Android libraries need it. | Revisit when upgrading the Expo SDK or React Native Firebase: drop the pin if the template's Kotlin catches up. |
+| L28 | The garden has **20 flower spots**, matching the 20-heart goal. If `heartThreshold` were ever changed, the sign shows the real numbers, but the garden still fills at most 20 flowers. | Fine while the goal is 20 (L12). |
+| L29 | Bloom memory is per tablet (like the celebration). Clearing app data or reinstalling shows the current flowers without animation. | Acceptable. |
 
 ---
 
@@ -231,5 +250,5 @@ Phase 2 counts as accepted only when the family has done this on the real device
 ### Phase 3 scope (not started)
 - Family activity scheduling: record the chosen activity and date, mark it completed, show it on both tablets.
 - Russian translation and a per-device language switch (LTR/RTL).
-- Visual polish: app icon, splash, refinements after real-device feedback, possibly a custom gentle reminder sound.
+- Visual polish: app icon, splash, refinements after real-device feedback, possibly a custom gentle reminder sound. (The children's screens were redesigned early, see above.)
 - Final testing and fixes.

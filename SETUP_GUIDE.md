@@ -505,6 +505,17 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 27. ☐ On a Sunday–Thursday at the reminder time, each tablet shows "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋") with the room name and a sound, **even in airplane mode**.
 28. ☐ No reminder on **Friday**, **Saturday** or an **excused day**.
 
+### 14.8 The children's gardens and celebrations
+29. ☐ Naomi's tablet shows the **pink-and-purple fairy garden**; Arbel's shows the **yellow-and-red sunny garden**. Parent phones look as before.
+30. ☐ Count the flowers with a heart in the middle: the number matches "X מתוך 20" on the sign. Spots without a heart are green buds.
+31. ☐ Award a heart while the tablet shows the garden: **one** flower grows and blooms with a sparkle and a bubble with the note; then it stays still. All other flowers never move.
+32. ☐ Award a heart while the tablet is closed, then open the app: that flower blooms once. Reopening or switching tabs doesn't replay it.
+33. ☐ Two butterflies fly across each garden, sometimes landing on a flower. Tapping one makes it dart away.
+34. ☐ Tap the extras: Naomi: fairy door, toadstool, pond. Arbel: sun, swing, birdhouse.
+35. ☐ At 5, 10 and 15 hearts the extras appear (Naomi: fairy lights, lotus, rainbow · Arbel: flags, bees, kite).
+36. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
+37. ☐ The screen feels calm, nothing stutters, and text is easy to read. *(Optional)* With Settings → Accessibility → **Remove animations** on, the garden is still.
+
 **Reset test data before real use** (optional): Firebase console → Firestore → `families/our-family` → delete the documents in
 `hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`.
 Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `paidThrough` to an empty text. Keep `tasks`.

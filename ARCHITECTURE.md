@@ -83,8 +83,16 @@ family-rewards-app/
 │   │   └── child/index.tsx        child tablet tabs: My hearts (garden, today's tasks, choices, notes) · My week · My money; reminders
 │   ├── components/
 │   │   ├── Art.tsx            SVG Heart, Flower, Butterfly, SadFace, Coin
-│   │   ├── Decor.tsx          softly floating background decorations
-│   │   ├── HeartGarden.tsx    20-slot heart grid with pop animation; HeartBar
+│   │   ├── Decor.tsx          softly floating background decorations (parent screens)
+│   │   ├── HeartGarden.tsx    HeartBar (parent cards' progress bar)
+│   │   ├── garden/            the child gardens (PRODUCT_SPEC §13.1–13.2)
+│   │   │   ├── GardenScene.tsx  1200×400 scaled canvas: backdrop, heart-flowers (bloom once), butterflies, sign, note bubble
+│   │   │   ├── FairyScene.tsx   Naomi's scenery, ambient life and tap-to-play elements
+│   │   │   ├── SunnyScene.tsx   Arbel's scenery, ambient life and tap-to-play elements
+│   │   │   ├── Butterflies.tsx  flying butterflies (waypoint loops, landings, tap to dart) and celebration bursts
+│   │   │   ├── Celebration.tsx  full-screen 20-heart celebrations (magic flower / radiant sun)
+│   │   │   ├── art.tsx          heart-flowers, buds, butterfly wings
+│   │   │   └── motion.tsx       loops, twinkles, drifting clouds, sparkle bursts
 │   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last 😢, money, 😢 this week, today's tasks, ❤️/😢 buttons
 │   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)
 │   │   ├── TaskManager.tsx    parent Tasks tab: add / edit (name, label, weekdays, reminder time) / remove
@@ -96,7 +104,6 @@ family-rewards-app/
 │   │   ├── Tabs.tsx           segmented tabs
 │   │   ├── Toast.tsx          Undo / Add-note bar
 │   │   ├── TextSheet.tsx      bottom sheet for notes and removal reasons
-│   │   ├── Celebration.tsx    full-screen 20-heart celebration
 │   │   └── Ui.tsx             Txt, Screen, Card, Button, Loading, Message
 │   ├── lib/
 │   │   ├── firebase.ts        auth/db instances; optional emulator via EXPO_PUBLIC_EMULATOR_HOST
@@ -105,9 +112,11 @@ family-rewards-app/
 │   │   ├── dates.ts (+test)   Israel-time dates without Intl or device time zone
 │   │   ├── money.ts (+test)   agorot ↔ "12.90 ₪" (RTL-safe)
 │   │   ├── reminders.ts       schedules the tablet's reminder plan as local notifications
+│   │   ├── garden.ts (+test)  garden theme per child, flower-spot layout, earned flowers, extras, which hearts bloom
+│   │   ├── useGardenBlooms.ts remembers per tablet which hearts the garden already showed
 │   │   └── format.ts          relative times and day labels
 │   ├── i18n/index.ts          typed Hebrew dictionary + t(), weekday names
-│   └── theme.ts               pastel palette, child accents, fonts, radius, shadow
+│   └── theme.ts               pastel palette, child accents (parents), garden themes (children), fonts, radius, shadow
 ├── functions/                 Cloud Functions package (separate npm project)
 │   ├── src/index.ts             4 triggers: hearts, sad faces, money entries, weekly payouts
 │   ├── src/logic/week.ts        SHARED pure rules: dates, pay period, task schedule, payout amount, reminder plan

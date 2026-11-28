@@ -9,12 +9,14 @@ export function Tabs<T extends string>({
   onChange,
   large = false,
   accent = colors.heartSoft,
+  textColor = colors.text,
 }: {
   tabs: { key: T; label: string }[];
   value: T;
   onChange: (key: T) => void;
   large?: boolean;
   accent?: string;
+  textColor?: string;
 }) {
   return (
     <View style={styles.bar}>
@@ -28,7 +30,7 @@ export function Tabs<T extends string>({
             onPress={() => onChange(tab.key)}
             style={[styles.tab, large && styles.large, active && { backgroundColor: accent }]}
           >
-            <Txt weight={active ? 'bold' : 'medium'} size={large ? 19 : 16}>{tab.label}</Txt>
+            <Txt weight={active ? 'bold' : 'medium'} size={large ? 19 : 16} color={textColor}>{tab.label}</Txt>
           </Pressable>
         );
       })}
