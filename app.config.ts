@@ -30,7 +30,8 @@ const config: ExpoConfig = {
   plugins: [
     'expo-router',
     'expo-font',
-    'expo-build-properties',
+    // React Native Firebase 27 ships Android libraries built with Kotlin 2.4; Expo's template default (2.2) can't read them.
+    ['expo-build-properties', { android: { kotlinVersion: '2.4.0' } }],
     ['expo-splash-screen', { backgroundColor: '#FFF8F3', image: './assets/splash-icon.png', imageWidth: 160 }],
     // Hebrew is the default language: right-to-left from the very first launch.
     ['expo-localization', { supportsRTL: true, forcesRTL: true }],
