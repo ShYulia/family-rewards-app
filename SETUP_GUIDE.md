@@ -3,8 +3,8 @@
 This guide takes you from a fresh Windows PC to the app running on the family's four Android devices. It's written for beginners: every command
 is shown in full. Commands are for **PowerShell** (Start menu → "Windows PowerShell" or "Terminal").
 
-> ⚠️ **Status (Phases 1 and 2):** the code has been tested locally but **never deployed to Firebase or run on a real device**.
-> You'll be the first to do that. If a step behaves differently from what's described here, note the exact error message and give it to Claude Code.
+> **Status (Phases 1 and 2):** Parts 1–12 were run on a Windows PC on 28 November 2026: Firebase is deployed, the family accounts exist and a preview APK is built.
+> The app **hasn't run on a real device yet** (Parts 13–14). If a step behaves differently from what's described here, note the exact error message and give it to Claude Code.
 
 **Time needed:** about 2–3 hours the first time (mostly installing and waiting for builds).
 
@@ -213,7 +213,7 @@ It lets Claude Code work with Firebase directly: sign in, create the project and
 | Check the security rules | `validate_security_rules`, `get_security_rules` | — |
 | Deploy rules, indexes, functions (9) | `deploy` (uses the project's `firebase.json`), or Claude runs `npx firebase deploy …` in the terminal | — |
 | **Admin login for the setup script (10.2)** | ❌ needs a browser | ✅ `gcloud auth application-default login` (+ `set-quota-project`) |
-| Create the family accounts (10.3) | not an MCP tool: Claude runs `npm run bootstrap -- --project <id>` in the terminal | — (you fill in `family.local.json`) |
+| Create the family accounts (10.3) | not an MCP tool: Claude runs `npm.cmd run bootstrap -- --project <id>` in the terminal | — (you fill in `family.local.json`) |
 | Check the accounts and their roles | `get_users` (shows the custom claims) | — |
 | Look at data / function logs while testing | `query_collection`; `list_functions`, `get_logs` | — |
 | EAS login, `GOOGLE_SERVICES_JSON` upload, APK build (12) | not Firebase; Claude can run `eas` commands | ✅ Expo sign-in and the environment variable on expo.dev |
@@ -373,14 +373,15 @@ This stores a temporary login for your user on your PC only. Don't download serv
 
 ### 10.3 Run it
 ```powershell
-npm run bootstrap -- --project YOUR-PROJECT-ID
+npm.cmd run bootstrap -- --project YOUR-PROJECT-ID
 ```
+Use `npm.cmd` here, not `npm`: in PowerShell, `npm` drops the `--`, and the script then stops with "pass --project".
 It creates the 4 accounts, gives each its role (parent, or child with her ID), writes the family settings (20 hearts, 20 ₪ a week)
 and the first tasks, and **prints each new password once**.
 
 - **Save the passwords in a password manager now.**
 - Running it again is safe: it never changes balances, tasks or existing passwords.
-- New password for one account: `npm run bootstrap -- --project YOUR-PROJECT-ID --reset-password the@email`.
+- New password for one account: `npm.cmd run bootstrap -- --project YOUR-PROJECT-ID --reset-password the@email`.
 - Check: Authentication → Users lists 4 users; Firestore → `families/our-family` has `children`, `members`, `settings`, `summaries`, `tasks`.
 
 ---
@@ -530,12 +531,16 @@ Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `
 | Tests: port 8080 already in use | Close other programs using it, or restart the PC. |
 | Deploy: "Functions must be in the same region as the database" (or similar) | Firestore was created outside `europe-west1`. Create a new project with the right location (Part 7.1). |
 | Deploy: Eventarc / permission / service agent error | Wait 5–10 minutes and deploy again (Part 9). |
+| Deploy: "Pass the --force option to deploy functions with a failure policy" | Only when deploying non-interactively (for example by Claude Code). The functions retry on purpose and are idempotent; add `--force`. Run by hand, the CLI asks instead. |
+| Firebase CLI: HTTP 401 "invalid authentication credentials" | The saved login expired or belongs to another account: `npx firebase login --reauth` (add `--no-localhost` if no browser opens). |
+| `eas login` / `firebase login` hang or fail inside Claude Code's `!` | They need typed input. Run them in a separate PowerShell window. |
 | App shows **"החשבון עדיין לא הוגדר"** ("account not set up yet") | The setup script didn't run for that email. Run Part 10, then sign out and in. |
 | Sign-in fails | Use the passwords printed by the script, or make a new one with `--reset-password`. |
 | Nothing updates / progress never changes | Functions not deployed or failing: Firebase console → Functions → the function → **Logs**. |
 | "The query requires an index" | Indexes still building (Part 9). Wait a few minutes. |
 | Bootstrap: "quota project" or "permission" error | Run both commands in Part 10.2 with the right Project ID and the project's Google account. |
 | EAS build: `google-services.json` missing | Part 12, step 3: the `GOOGLE_SERVICES_JSON` file variable must exist for **preview**. |
+| EAS build: "Module was compiled with an incompatible version of Kotlin … expected version is 2.2.0" | Fixed in `app.config.ts` (`kotlinVersion: '2.4.0'` in `expo-build-properties`). If it comes back after an upgrade, match `kotlinVersion` to the version in the error. Read the real error in the build's **Run gradlew** log. |
 | No reminders on a tablet | Part 11: notifications on, Alarms & reminders allowed, Battery unrestricted, automatic time zone; open the app once. Not on Friday, Saturday or excused days. |
 | Reminders a few minutes late | Allow **Alarms & reminders** for Family Rewards. |
 | No weekly-pay banner | It appears from Friday for weeks with scheduled tasks that aren't paid yet. Check the child's tasks (Tasks tab). |

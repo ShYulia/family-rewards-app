@@ -103,7 +103,7 @@ npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
 npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 116
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
-npm run bootstrap -- --project <id>      # create the four accounts and the first tasks (safe to re-run)
+npm.cmd run bootstrap -- --project <id>  # create the four accounts and the first tasks (safe to re-run)
 
 cd ..
 claude mcp add firebase --scope local -- cmd /c npx --prefix C:\dev\family-rewards-app\functions firebase mcp --dir C:\dev\family-rewards-app --only core,firestore,auth,functions

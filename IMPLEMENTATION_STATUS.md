@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 27 November 2026 (documentation review before real-device testing) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`. No application code changed since `2db807d`._
+_Last updated: 28 November 2026 (Firebase deployed and first APK built from the Windows PC) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`. No screen or server code changed since `2db807d`._
 
 ## Summary
 
@@ -10,9 +10,10 @@ _Last updated: 27 November 2026 (documentation review before real-device testing
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
 | **3** | Family activity scheduling, Russian, visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
-> ⚠️ **Nothing has been deployed.** No Firebase project exists yet, and no APK has been built or installed.
-> All tests run locally against the Firebase **emulator** with `demo-` project IDs. The screenshots come from a temporary browser preview with sample data.
-> **The first real test happens on your PC and devices**, following [SETUP_GUIDE.md](SETUP_GUIDE.md).
+> ✅ **Deployed on 28 November 2026** (SETUP_GUIDE Parts 1–12, run on the Windows PC): a real Firebase project on Blaze, Firestore in `europe-west1`,
+> the rules, the 9 indexes and the four functions deployed, the four family accounts created by the bootstrap (roles checked), and a **preview APK built with EAS**.
+> ⏳ **Not yet done:** installing the APK on the four devices (Part 13) and the real-device test plan (Part 14).
+> The local tests still run against the Firebase **emulator** with `demo-` project IDs.
 
 ---
 
@@ -148,9 +149,20 @@ What the Phase 2 backend tests cover:
 - payouts: Fridays only, not future, once, no amount from the phone
 - consequences: children can't read; parents can only schedule or complete; can't create, cancel or delete
 
+### Windows PC and real Firebase (28 November 2026, Windows 11, Node 22.13, Java 21)
+
+| Check | Result |
+|---|---|
+| `npm ci` (root and `functions/`), app typecheck, lint, 8/8 app tests, functions typecheck | ✅ |
+| Backend tests on Windows (`npm test` in `functions/`, Firestore emulator) | ✅ **116/116** |
+| Deploy of rules, indexes and the four functions to the real project | ✅ The first functions deploy hit the expected Eventarc service-agent error; it succeeded 8 minutes later. Artifact Registry clean-up policy configured. |
+| Bootstrap against real Firebase | ✅ 4 accounts; custom claims checked (2 × `parent`, `child` + `arbel` / `naomi`, all `our-family`) |
+| `eas init` and `GOOGLE_SERVICES_JSON` file variable (preview, development) | ✅ `extra.eas.projectId` added to `app.config.ts` |
+| EAS preview build (APK) | ✅ after one fix: the first build failed in `:react-native-firebase_auth:compileReleaseKotlin` (firebase-auth 25 has Kotlin 2.4 metadata; the Expo template uses 2.2). Fixed by `kotlinVersion: '2.4.0'` via `expo-build-properties`. |
+
 ## Not verified yet (honest list)
 
-- ❌ **No real Firebase project.** Rules, indexes and the four functions have never been deployed. Sign-in against real Auth is untested.
+- ❌ **Sign-in against real Auth** from the app is untested (the accounts exist; no device has signed in yet).
 - ❌ **No real Android device.** Nothing has been checked on a device:
   - rendering, RTL, fonts, animations, the keyboard, tablet and phone layouts;
   - the notification and "Alarms & reminders" permission flow;
@@ -159,10 +171,8 @@ What the Phase 2 backend tests cover:
   - the task editor and the excuse-range sheet on a real screen.
 - ❌ **Triggers end to end.** In this container the Functions emulator couldn't register with the Firestore emulator (a network proxy limitation).
   All four `apply*` functions are tested directly; the triggers are thin wrappers around them.
-- ❌ **Bootstrap script** (now including tasks) has never run against real Firebase or the Auth emulator.
-- ❌ **No EAS build** yet (`eas init` / `eas build` never run; `extra.eas.projectId` not set yet).
-- ❌ **Firebase MCP route** (SETUP_GUIDE Part 5A) is documented from the firebase-tools v15.37 source, not tried against a real project.
-- ❌ **The Windows instructions** were written carefully but haven't been run on a Windows PC.
+- ❌ **Triggers on the real project** haven't fired yet: nothing has been written from a device.
+- ❌ **Firebase MCP route** (SETUP_GUIDE Part 5A) is documented from the firebase-tools v15.37 source, not tried against a real project. The setup was done with the Firebase CLI instead.
 - ❌ **Expo docs** couldn't be fetched from the container. APIs were checked against the installed package sources and types.
 
 ---
@@ -185,7 +195,7 @@ What the Phase 2 backend tests cover:
 | L12 | The heart threshold (20) and weekly maximum (20 ₪) live in `settings/config` (from the setup file). No in-app editor. | Matches the spec. |
 | L13 | `npm audit`: 29 issues in the app tree (22 moderate, 7 high) and 18 in `functions/` (13 moderate, 5 high), mostly build and CLI tooling. | Not reviewed. Don't run `npm audit fix --force`, which would break SDK-matched versions. |
 | L14 | Use `npm ci` for a clean install. | — |
-| L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | Checked in source, not on Windows. |
+| L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | ✅ Works on Windows (28 November 2026). |
 | L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build. |
 | L17 | The weekly-pay banner looks back **three Fridays**. An older unpaid week won't be offered; once a newer week is paid, older days are locked anyway. | Confirm each Friday (or within three weeks). |
 | L18 | *(Resolved: tasks are now edited in the app, D70.)* | — |
@@ -197,6 +207,7 @@ What the Phase 2 backend tests cover:
 | L24 | The excuse-range picker reaches 28 days from the selected day. For longer vacations, repeat it from a later day. | Simple by design. |
 | L25 | Billing (Blaze), the budget alert and the "disable sign-up" switch can only be set in the Firebase/Google Cloud console. The Firebase MCP server has no tools for them. | Manual steps in SETUP_GUIDE Part 6. |
 | L26 | A Firestore database outside `europe-west1` makes the functions deploy fail, and the location can't be changed. | Create it in `europe-west1` (SETUP_GUIDE §7.1). |
+| L27 | Android builds pin Kotlin 2.4.0 (`expo-build-properties`) because React Native Firebase 27's Android libraries need it. | Revisit when upgrading the Expo SDK or React Native Firebase: drop the pin if the template's Kotlin catches up. |
 
 ---
 
@@ -211,11 +222,9 @@ Phase 2 counts as accepted only when the family has done this on the real device
 
 ## Next steps (in this order)
 
-1. **Firebase setup** on the PC: SETUP_GUIDE Parts 5–10.
-   - The manual console route, or the **Firebase MCP route with Claude Code** (Part 5A).
-   - Billing (Blaze), the budget alert, Firestore in `europe-west1`, email/password sign-in, disabling sign-up, `google-services.json` and `.firebaserc`.
-   - Deploy the rules, indexes and the four functions; run the bootstrap to create the four accounts and the first tasks.
-2. **APK** with EAS and installation on the two phones and two tablets: SETUP_GUIDE Parts 11–13, including the tablet notification, alarm and battery settings.
+1. ~~**Firebase setup** on the PC: SETUP_GUIDE Parts 5–10.~~ ✅ Done 28 November 2026.
+2. ~~**APK** with EAS: SETUP_GUIDE Part 12.~~ ✅ Built 28 November 2026.
+   **Installation** on the two phones and two tablets: SETUP_GUIDE Parts 11 and 13, including the tablet notification, alarm and battery settings.
 3. **Real-device testing:** SETUP_GUIDE Part 14 and the requirements above.
 4. **Only then Phase 3**, after explicit approval. The open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions) must be answered first.
 
