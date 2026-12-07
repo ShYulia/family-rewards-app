@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 7 December 2026, second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores, dragonfly) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
+_Last updated: 7 December 2026, second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores; the dragonfly was then replaced by a snail) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
 
 ## Summary
 
@@ -8,7 +8,7 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 |---|---|---|
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
-| **Improvements after first use** (7 Dec 2026) | **4 ₪ a day, split among its chores** (each done chore earns its share; D80–D81), live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a **dragonfly** in Naomi's garden (D75–D79) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
+| **Improvements after first use** (7 Dec 2026) | **4 ₪ a day, split among its chores** (each done chore earns its share; D80–D81), live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a crawling **snail** in Naomi's garden (D75–D82) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
 | **Child redesign** | Two storybook gardens (Naomi: fairy garden, Arbel: sunny garden), heart-flowers that bloom once, flying butterflies, tap-to-play elements, two 20-heart celebrations. Brought forward from Phase 3 at the family's request (D72–D74) | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE §14.8) |
 | **3** | Family activity scheduling, Russian, remaining visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
@@ -60,7 +60,7 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 - [x] **Excused days unchanged:** an excused day counts as an earned day; a fully excused week pays 20 ₪.
 - [x] **Chore management (D77):** "ניהול משימות הבית" button on the parent home → both children's chores on one screen (also per child under **משימות**). Add, edit name/label/weekdays/reminder, **assign or move to a child**, **delete any chore (defaults included)**. Only parents; tablets read-only. New chores, weekday changes and moves start tomorrow; delete takes effect today; past days, checkmarks and money never change (rules enforce it).
 - [x] **Naomi's two chores (D78):** defaults "לסדר את הסלון" and "לסדר את חדר השינה" (19:30). Existing families: `npm run split-naomi-chore` (dry run, then `--apply`), safe to re-run. The bootstrap now creates default chores only for a child with no chores at all.
-- [x] **Dragonfly in Naomi's garden (D79):** shimmering translucent wings (fore and hind pairs out of step), hovering by the pond, quick darts and an occasional longer flight, tap to make it zip away; still with "Remove animations". All other garden elements unchanged.
+- [x] **Snail in Naomi's garden (D82, replaced the D79 dragonfly the same day):** a small pastel snail with a colourful spiral shell crawls slowly between the flowers, rests and looks around with its eye stalks, turns around at the ends; tap it and it tucks into its shell, then peeks out and carries on; still with "Remove animations". Arbel's ladybug and all other garden elements unchanged.
 
 ---
 
@@ -140,7 +140,7 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 | Rules mutation check: (a) end date "today or later" only; (b) tolerance widened to 70 h; (c) paid-week lock removed from task ends | ✅ each made a test fail; rules restored |
 | Migration command end to end on the emulator (dry run, `--apply`) | ✅ |
 | Android JS bundle (`expo export --platform android`) | ✅ |
-| Temporary browser preview with sample data (mocks removed, `npm ci` afterwards): weekly earnings on parent card and tablet, chores screen, chore editor with child picker, dragonfly frames | ✅ Fixed from it: the dragonfly's lower wings were mirrored the wrong way, and its pond hover spot covered a flower's heart. |
+| Temporary browser preview with sample data (mocks removed, `npm ci` afterwards): weekly earnings on parent card and tablet, chores screen, chore editor with child picker, dragonfly frames (since replaced by the snail; its frames and tap were checked the same way) | ✅ Fixed from it: the dragonfly's lower wings were mirrored the wrong way, and its pond hover spot covered a flower's heart. |
 | The **scheduled function on the real project** | ❌ not yet (needs a deploy; Cloud Scheduler can't be emulated here) |
 
 ## Verification performed (27 November 2026, Linux container, Node 22, Java 21)
@@ -216,7 +216,7 @@ What the Phase 2 backend tests cover:
   - offline queueing and sync;
   - the task editor and the excuse-range sheet on a real screen.
 - ❌ **The Friday 06:00 job on the real project** (first real run: the Friday after deploying). Check that Friday that every child's week moved to the balance once (SETUP_GUIDE §15.1).
-- ❌ **Chore management, the dragonfly and the live weekly earnings on real devices.**
+- ❌ **Chore management, Naomi's snail and the live earnings on real devices.**
 - ❌ **Triggers end to end.** In this container the Functions emulator couldn't register with the Firestore emulator (a network proxy limitation).
   All four `apply*` functions are tested directly; the triggers are thin wrappers around them.
 - ❌ **Triggers on the real project** haven't fired yet: nothing has been written from a device.

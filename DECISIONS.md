@@ -124,7 +124,7 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); what is bu
 | D72 | **The children's visual redesign was brought forward** from Phase 3 polish at the family's request (28 November 2026), after mockup rounds and explicit approval. Each girl has her own storybook garden: **Naomi a pink-and-purple fairy garden, Arbel a yellow-and-red sunny garden**, equally rich but not identical. Parent screens stay simple and unchanged. The rest of Phase 3 still waits for D71. |
 | D73 | **One flower = one earned heart.** Every earned flower has a large, high-contrast heart centre; unearned spots are plain buds without hearts. **Earned flowers never move**; only a newly earned heart grows and blooms once. |
 | D74 | **Calm, balanced motion:** two flying butterflies per garden, a few gentle ambient touches each, tap-to-play elements (three per garden), nothing busy. Both 20-heart celebrations are equally spectacular, with the same message structure ("וואו, {name}! הגינה ... שלך פרחה!"). |
-| D79 | **A dragonfly in Naomi's fairy garden** (December 2026): one small dragonfly with delicate, translucent, colourful wings that shimmer; it mostly hovers by the pond, darts between nearby spots and now and then takes a longer flight. Tap it and it zips away. All existing garden elements are unchanged. |
+| D82 | **A snail in Naomi's fairy garden** (7 Dec 2026, replaces the D79 dragonfly): each girl has her own little **crawling** companion besides the butterflies — Arbel's ladybug and Naomi's snail. A small pastel snail with a colourful spiral shell (butter yellow, pink and lavender with a mint and white spiral) crawls slowly between the middle and front flower rows, from beside the pond to the right and back, stops now and then to look around with its eye stalks, and turns around while resting. Tap it and it tucks into its shell for a moment, then peeks out and carries on. All other garden elements are unchanged. |
 
 ---
 
@@ -219,7 +219,7 @@ These were made by Claude while implementing, within the agreed spec. They can b
 | I38 | **Which flowers bloom:** each tablet remembers the progress it last showed (`garden-seen:<childId>` in on-device storage). Only hearts since then bloom, at most three, one after another; nothing animates on first launch or after a reset or undo. | `src/lib/useGardenBlooms.ts` |
 | I39 | Animations use **Reanimated 4 only** (no new dependencies): butterflies are two separately flapping wing views moving along timed waypoint loops; landings are holds on a flower head computed from the layout. Shared values are written with `.set()` so the React Compiler lint rules pass. `useReducedMotion()` turns all loops off. | `Butterflies.tsx`, `motion.tsx` |
 | I40 | No haptics or sounds were added (no answer yet on whether to add them). | — |
-| I46 | **Dragonfly:** an SVG figure (slender teal-violet body, four translucent gradient wings). Fore and hind wing pairs beat out of step: quick beats while darting, a slower shimmer while hovering. It follows a timed loop of hover spots near the pond (plus one longer flight), faces its direction of travel, bobs gently, and zips off when tapped. It stays still when animations are turned off. Reanimated only, no new dependencies. | `src/components/garden/Dragonfly.tsx` |
+| I46 | **Snail (D82):** an SVG figure (soft pink foot and head with a smile, radial-gradient shell with a spiral, two eye stalks as separate views). It follows a timed loop of ground spots at about 12 px/s, easing in and out of rests; while crawling the foot stretches softly from the tail and the shell rocks a little, the eye stalks lean forward; while resting they sway and look around (two stalks on different periods). It turns around slowly during a rest. A tap pulls the head and stalks under the shell for ~3 s, then it finishes its current leg and rejoins the loop. Still when animations are turned off. Reanimated only, no new dependencies. Replaces `Dragonfly.tsx`. | `src/components/garden/Snail.tsx` |
 
 ---
 
@@ -271,6 +271,7 @@ These are **no longer in force**. They're kept so earlier commits and conversati
 | I28 | Weekly repeating 19:30 notifications. | I31 (28-day dated plan, skipping excused days) |
 | D24 | Naomi: check and tidy the living room **and** bedroom as ONE combined task. | D78 (two separate chores) |
 | D30 | Payment = 20 ₪ × completed ÷ expected tasks, rounded to the nearest whole shekel. | D75, then D80 (4 ₪ a day split among its chores) |
+| D79 | A dragonfly hovering by the pond in Naomi's garden. | D82 (a crawling snail, to match Arbel's ladybug) |
 | D75 | A day earns 4 ₪ only when **all** its chores are done; a partly done day earns 0. | D80 (each completed chore earns its share of the day's 4 ₪) |
 | D31 | Weekly payment is confirmed and credited on Friday after parental confirmation. | D76 (automatic Friday 06:00 transfer; manual button only as a fallback) |
 | I19 | Weekly pay rounds to the nearest whole shekel, half up. | I41 (no rounding needed) |

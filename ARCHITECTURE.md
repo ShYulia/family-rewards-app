@@ -93,7 +93,7 @@ family-rewards-app/
 │   │   │   ├── Butterflies.tsx  flying butterflies (waypoint loops, landings, tap to dart) and celebration bursts
 │   │   │   ├── Celebration.tsx  full-screen 20-heart celebrations (magic flower / radiant sun)
 │   │   │   ├── art.tsx          heart-flowers, buds, butterfly wings
-│   │   │   ├── Dragonfly.tsx    Naomi's dragonfly: shimmering wings, hovering, darting flights (D79)
+│   │   │   ├── Snail.tsx        Naomi's snail: slow crawl, rests, eye stalks, tucks in when tapped (D82)
 │   │   │   └── motion.tsx       loops, twinkles, drifting clouds, sparkle bursts
 │   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last 😢, money, 😢 this week, today's tasks, ❤️/😢 buttons
 │   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)

@@ -43,7 +43,7 @@ claude
 
 1. ~~**Firebase setup:** Parts 5–10~~ ✅ done 28 November 2026.
 2. ~~**APK installation** on the two phones and two tablets: Parts 11–13~~ ✅ done.
-3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, dragonfly): **§15.1**.
+3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail): **§15.1**.
 4. **Real-device testing:** Part 14.
 5. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
 
@@ -520,7 +520,7 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 36. ☐ Award a heart while the tablet shows the garden: **one** flower grows and blooms with a sparkle and a bubble with the note; then it stays still. All other flowers never move.
 37. ☐ Award a heart while the tablet is closed, then open the app: that flower blooms once. Reopening or switching tabs doesn't replay it.
 38. ☐ Two butterflies fly across each garden, sometimes landing on a flower. Tapping one makes it dart away.
-38a. ☐ **Naomi's dragonfly:** a small dragonfly with shimmering, see-through colourful wings hovers by the pond, darts to nearby spots and sometimes flies further and comes back. Tapping it makes it zip away. It doesn't cover the flowers' hearts for long and the garden still feels calm.
+38a. ☐ **Naomi's snail:** a small pastel snail with a colourful spiral shell starts beside the pond and crawls slowly between the flowers to the right and back, stopping now and then to move its eye stalks. Tapping it makes it hide in its shell for about three seconds, then it peeks out and carries on. Arbel's ladybug still walks along the bottom of her garden. Both gardens still feel calm.
 39. ☐ Tap the extras: Naomi: fairy door, toadstool, pond. Arbel: sun, swing, birdhouse.
 40. ☐ At 5, 10 and 15 hearts the extras appear (Naomi: fairy lights, lotus, rainbow · Arbel: flags, bees, kite).
 41. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
@@ -540,7 +540,7 @@ Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `
 - **Chores, reminder times, excused days:** change them in the app. No rebuild.
 - *(Optional)* live development: build once with `--profile development`, install it on one device, then run `npx expo start --dev-client` on the PC (same Wi-Fi).
 
-### 15.1 Update of 7 December 2026 (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, dragonfly)
+### 15.1 Update of 7 December 2026 (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail)
 
 This update changes the **security rules**, the **functions** (a new scheduled one) and the **app**. Do these steps in order, on a weekday evening
 or any day except Friday morning:
@@ -571,7 +571,7 @@ or any day except Friday morning:
    - *Alternative without the script:* in the new app, add the two chores and delete the combined one ("ניהול משימות הבית").
 4. **Build and install the new APK** (Part 12, step 4), and install it over the old one on all four devices. Nobody signs in again.
    This APK also brings the children's gardens (the first APK was built before them).
-5. **Check:** SETUP_GUIDE §14.4, §14.5 and the dragonfly in §14.8. **The first automatic transfer is the next Friday at 06:00:** that
+5. **Check:** SETUP_GUIDE §14.4, §14.5 and Naomi's snail in §14.8. **The first automatic transfer is the next Friday at 06:00:** that
    morning, check both girls' balances and histories (item 25).
 
 Your money history is kept. Weeks paid before this update show "X/Y tasks" in the history; new weeks show "X/5 days".

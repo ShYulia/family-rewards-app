@@ -434,7 +434,7 @@ both are equally rich, not identical.
 | Heart-flowers | daisy, cosmos, tulip, rose, bellflower, lavender | sunflower, poppy, tulip, marigold, gerbera, zinnia |
 | Extras as hearts grow | fairy lights glow (5), a lotus on the pond (10), a rainbow (15) | party flags on the fence (5), bees (10), a kite (15) |
 | Things to tap | the fairy door glows, the toadstool bounces, the pond ripples | the sun spins its rays, the swing swings, a bird pops out of the birdhouse |
-| Always moving (gently) | 2 butterflies, **a dragonfly**, drifting clouds, 3 soft sparkles, a pond ripple, fairy lights | 2 butterflies, drifting clouds, a ladybug, bees and kite once unlocked |
+| Always moving (gently) | 2 butterflies, **a snail**, drifting clouds, 3 soft sparkles, a pond ripple, fairy lights | 2 butterflies, drifting clouds, a ladybug, bees and kite once unlocked |
 
 - **One flower = one earned heart.** The garden has 20 flower spots. Each earned heart is a blooming flower with a
   **large, high-contrast heart in its centre**; spots not earned yet are plain green **buds without hearts**, so the
@@ -445,8 +445,9 @@ both are equally rich, not identical.
   while the tablet was closed, they bloom the next time the garden opens (at most three at once).
 - **Butterflies really fly:** two per garden, each flying a natural loop across the whole garden with flapping wings,
   sometimes landing on a flower to rest. Tapping one makes it dart away.
-- **Naomi's dragonfly (D79):** one small dragonfly with delicate, translucent, colourful wings that shimmer. It mostly
-  hovers over the pond, darts between nearby spots and now and then takes a longer flight; tapping it makes it zip away.
+- **Each girl's crawling companion (D82):** besides the butterflies, Arbel has her ladybug and Naomi a **small pastel
+  snail** with a colourful spiral shell. It crawls slowly between the flowers, stops now and then and gently moves its eye
+  stalks, and turns around at the ends. Tapping it makes it tuck into its shell for a moment, then peek out and carry on.
 - **Calm by design:** lively but peaceful. Arbel's sun and swing move only when tapped. With Android's "Remove
   animations" setting, everything is still.
 - A progress sign in the garden shows "7 מתוך 20", how many flowers are left and the lifetime total.
