@@ -113,6 +113,20 @@
       ]
     },
     {
+      "collectionGroup": "consequences",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "childId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "status",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
       "collectionGroup": "weeklyPayouts",
       "queryScope": "COLLECTION",
       "fields": [

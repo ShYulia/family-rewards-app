@@ -1,5 +1,11 @@
-import { t } from '@/i18n';
+import { weekdayOf } from '@shared/week';
+import { t, WEEKDAY_LONG } from '@/i18n';
 import { daysBetween, israelDate, israelTime, shortDate } from './dates';
+
+/** "יום שלישי 09.12". */
+export function dayLabel(localDate: string): string {
+  return t('dayLabel', { weekday: WEEKDAY_LONG[weekdayOf(localDate)], date: shortDate(localDate) });
+}
 
 /** "עכשיו", "לפני 5 דק׳", "לפני 3 שע׳", "אתמול", "07.11". */
 export function relativeTime(date: Date | null, now: Date = new Date()): string {

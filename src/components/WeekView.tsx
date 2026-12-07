@@ -17,14 +17,15 @@ import {
 } from '@/lib/data';
 import { israelDate, israelTime, shortDate } from '@/lib/dates';
 import { colors, radius } from '@/theme';
-import { Butterfly, Flower, Heart, SadFace } from './Art';
+import { Butterfly, Flower, Heart, WarningMark } from './Art';
 import { TaskList } from './TaskList';
 import { ExcuseSheet } from './ExcuseSheet';
 import { Card, Txt } from './Ui';
 
 /**
  * Weekly calendar (Sunday–Saturday) with week navigation and details for the selected day.
- * `parent` mode adds task toggles, excused days and sad faces; children never load sad faces.
+ * `parent` mode adds task toggles, excused days and warnings with their reasons; the child's calendar
+ * never loads warning records (she sees only her weekly count, on the home tab).
  */
 export function WeekView({
   familyId,
@@ -120,7 +121,7 @@ export function WeekView({
                 ) : null}
                 {parent && sadCount > 0 ? (
                   <View style={styles.mark}>
-                    <SadFace size={large ? 15 : 11} />
+                    <WarningMark size={large ? 15 : 11} />
                     <Txt size={large ? 13 : 11} weight="bold" color={colors.sad}>{sadCount}</Txt>
                   </View>
                 ) : null}
@@ -219,7 +220,7 @@ export function WeekView({
 function EventLine({ event, members, large = false }: { event: BehaviorEvent; members: Record<string, Member>; large?: boolean }) {
   return (
     <View style={styles.event}>
-      {event.kind === 'heart' ? <Heart size={large ? 28 : 22} /> : <SadFace size={22} />}
+      {event.kind === 'heart' ? <Heart size={large ? 28 : 22} /> : <WarningMark size={22} />}
       <View style={{ flex: 1 }}>
         {event.note ? <Txt size={large ? 18 : 15} weight="medium">{event.note}</Txt> : null}
         <Txt size={large ? 15 : 13} color={colors.textSoft}>

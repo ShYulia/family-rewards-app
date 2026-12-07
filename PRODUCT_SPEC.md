@@ -46,6 +46,10 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 
 ## 3. Hearts ❤️ and sad-face events 😢
 
+> **Since 7 December 2026 (D83, D84), a 😢 is called a "warning" (אזהרה)** and shown with a calm, neutral mark (a soft
+> lavender-grey disc with "!"), and **each girl sees her own weekly count** on her tablet (§3.5). The rules below are unchanged;
+> where this section says 😢, read "warning".
+
 ### 3.1 Hearts — ✅ Implemented
 
 - A parent awards **exactly one heart per tap**. There's no amount to choose.
@@ -77,7 +81,7 @@ These are **examples for parents only**. They aren't app categories, achievement
 
 - A parent records 😢 with **a single tap**, optionally adding a note. It stays a single tap with the weekly consequence system (§3.4).
 - 😢 **never subtracts hearts or money.**
-- 😢 records and anything derived from them (counts, consequences, statistics) are **visible to parents only**.
+- 😢 records **and their reasons** are **visible to parents only**. The child sees only her own weekly count and her tablet-free day (§3.5, D83).
   Children can never read them, nor the weekly counts and consequences; this is enforced by security rules.
 - Undo and removal work the same way as for hearts. A removed record stays in the history with who removed it, when and why.
 
@@ -170,9 +174,10 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 **Visibility**
 
-- Only parents see 😢 records, the "Last 😢" hint, weekly counters, banners and consequences.
-- Children **never** see them, and their tablets **never** receive negative-behaviour notifications.
-  There is no child-facing punishment dashboard.
+- Only parents see the warning records, their reasons, the "Last 😢" hint and the banners.
+- **Each child sees her own weekly count and her tablet-free day** on her tablet (§3.5, D83), read-only, never her sister's.
+- Their tablets **never** receive negative-behaviour notifications. There is no punishment dashboard: the child's section is
+  short, calm and informative.
 
 **Simplicity**
 
@@ -191,6 +196,22 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 ---
 
+
+### 3.5 What the child sees: "התנהגות השבוע" — ✅ Implemented (7 December 2026, D83)
+
+The purpose is that the girls **notice their behaviour and get a chance to improve it** before a consequence.
+On each girl's tablet home there is a short, calm section, next to her chores and money and separate from the garden:
+
+- **התנהגות השבוע** (this week's behaviour) with **three marks**: empty dashed circles, filled with a soft "!" for each warning.
+- **"1 מתוך 3 אזהרות"** ("1 of 3 warnings"), or **"אין אזהרות השבוע"** (no warnings this week).
+- **"3 אזהרות = יום אחד ללא טאבלט"** (3 warnings = one day without the tablet) and "the count starts again every Sunday".
+- A tablet-free day still to come, also from an earlier week: **"יום ללא טאבלט: יום רביעי 09.12"**, or "the parents will choose the day".
+- After the 3rd warning all three marks stay filled while that day is due; a 4th warning starts a new row (1 of 3).
+- It updates by itself a few seconds after a parent adds or removes a warning. No reasons, no sad faces, no red, no notifications.
+- Read-only. Warnings never take away hearts or money and never change the garden.
+
+Parents see the same marks on each child's card, and under History → **אזהרות** every warning (date, who, reason, removed or not)
+and every tablet-free day (when it was triggered, the chosen day, completed or cancelled).
 ## 4. Family activity reward — ✅ Implemented (earning) · 🔜 Planned (scheduling)
 
 - Each child has her **own** heart balance. There is no shared balance.
@@ -383,7 +404,8 @@ Each child sees **only her own** information:
 | Task reminders, Sunday–Thursday, not on excused days | ✅ |
 
 Children cannot edit records, award hearts, confirm tasks or change money.
-Children never see 😢 records, 😢 counts or consequences, and receive no negative-behaviour notifications.
+Children never see warning records or their reasons, and receive no negative-behaviour notifications. They do see their own weekly
+warning count and tablet-free day (§3.5).
 
 ---
 
@@ -392,8 +414,8 @@ Children never see 😢 records, 😢 counts or consequences, and receive no neg
 | Data | Parents | The child herself | Her sibling |
 |---|---|---|---|
 | Hearts and their notes | ✅ read and write | read | ❌ |
-| 😢 events and notes | ✅ read and write | ❌ never | ❌ never |
-| 😢 weekly counters and consequences | read; select date and mark Completed (counting and cancellation are automatic) | ❌ never | ❌ never |
+| Warning (😢) records and their reasons | ✅ read and write | ❌ never | ❌ never |
+| Weekly warning count and tablet-free days | read; select date and mark Completed (counting and cancellation are automatic) | read only (her own, D83) | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
 | Tasks, completions, excused days | read and write (tasks: add, edit, end; never retroactive) | read | ❌ |

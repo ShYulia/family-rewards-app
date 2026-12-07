@@ -2,16 +2,16 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { isTaskWeekday, sundayOf } from '@shared/week';
+import { isTaskWeekday, sundayOf, warningMarks } from '@shared/week';
 import { t } from '@/i18n';
 import {
   setTaskDone,
   useDoneRange,
   useEvents,
   useExcusedRange,
-  useSadWeekCount,
   useSummary,
   useTasks,
+  useWarningWeek,
   useWeekEarnings,
   type Child,
   type EventKind,
@@ -21,7 +21,8 @@ import { israelDate } from '@/lib/dates';
 import { relativeTime } from '@/lib/format';
 import { formatIls } from '@/lib/money';
 import { accentFor, colors, radius } from '@/theme';
-import { Coin, Flower, Heart, SadFace } from './Art';
+import { Coin, Flower, Heart, WarningMark } from './Art';
+import { WarningMarks } from './Behavior';
 import { HeartBar } from './HeartGarden';
 import { TaskList } from './TaskList';
 import { WeekEarnings } from './WeekEarnings';
@@ -51,7 +52,7 @@ export function ChildCard({
   const earnings = useWeekEarnings(familyId, child.id, summary.paidThrough);
   const { data: recent } = useEvents(familyId, child.id, 'heart', 5);
   const { data: recentSad } = useEvents(familyId, child.id, 'sad', 5);
-  const sadThisWeek = useSadWeekCount(familyId, child.id, sundayOf(today));
+  const warnings = useWarningWeek(familyId, child.id, sundayOf(today)).data;
   const tasks = useTasks(familyId, child.id).data;
   const doneToday = useDoneRange(familyId, child.id, today, today).data;
   const excusedToday = useExcusedRange(familyId, child.id, today, today).data;
@@ -93,8 +94,9 @@ export function ChildCard({
           <Txt color={colors.textSoft}>{t('balance')}:</Txt>
           <Txt weight="bold">{formatIls(summary.moneyAgorot)}</Txt>
         </View>
-        <View style={styles.info}>
-          <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: sadThisWeek })}</Txt>
+        <View style={styles.info} accessible accessibilityLabel={t('sadThisWeek', { count: warnings.count })}>
+          <WarningMarks filled={warningMarks(warnings.count, warnings.consequencesActive)} size={18} />
+          <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: warnings.count })}</Txt>
         </View>
       </View>
       <WeekEarnings earnings={earnings} compact />
@@ -139,7 +141,7 @@ export function ChildCard({
           onPress={() => tap('sad')}
           style={({ pressed }) => [styles.bigButton, styles.sadButton, pressed && styles.pressed]}
         >
-          <SadFace size={34} />
+          <WarningMark size={32} />
           <Txt weight="bold" size={16} color={colors.sad}>{t('recordSad')}</Txt>
         </Pressable>
       </View>

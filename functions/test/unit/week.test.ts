@@ -16,6 +16,7 @@ import {
   periodForFriday,
   planReminders,
   sundayOf,
+  warningMarks,
   weekdayOf,
   type ReminderTask,
   type TaskSchedule,
@@ -233,5 +234,40 @@ describe('deleteEndDate', () => {
   it('never ends it inside a paid week', () => {
     // Friday morning after the payout: yesterday (Thursday) is already paid.
     expect(deleteEndDate('2026-12-11', '2026-12-10')).toBe('2026-12-11');
+  });
+});
+
+describe('warningMarks (the three marks on the tablet, D83)', () => {
+  it('fills one mark per warning up to three', () => {
+    expect(warningMarks(0, 0)).toBe(0);
+    expect(warningMarks(1, 0)).toBe(1);
+    expect(warningMarks(2, 0)).toBe(2);
+    expect(warningMarks(3, 1)).toBe(3);
+  });
+
+  it('keeps three filled while a day is due, then starts a new row with the 4th', () => {
+    expect(warningMarks(4, 1)).toBe(1);
+    expect(warningMarks(5, 1)).toBe(2);
+    expect(warningMarks(6, 2)).toBe(3);
+    expect(warningMarks(7, 2)).toBe(1);
+  });
+
+  it('follows corrections: a removal that cancels the day shows two again', () => {
+    expect(warningMarks(2, 0)).toBe(2);
+    expect(warningMarks(3, 0)).toBe(3);
+  });
+
+  it('a completed day keeps its group of three (D65), so the marks never jump backwards oddly', () => {
+    // 3 warnings, day completed, one warning removed: 2 remain and the next day comes at 6.
+    expect(warningMarks(2, 1)).toBe(2);
+    expect(warningMarks(3, 1)).toBe(3);
+    expect(warningMarks(4, 1)).toBe(1);
+  });
+
+  it('never goes below zero or above three', () => {
+    expect(warningMarks(-1, 0)).toBe(0);
+    expect(warningMarks(9, 0)).toBe(3);
+    // impossible state (three days from one warning): still within 0–3
+    expect(warningMarks(1, 3)).toBeGreaterThanOrEqual(0);
   });
 });

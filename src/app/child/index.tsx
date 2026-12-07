@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import { Butterfly, Coin, Flower, Heart } from '@/components/Art';
+import { BehaviorPanel } from '@/components/Behavior';
 import { Celebration } from '@/components/garden/Celebration';
 import { GardenScene } from '@/components/garden/GardenScene';
 import { MoneyPanel } from '@/components/MoneyPanel';
@@ -26,13 +27,14 @@ import {
   useWeekEarnings,
   type FamilyChoice,
 } from '@/lib/data';
-import { israelDate, shortDate } from '@/lib/dates';
+import { shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
 import { earnedFlowers, gardenKindFor } from '@/lib/garden';
 import { cancelTidyReminders, REMINDER_DAYS_AHEAD, scheduleReminderPlan } from '@/lib/reminders';
 import { addDays, isTaskWeekday, planReminders } from '@shared/week';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { useGardenBlooms } from '@/lib/useGardenBlooms';
+import { useToday } from '@/lib/useToday';
 import { gardenThemes } from '@/theme';
 
 const seenKey = (childId: string) => `celebrated-choices:${childId}`;
@@ -91,7 +93,7 @@ export default function ChildHome() {
   const choices = useFamilyChoices(familyId, id);
   const celebration = useCelebration(id, choices.data, !choices.loading);
   const [section, setSection] = useState<'home' | 'week' | 'money'>('home');
-  const today = israelDate();
+  const today = useToday();
   const tasks = useTasks(familyId, id);
   const doneToday = useDoneRange(familyId, id, today, today).data;
   const excusedToday = useExcusedRange(familyId, id, today, today).data;
@@ -184,6 +186,11 @@ export default function ChildHome() {
     </View>
   );
 
+  // This week's warnings: her own count and any tablet-free day still to come (D83).
+  const behavior = (
+    <BehaviorPanel familyId={familyId} childId={id} today={today} large={wide} textColor={theme.text} softColor={theme.textSoft} shadowColor={theme.shadow} />
+  );
+
   const side = (
     <View style={{ gap: 16 }}>
       {openChoices.length > 0 ? (
@@ -258,11 +265,15 @@ export default function ChildHome() {
             {wide ? (
               <View style={styles.columns}>
                 <View style={{ flex: 1 }}>{todayCard}</View>
-                <View style={{ flex: 1 }}>{side}</View>
+                <View style={{ flex: 1, gap: 16 }}>
+                  {behavior}
+                  {side}
+                </View>
               </View>
             ) : (
               <>
                 {todayCard}
+                {behavior}
                 {side}
               </>
             )}

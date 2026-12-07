@@ -82,14 +82,22 @@ export function Butterfly({
   );
 }
 
-/** Simple sad face used for parent-only records. */
-export function SadFace({ size = 24, color = colors.sad }: { size?: number; color?: string }) {
+/**
+ * A calm, neutral warning mark (D83): a soft lavender-grey disc with a rounded "!". Empty, it is a
+ * pale dashed ring, so three of them read as "1 of 3" without anything frightening.
+ */
+export function WarningMark({ size = 24, filled = true, color = colors.sad }: { size?: number; filled?: boolean; color?: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={12} cy={12} r={10} fill={color} />
-      <Circle cx={8.5} cy={10} r={1.4} fill="#FFFFFF" />
-      <Circle cx={15.5} cy={10} r={1.4} fill="#FFFFFF" />
-      <Path d="M8 16.5 Q12 13.5 16 16.5" stroke="#FFFFFF" strokeWidth={1.6} fill="none" strokeLinecap="round" />
+      {filled ? (
+        <>
+          <Circle cx={12} cy={12} r={10.5} fill={color} />
+          <Path d="M12 6.6 L12 13" stroke="#FFFFFF" strokeWidth={2.6} strokeLinecap="round" />
+          <Circle cx={12} cy={17} r={1.55} fill="#FFFFFF" />
+        </>
+      ) : (
+        <Circle cx={12} cy={12} r={10} fill={colors.sadSoft} stroke={color} strokeOpacity={0.55} strokeWidth={1.4} strokeDasharray="3 2.4" />
+      )}
     </Svg>
   );
 }

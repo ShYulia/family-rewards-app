@@ -346,7 +346,33 @@ export interface Consequence {
   status: 'due' | 'scheduled' | 'completed' | 'cancelled';
   scheduledDate: string | null;
   dueAt: Date | null;
+  completedAt: Date | null;
+  cancelledAt: Date | null;
+  /** The warning that reached the threshold. */
+  triggeredBy: string | null;
 }
+
+export interface WarningWeek {
+  count: number;
+  consequencesActive: number;
+}
+
+function toConsequence(s: DocumentSnapshot<DocumentData>): Consequence {
+  const d = s.data({ serverTimestamps: 'estimate' }) ?? {};
+  return {
+    id: s.id,
+    childId: d.childId,
+    weekId: d.weekId,
+    status: d.status,
+    scheduledDate: d.scheduledDate ?? null,
+    dueAt: toDate(d.dueAt),
+    completedAt: toDate(d.completedAt),
+    cancelledAt: toDate(d.cancelledAt),
+    triggeredBy: typeof d.triggeredBy === 'string' ? d.triggeredBy : null,
+  };
+}
+
+const byDueAt = (a: Consequence, b: Consequence) => (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0);
 
 export function useTasks(familyId: string, childId: string): Live<Task[]> {
   const live = useLiveQuery(
@@ -481,29 +507,48 @@ export function usePayouts(familyId: string, childId: string): Live<Payout[]> {
   );
 }
 
-/** Parents only: tablet-free days that are due or scheduled (not completed / cancelled). */
+/** Parents only: tablet-free days of all children that are due or scheduled (not completed / cancelled). */
 export function useOpenConsequences(familyId: string): Live<Consequence[]> {
   const live = useLiveQuery(
     `consequences:${familyId}`,
     () => query(collection(db, `${familyPath(familyId)}/consequences`), where('status', 'in', ['due', 'scheduled'])),
-    (s) => {
-      const d = s.data({ serverTimestamps: 'estimate' }) ?? {};
-      return {
-        id: s.id,
-        childId: d.childId,
-        weekId: d.weekId,
-        status: d.status,
-        scheduledDate: d.scheduledDate ?? null,
-        dueAt: toDate(d.dueAt),
-      } as Consequence;
-    },
+    toConsequence,
   );
-  return { ...live, data: [...live.data].sort((a, b) => (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0)) };
+  return { ...live, data: [...live.data].sort(byDueAt) };
 }
 
-/** Parents only: the sad-face count of one child for the week starting on `weekId` (Sunday). */
-export function useSadWeekCount(familyId: string, childId: string, weekId: string): number {
-  return useLiveDoc(`${familyPath(familyId)}/sadWeeks/${childId}_${weekId}`, (d) => (typeof d?.count === 'number' ? d.count : 0)).data;
+/**
+ * One child's tablet-free days, oldest first: only open ones (due or scheduled, from any week, so
+ * they survive the Sunday reset), or all of them for the parents' history. Children may use this
+ * for themselves (D83).
+ */
+export function useChildConsequences(familyId: string, childId: string, openOnly: boolean): Live<Consequence[]> {
+  const live = useLiveQuery(
+    `child-consequences:${familyId}:${childId}:${openOnly}`,
+    () =>
+      openOnly
+        ? query(collection(db, `${familyPath(familyId)}/consequences`), where('childId', '==', childId), where('status', 'in', ['due', 'scheduled']))
+        : query(collection(db, `${familyPath(familyId)}/consequences`), where('childId', '==', childId)),
+    toConsequence,
+  );
+  return { ...live, data: [...live.data].sort(byDueAt) };
+}
+
+/**
+ * One child's warning count for the week starting on `weekId` (Sunday), kept by the server.
+ * A query rather than a document read, so a child may use it for herself and a week without
+ * warnings (no document yet) simply reads as 0.
+ */
+export function useWarningWeek(familyId: string, childId: string, weekId: string): Live<WarningWeek> {
+  const live = useLiveQuery(
+    `warning-week:${familyId}:${childId}:${weekId}`,
+    () => query(collection(db, `${familyPath(familyId)}/sadWeeks`), where('childId', '==', childId), where('weekId', '==', weekId)),
+    (s) => {
+      const d = s.data() ?? {};
+      return { count: typeof d.count === 'number' ? d.count : 0, consequencesActive: typeof d.consequencesActive === 'number' ? d.consequencesActive : 0 };
+    },
+  );
+  return { ...live, data: live.data[0] ?? { count: 0, consequencesActive: 0 } };
 }
 
 export function useWeeklyMaxAgorot(familyId: string): number {

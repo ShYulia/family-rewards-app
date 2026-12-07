@@ -72,6 +72,25 @@ describe('weekly sad-face count and consequences', () => {
     expect(await consequences()).toHaveLength(2);
   });
 
+  it('an open tablet-free day survives the Sunday reset; the new week starts at zero (D48, D83)', async () => {
+    await addSad('2026-11-24');
+    await addSad('2026-11-25');
+    const third = await addSad('2026-11-26');
+    // Sunday: what the child's tablet reads for the new week, and her open days.
+    const newWeek = await db.collection(`${F()}/sadWeeks`).where('childId', '==', 'naomi').where('weekId', '==', '2026-11-29').get();
+    expect(newWeek.empty).toBe(true);
+    const open = await db.collection(`${F()}/consequences`).where('childId', '==', 'naomi').where('status', 'in', ['due', 'scheduled']).get();
+    expect(open.docs.map((d) => d.id)).toEqual([third]);
+    // A warning in the new week counts there and leaves last week's day alone.
+    await addSad('2026-11-29');
+    expect(await week('2026-11-29')).toMatchObject({ count: 1, consequencesActive: 0 });
+    expect((await db.doc(`${F()}/consequences/${third}`).get()).data()).toMatchObject({ status: 'due', weekId: '2026-11-22' });
+    // Removing that new warning never cancels last week's day.
+    const [latest] = (await db.collection(`${F()}/sadEvents`).where('localDate', '==', '2026-11-29').get()).docs;
+    expect(await removeSad(latest.id)).toBe('uncounted');
+    expect((await db.doc(`${F()}/consequences/${third}`).get()).data()).toMatchObject({ status: 'due' });
+  });
+
   it('counts children independently', async () => {
     await addSad('2026-11-22', 'naomi');
     await addSad('2026-11-22', 'arbel');

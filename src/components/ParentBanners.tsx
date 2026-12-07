@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { addDays, computePayout, lastFridayOnOrBefore, periodForFriday, weekdayOf, type PayoutResult } from '@shared/week';
-import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
+import { dayLabel as dayText } from '@/lib/format';
+import { t, WEEKDAY_SHORT } from '@/i18n';
 import {
   completeConsequence,
   requestPayout,
@@ -19,10 +20,9 @@ import {
 import { israelDate, israelParts, shortDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
-import { Coin, SadFace } from './Art';
+import { Coin, WarningMark } from './Art';
 import { Button, Card, Txt } from './Ui';
 
-const dayText = (date: string) => t('dayLabel', { weekday: WEEKDAY_LONG[weekdayOf(date)], date: shortDate(date) });
 
 // ---------- Tablet-free day consequences (parents only) ----------
 
@@ -54,12 +54,13 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
   return (
     <Card style={styles.consequence}>
       <View style={styles.row}>
-        <SadFace size={30} />
+        <WarningMark size={30} />
         <View style={{ flex: 1, gap: 2 }}>
           <Txt weight="bold" size={16}>
             {scheduled ? t('consequenceScheduled', { name, day: dayText(consequence.scheduledDate!) }) : t('consequenceDue', { name })}
           </Txt>
           <Txt size={13} color={colors.textSoft}>{t('consequenceRule')}</Txt>
+          <Txt size={13} color={colors.textSoft}>{t('consequenceChildSees')}</Txt>
         </View>
       </View>
 

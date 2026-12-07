@@ -43,7 +43,7 @@ claude
 
 1. ~~**Firebase setup:** Parts 5–10~~ ✅ done 28 November 2026.
 2. ~~**APK installation** on the two phones and two tablets: Parts 11–13~~ ✅ done.
-3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail): **§15.1**.
+3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail, behaviour warnings): **§15.1**, which now includes **§15.2**.
 4. **Real-device testing:** Part 14.
 5. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
 
@@ -471,7 +471,7 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 
 ### 14.2 Security (children can't see or change what they shouldn't)
 6. ☐ Arbel's tablet never shows Naomi's hearts, tasks or money, and the reverse.
-7. ☐ Record 😢 for Naomi → visible on both phones (card, calendar, History), **never** on any tablet. No notification on the tablet.
+7. ☐ Add a warning (אזהרה) for Naomi with a reason → on both phones (card, calendar, History with the reason). **Naomi's** tablet shows only "1 מתוך 3 אזהרות" — **never the reason**; **Arbel's** tablet shows nothing of it. No notification on either tablet.
 8. ☐ Tablets have no buttons to award, mark, pay or edit anything.
 9. ☐ *(Optional, deeper check)* Firebase console → Firestore → **Rules → Rules Playground**:
    - simulate a **get** of a `sadEvents` document;
@@ -505,10 +505,13 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 27. ☐ A fully excused week → Friday transfers **20 ₪**.
 28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
 
-### 14.6 Sad faces and the tablet-free day
-29. ☐ Three 😢 for one child in one week → both phones show "… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("… has reached 3 sad faces. One tablet-free day is due."); the card shows "😢 השבוע: 3" ("😢 this week: 3") and "Last 😢: …".
-30. ☐ Pick a day in the banner. On that day "התקיים ✓" (took place) appears → tap → the banner disappears. Hearts and money are unchanged.
-31. ☐ Three 😢 again, then remove one in History → the not-yet-completed consequence disappears automatically.
+### 14.6 Behaviour warnings and the tablet-free day
+29. ☐ Tap **אזהרה** for one girl → within a few seconds her tablet's "התנהגות השבוע" shows one filled mark and "1 מתוך 3 אזהרות"; her garden, hearts and money don't change.
+29a. ☐ The third warning in the same week → all three marks filled and "יום ללא טאבלט: ההורים יבחרו את היום" on her tablet; both phones show "… הגיעה ל-3 אזהרות השבוע. מגיע יום אחד בלי טאבלט."; the card shows three filled marks and "אזהרות השבוע: 3".
+30. ☐ Pick a day in the banner → her tablet shows "יום ללא טאבלט: יום … dd.mm". On that day "התקיים ✓" appears on the phone → tap → the banner and the line on her tablet disappear. Hearts and money are unchanged.
+31. ☐ Three warnings again, then remove one in History → the not-yet-completed day disappears automatically (phones and tablet), and the tablet shows 2 of 3.
+31a. ☐ History → **אזהרות** shows each warning with date, who and reason (removed ones struck through), and **ימים ללא טאבלט** with when each was triggered and whether it was chosen, completed or cancelled.
+31b. ☐ On Sunday the marks are empty again, but a tablet-free day that wasn't completed yet is still shown.
 
 ### 14.7 Reminders
 32. ☐ On a Sunday–Thursday at the reminder time, each tablet shows "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋") with the room name and a sound, **even in airplane mode**.
@@ -552,12 +555,13 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 140 passed
+   npm test                               # expect: 149 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
-   npx firebase deploy --only firestore:rules,functions
+   npx firebase deploy --only firestore:rules,firestore:indexes,functions
    ```
+   (`firestore:indexes` adds one small index for the behaviour warnings, §15.2.)
    Answer **Yes** if asked to enable the Cloud Scheduler API. Check Firebase console → **Functions**: five functions, including `fridayPayouts`.
 3. **Split Naomi's chore** (needs the admin login from §10.2; it's still valid if you ran the bootstrap on this PC):
    ```powershell
@@ -575,6 +579,20 @@ or any day except Friday morning:
    morning, check both girls' balances and histories (item 25).
 
 Your money history is kept. Weeks paid before this update show "X/Y tasks" in the history; new weeks show "X/5 days".
+
+### 15.2 Behaviour warnings (7 December 2026)
+
+What changes: 😢 is now called **אזהרה** (warning) with a calm mark; each girl sees her own **"התנהגות השבוע"** on her tablet;
+parents get a warning and tablet-free-day history per child. The counting rules didn't change, and nothing about hearts,
+gardens, chores or money changed.
+
+- **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 149 passed),
+  `npx firebase deploy --only firestore:rules,firestore:indexes`, and build and install a new APK (Part 12, step 4).
+  No functions deploy and no migration are needed.
+- **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
+  "no warnings" (it isn't allowed to read them yet).
+- Check with §14.2 item 7 and §14.6.
 
 ---
 

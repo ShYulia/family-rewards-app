@@ -9,12 +9,15 @@ rules_version = '2';
 //   * Everything is scoped to one family document.
 //   * Parents create records (hearts, sad events) but can never write balances.
 //   * Balances (summaries) and earned family choices are written only by Cloud Functions.
-//   * Children can read only their own data and can never read sad-face events.
+//   * Children can read only their own data and can never read warning (sad-face) events,
+//     so the reasons parents write stay with the parents.
 //   * Nothing is ever deleted by a client; mistakes are corrected by marking records removed.
 //   * Money is changed only by Cloud Functions; parents create entries that the server applies
 //     (never below zero). Weekly pay is always recalculated on the server.
 //   * Task confirmations and excused days are locked once their week has been paid.
-//   * Sad-face counts and consequences are parents-only; children can never read them.
+//   * A child can read her own weekly warning count and her own tablet-free days (D83),
+//     read-only. Counts and consequences are written only by the server; parents can only
+//     choose the day and mark it completed.
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -331,14 +334,16 @@ service cloud.firestore {
       }
 
       // Weekly sad-face counts: parents only, written by the server.
+      // Weekly warning counts, written by the server. A child sees only her own (D83).
       match /sadWeeks/{docId} {
-        allow read: if isParent(familyId);
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
         allow write: if false;
       }
 
-      // Tablet-free-day consequences: parents only. Created and cancelled by the server.
+      // Tablet-free-day consequences. Created and cancelled by the server; parents choose the
+      // day and mark it completed. A child can read her own, read-only (D83).
       match /consequences/{consequenceId} {
-        allow read: if isParent(familyId);
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
         allow update: if isParent(familyId) && (isConsequenceSchedule() || isConsequenceCompletion());
         allow create, delete: if false;
       }

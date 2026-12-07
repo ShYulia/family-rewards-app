@@ -17,7 +17,7 @@
                    └─ at 20: create reward      ──▶ familyChoices/{heartId}
                                                         │
                                      live onSnapshot ◀──┘───────────────▶ heart garden, notes, rewards
-                                                                           (rules: own data only, never 😢)
+                                                                           (rules: own data only; warning counts, never warnings)
 ```
 
 Principles:
@@ -78,7 +78,7 @@ family-rewards-app/
 │   │   ├── sign-in.tsx        email + password sign-in
 │   │   ├── parent/_layout.tsx     guard: parent role only
 │   │   ├── parent/index.tsx       parent home: banners (consequences, weekly pay, family choices), child cards, undo/note bar
-│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar, excuse days) · Money · Tasks (edit) · History (hearts / 😢, edit note, remove)
+│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar, excuse days) · Money · Tasks (edit) · History (hearts / warnings with reasons, tablet-free days; edit, remove)
 │   │   ├── parent/chores.tsx           "משימות הבית": both children's chores in one place (add, edit, assign, delete)
 │   │   ├── child/_layout.tsx      guard: child role only
 │   │   └── child/index.tsx        child tablet tabs: My hearts (garden, today's tasks, choices, notes) · My week · My money; reminders
@@ -95,7 +95,8 @@ family-rewards-app/
 │   │   │   ├── art.tsx          heart-flowers, buds, butterfly wings
 │   │   │   ├── Snail.tsx        Naomi's snail: slow crawl, rests, eye stalks, tucks in when tapped (D82)
 │   │   │   └── motion.tsx       loops, twinkles, drifting clouds, sparkle bursts
-│   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last 😢, money, 😢 this week, today's tasks, ❤️/😢 buttons
+│   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last warning, money, warning marks this week, today's tasks, ❤️/warning buttons
+│   │   ├── Behavior.tsx       the child's "התנהגות השבוע" section and the three warning marks (D83)
 │   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)
 │   │   ├── TaskManager.tsx    chores of one child: add / edit (name, label, weekdays, reminder time) / assign to a child / delete
 │   │   ├── WeekEarnings.tsx   this week's earnings: amount / 20 ₪ and five Sunday–Thursday day boxes (card or one line)
@@ -160,7 +161,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
 | `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `status: 'applied'`, `balanceAfter` (older entries have fewer of these, or `expected`/`completed`) |
 | `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
-| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. |
+| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
 | `consequences/{sadEventId}` | server creates and cancels; parents schedule and complete | `childId`, `weekId`, `dueAt`, `triggeredBy`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledAt`, `cancelledBecauseOf` |
 
 ### 4.2 Lifecycle of a heart document
@@ -178,6 +179,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 ### 4.3 Indexes ✅ (`firestore.indexes.json`)
 
 - `hearts`, `sadEvents`: `childId + createdAt DESC` (history); `childId + localDate` (calendar week)
+- `consequences`: `childId + status` (the child's open tablet-free days, D83)
 - `familyChoices`: `childId + earnedAt DESC`
 - `taskDone`, `excusedDays`: `childId + date` (calendar, payout preview, server payout)
 - `moneyEntries`: `childId + createdAt DESC`
@@ -264,7 +266,10 @@ recount to 3 creates no duplicate. The next consequence comes at 6. This is test
 - A banner from a live query on consequences with status `due` or `scheduled`, on both parent phones, in-app only (no push, D56).
 - Date chips (today plus 6 days) to choose the tablet-free day.
 - A **Completed** button once that day has arrived.
-- On each child card: the **"Last 😢: who, when"** hint (D59) and "😢 this week: N" from `sadWeeks`.
+- On each child card: the **"Last 😢: who, when"** hint (D59) and three warning marks and "אזהרות השבוע: N" from `sadWeeks`.
+- **On the child's tablet (D83):** `BehaviorPanel` reads her own `sadWeeks` doc for the current week (query on `childId` + `weekId`)
+  and her open `consequences` (`childId` + `status in [due, scheduled]`, any week). `warningMarks()` (shared) decides how many of
+  the three marks are filled. `sadEvents` and their reasons are never read on a tablet.
 
 ## 5. Authentication ✅
 
@@ -298,8 +303,8 @@ recount to 3 creates no duplicate. The next consequence comes at 6. This is test
 | `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
 | `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
 | `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
-| `sadWeeks/{id}` | read | ❌ **never** | ❌ |
-| `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, stamped with uid and server time | ❌ **never** | ❌ |
+| `sadWeeks/{id}` | read | read her own (D83); ❌ never write | ❌ |
+| `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |
 | delete anything | ❌ | ❌ | ❌ |
 
 Date checks in the rules turn `YYYY-MM-DD` into a timestamp (`timestamp.date`) and use `dayOfWeek()`. "Paid weeks are locked" compares

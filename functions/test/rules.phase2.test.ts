@@ -77,8 +77,10 @@ beforeEach(async () => {
     await db.doc(`${F}/taskDone/naomi_2026-11-26_naomi-rooms`).set({ childId: 'naomi', date: '2026-11-26', taskId: 'naomi-rooms', done: true });
     await db.doc(`${F}/moneyEntries/existing-naomi-1`).set({ childId: 'naomi', type: 'bonus', amount: 500, status: 'applied' });
     await db.doc(`${F}/moneyEntries/existing-arbel-1`).set({ childId: 'arbel', type: 'bonus', amount: 500, status: 'applied' });
-    await db.doc(`${F}/sadWeeks/naomi_2026-11-22`).set({ childId: 'naomi', count: 3, consequencesActive: 1 });
+    await db.doc(`${F}/sadWeeks/naomi_2026-11-22`).set({ childId: 'naomi', weekId: '2026-11-22', count: 3, consequencesActive: 1 });
     await db.doc(`${F}/consequences/cons-naomi-1`).set({ childId: 'naomi', weekId: '2026-11-22', status: 'due', scheduledDate: null });
+    await db.doc(`${F}/sadWeeks/arbel_2026-11-22`).set({ childId: 'arbel', weekId: '2026-11-22', count: 1, consequencesActive: 0 });
+    await db.doc(`${F}/consequences/cons-arbel-1`).set({ childId: 'arbel', weekId: '2026-11-15', status: 'scheduled', scheduledDate: '2026-11-24' });
   });
 });
 
@@ -278,11 +280,42 @@ describe('weekly pay confirmation', () => {
   });
 });
 
-describe('sad-face counts and consequences', () => {
-  it('children can never read counts or consequences', async () => {
-    await assertFails(getDoc(doc(as('naomi'), `${F}/sadWeeks/naomi_2026-11-22`)));
-    await assertFails(getDoc(doc(as('naomi'), `${F}/consequences/cons-naomi-1`)));
-    await assertFails(getDocs(query(collection(as('naomi'), `${F}/consequences`), where('childId', '==', 'naomi'))));
+describe('behaviour warnings: counts and tablet-free days', () => {
+  it('a child reads her own weekly count and her own tablet-free days (D83)', async () => {
+    const naomi = as('naomi');
+    await assertSucceeds(getDocs(query(collection(naomi, `${F}/sadWeeks`), where('childId', '==', 'naomi'), where('weekId', '==', '2026-11-22'))));
+    // A week without warnings has no document yet: the same query simply returns nothing.
+    await assertSucceeds(getDocs(query(collection(naomi, `${F}/sadWeeks`), where('childId', '==', 'naomi'), where('weekId', '==', '2026-11-29'))));
+    await assertSucceeds(getDoc(doc(naomi, `${F}/sadWeeks/naomi_2026-11-22`)));
+    await assertSucceeds(getDocs(query(collection(naomi, `${F}/consequences`), where('childId', '==', 'naomi'), where('status', 'in', ['due', 'scheduled']))));
+    await assertSucceeds(getDoc(doc(naomi, `${F}/consequences/cons-naomi-1`)));
+  });
+
+  it("a child cannot read her sister's warnings or days, or anyone's list", async () => {
+    const naomi = as('naomi');
+    await assertFails(getDoc(doc(naomi, `${F}/sadWeeks/arbel_2026-11-22`)));
+    await assertFails(getDoc(doc(naomi, `${F}/consequences/cons-arbel-1`)));
+    await assertFails(getDocs(query(collection(naomi, `${F}/sadWeeks`), where('childId', '==', 'arbel'))));
+    await assertFails(getDocs(query(collection(naomi, `${F}/consequences`), where('childId', '==', 'arbel'))));
+    await assertFails(getDocs(collection(naomi, `${F}/sadWeeks`)));
+    await assertFails(getDocs(query(collection(naomi, `${F}/consequences`), where('status', 'in', ['due', 'scheduled']))));
+  });
+
+  it('children still never read the warnings themselves (the reasons stay with the parents)', async () => {
+    await assertFails(getDocs(query(collection(as('naomi'), `${F}/sadEvents`), where('childId', '==', 'naomi'))));
+    await assertFails(getDocs(query(collection(as('arbel'), `${F}/sadEvents`), where('childId', '==', 'arbel'))));
+  });
+
+  it('children are read-only: they cannot add, count, choose a day, complete or cancel', async () => {
+    const naomi = as('naomi');
+    await assertFails(setDoc(doc(naomi, `${F}/sadEvents/sad-from-child-1`), { childId: 'naomi', localDate: '2026-11-24', createdAt: serverTimestamp(), createdBy: 'naomi' }));
+    await assertFails(updateDoc(doc(naomi, `${F}/sadWeeks/naomi_2026-11-22`), { count: 0 }));
+    await assertFails(setDoc(doc(naomi, `${F}/sadWeeks/naomi_2026-11-29`), { childId: 'naomi', weekId: '2026-11-29', count: 0, consequencesActive: 0 }));
+    const ref = doc(naomi, `${F}/consequences/cons-naomi-1`);
+    await assertFails(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-11-27', scheduledBy: 'naomi', scheduledAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'completed', completedBy: 'naomi', completedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'cancelled' }));
+    await assertFails(deleteDoc(ref));
   });
 
   it('parents read them; strangers cannot', async () => {

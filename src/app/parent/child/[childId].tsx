@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Flower, Heart, SadFace } from '@/components/Art';
+import { Flower, Heart, WarningMark } from '@/components/Art';
 import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
 import { TaskManager } from '@/components/TaskManager';
@@ -12,6 +12,7 @@ import { t } from '@/i18n';
 import {
   removeEvent,
   setEventNote,
+  useChildConsequences,
   useChildren,
   useEvents,
   useFamilyChoices,
@@ -19,9 +20,11 @@ import {
   useMembers,
   useSummary,
   type BehaviorEvent,
+  type Consequence,
   type EventKind,
 } from '@/lib/data';
-import { dayAndTime } from '@/lib/format';
+import { dayAndTime, dayLabel } from '@/lib/format';
+import { israelDate, shortDate } from '@/lib/dates';
 import { useSession } from '@/lib/session';
 import { accentFor, colors, radius } from '@/theme';
 
@@ -37,6 +40,8 @@ export default function ChildHistory() {
   const choices = useFamilyChoices(familyId, childId);
   const [tab, setTab] = useState<EventKind>('heart');
   const events = useEvents(familyId, childId, tab, 100);
+  const consequences = useChildConsequences(familyId, childId, false);
+  const triggers = new Set(consequences.data.filter((c) => c.status !== 'cancelled').map((c) => c.triggeredBy));
   const [sheet, setSheet] = useState<Sheet>(null);
   const [section, setSection] = useState<'week' | 'money' | 'tasks' | 'history'>('week');
 
@@ -114,6 +119,9 @@ export default function ChildHistory() {
               ))}
             </View>
 
+            {tab === 'sad' ? <ConsequenceHistory items={consequences.data} /> : null}
+            {tab === 'sad' ? <Txt weight="bold" size={17}>{t('warningHistory')}</Txt> : null}
+
             {events.loading ? (
               <Loading />
             ) : events.data.length === 0 ? (
@@ -122,7 +130,7 @@ export default function ChildHistory() {
               events.data.map((e) => (
                 <Card key={e.id} style={[styles.event, e.removed && styles.removed]}>
                   <View style={styles.row}>
-                    {e.kind === 'heart' ? <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} /> : <SadFace size={24} />}
+                    {e.kind === 'heart' ? <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} /> : <WarningMark size={24} filled={!e.removed} />}
                     <View style={{ flex: 1 }}>
                       <Txt weight="medium">{dayAndTime(e.localDate, e.createdAt)}</Txt>
                       <Txt size={14} color={colors.textSoft}>
@@ -130,13 +138,16 @@ export default function ChildHistory() {
                         {e.pending ? ` · ${t('pendingSync')}` : ''}
                         {e.removed ? ` · ${t('removed')}${e.removeReason ? ` (${e.removeReason})` : ''}` : ''}
                       </Txt>
+                      {e.kind === 'sad' && !e.removed && triggers.has(e.id) ? (
+                        <Txt size={14} weight="medium" color={colors.sad}>{t('warningTriggered')}</Txt>
+                      ) : null}
                     </View>
                   </View>
                   {e.note ? <Txt style={e.removed && styles.struck}>{e.note}</Txt> : null}
                   {!e.removed ? (
                     <View style={styles.actions}>
                       <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
-                        <Txt weight="medium" color={accent.deep}>{t('editNote')}</Txt>
+                        <Txt weight="medium" color={accent.deep}>{e.kind === 'sad' ? t('editReason') : t('editNote')}</Txt>
                       </Pressable>
                       <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={8}>
                         <Txt weight="medium" color={colors.textSoft}>{t('remove')}</Txt>
@@ -176,6 +187,39 @@ export default function ChildHistory() {
       />
     </View>
   );
+}
+
+/** The child's tablet-free days, newest first: when each was triggered and what happened to it. */
+function ConsequenceHistory({ items }: { items: Consequence[] }) {
+  const today = israelDate();
+  return (
+    <Card style={{ gap: 10 }}>
+      <Txt weight="bold" size={17}>{t('consequencesTitle')}</Txt>
+      {items.length === 0 ? <Txt color={colors.textSoft}>{t('noConsequences')}</Txt> : null}
+      {[...items].reverse().map((c) => (
+        <View key={c.id} style={[styles.row, c.status === 'cancelled' && styles.removed]}>
+          <WarningMark size={22} filled={c.status !== 'cancelled'} />
+          <View style={{ flex: 1 }}>
+            <Txt weight="medium">{t('consequenceTriggeredOn', { date: c.dueAt ? dayLabel(israelDate(c.dueAt)) : shortDate(c.weekId) })}</Txt>
+            <Txt size={14} color={c.status === 'due' ? colors.sad : colors.textSoft}>{consequenceStatus(c, today)}</Txt>
+          </View>
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function consequenceStatus(c: Consequence, today: string): string {
+  switch (c.status) {
+    case 'due':
+      return t('statusDue');
+    case 'scheduled':
+      return c.scheduledDate && c.scheduledDate < today ? t('statusScheduledPast', { day: dayLabel(c.scheduledDate) }) : t('statusScheduled', { day: dayLabel(c.scheduledDate ?? today) });
+    case 'completed':
+      return t('statusCompleted', { day: c.scheduledDate ? dayLabel(c.scheduledDate) : '' });
+    case 'cancelled':
+      return t('statusCancelled');
+  }
 }
 
 const styles = StyleSheet.create({

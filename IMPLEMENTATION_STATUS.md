@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 7 December 2026, second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores; the dragonfly was then replaced by a snail) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
+_Last updated: 7 December 2026, third update (behaviour warnings for the girls, D83–D84); second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores; the dragonfly was then replaced by a snail) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
 
 ## Summary
 
@@ -9,6 +9,7 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
 | **Improvements after first use** (7 Dec 2026) | **4 ₪ a day, split among its chores** (each done chore earns its share; D80–D81), live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a crawling **snail** in Naomi's garden (D75–D82) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
+| **Behaviour warnings** (7 Dec 2026) | 😢 renamed to a calm **warning** (אזהרה) with a neutral mark; a read-only **"התנהגות השבוע"** section on each tablet (three marks, "1 מתוך 3 אזהרות", the rule, her tablet-free day); warning and tablet-free-day history per child for parents. Rules opened for a child's own counts only (D83–D84) | ✅ **Code complete and tested locally** · ⏳ **deploy rules + index, new APK, device test** (SETUP_GUIDE §15.1/§15.2) |
 | **Child redesign** | Two storybook gardens (Naomi: fairy garden, Arbel: sunny garden), heart-flowers that bloom once, flying butterflies, tap-to-play elements, two 20-heart celebrations. Brought forward from Phase 3 at the family's request (D72–D74) | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE §14.8) |
 | **3** | Family activity scheduling, Russian, remaining visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
@@ -63,6 +64,22 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 - [x] **Snail in Naomi's garden (D82, replaced the D79 dragonfly the same day):** a small pastel snail with a colourful spiral shell crawls slowly between the flowers, rests and looks around with its eye stalks, turns around at the ends; tap it and it tucks into its shell, then peeks out and carries on; still with "Remove animations". Arbel's ladybug and all other garden elements unchanged.
 
 ---
+
+## Behaviour warnings ✅ (7 December 2026, D83–D84)
+
+- [x] Reviewed first: the Phase 2 😢 system already had a weekly counter per child, 3 per Sunday–Saturday week = one tablet-free day,
+      an open day surviving the Sunday reset, removal of mistakes with automatic cancellation and no double counting, parents choosing
+      the day and marking it completed, and no effect on hearts or money. It is **kept as it is** (same collections, same server code).
+- [x] **Children see their own warnings (D83):** "התנהגות השבוע" on the tablet home (right column on a landscape tablet, under the
+      chores in portrait): three marks, "X מתוך 3 אזהרות" / "אין אזהרות השבוע", "3 אזהרות = יום אחד ללא טאבלט", "the count starts again
+      every Sunday", and any tablet-free day still to come, also from an earlier week. A new mark settles in with a small pop
+      (none with "Remove animations"). No reasons, no notifications, nothing in the garden.
+- [x] **Rules:** a child may read her own `sadWeeks` and `consequences`, read-only; never her sister's, never `sadEvents` (the reasons).
+- [x] **Wording and symbol (D84):** "אזהרה" and a soft lavender-grey "!" mark replace 😢 on the parent card, the banner, the calendar
+      and History. The reason sheet says "סיבת האזהרה (רק להורים)". The banner tells parents what the child sees.
+- [x] **Parent history:** History → אזהרות lists every tablet-free day (triggered when, chosen day, completed or cancelled) and every
+      warning (date, who, reason, removed), marking the one that triggered a day.
+- [x] The tablet's date now switches at midnight even if the app stays open (`useToday`), so Sunday's reset shows.
 
 ## Phase 2 — what the code does ✅
 
@@ -128,6 +145,10 @@ _Last updated: 7 December 2026, second update (4 ₪ a day split among the chore
 
 | Check | Result |
 |---|---|
+| **Behaviour warnings:** app TypeScript, lint, app tests 22/22, Android bundle | ✅ |
+| — backend tests **149/149** (functions typecheck included). New: a child reads her own count and open days (also a week with no document); not her sister's, not lists, never `sadEvents`; children can't add, count, choose, complete, cancel or delete; an open day survives the Sunday reset and a new-week removal never cancels it; `warningMarks` (1–3, the 4th starts a new row, D65 case, bounds) | ✅ |
+| — rules mutation check: letting any family member read any `sadWeeks` made the sister test fail; rules restored | ✅ |
+| — browser preview with sample data (mocks removed, `npm ci` afterwards): both tablets (1 of 3; 3 of 3 with a pending day), parent home with banner and marks, parent History → אזהרות | ✅ Fixed from it: "edit note" under a warning now says "סיבה". |
 | App TypeScript, lint (0 problems), app tests **22/22** | ✅ |
 | Functions TypeScript (`npm run typecheck`, includes scripts and tests) | ✅ |
 | Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **140/140** (after the per-chore change) |
@@ -234,6 +255,7 @@ What the Phase 2 backend tests cover:
 | L3 | If the server rejects a write (for example rules not deployed), the app only logs a console warning. Hearts stay "waiting to sync"; money entries show "processing". | Consider a visible error later. |
 | L4 | The celebration's "already seen" memory is per device. Reinstalling shows it again for rewards still waiting. | Acceptable. |
 | L5 | Summaries are maintained incrementally (hearts, money). There is no "rebuild from history" tool. | Could be added if ever needed. |
+| L35 | The child's warning marks change when the server has counted the warning: usually within a few seconds of the parent's tap, a little longer if the function was idle (cold start), and only after the phone syncs if it was offline. | Same as heart progress. Keeping a function instance warm would make it faster but costs money. |
 | L6 | Progress, balances, 😢 counts and consequences update only after the server processes a synced record. An offline purchase may be rejected later. | By design: totals are server-only. |
 | L7 | `localDate`, today's tasks and the task reminders use the **device clock**. A wrong clock or time zone gives wrong days and times. | Keep automatic date and time (Israel) on all devices. |
 | L8 | A role change by the bootstrap script needs an app restart or a new sign-in. | Documented in SETUP_GUIDE. |
@@ -279,7 +301,7 @@ Phase 2 counts as accepted only when the family has done this on the real device
 
 1. ~~**Firebase setup** on the PC: SETUP_GUIDE Parts 5–10.~~ ✅ Done 28 November 2026.
 2. ~~**APK** with EAS and installation: SETUP_GUIDE Parts 11–13.~~ ✅ Done (first APK 28 November 2026).
-3. **Deploy the 7 December improvements:** SETUP_GUIDE §15.1 — deploy rules and functions (adds the Friday job), run the Naomi migration, build and install a new APK.
+3. **Deploy the 7 December improvements:** SETUP_GUIDE §15.1 (now including the behaviour warnings, §15.2) — deploy rules, indexes and functions (adds the Friday job), run the Naomi migration, build and install a new APK.
 4. **Real-device testing:** SETUP_GUIDE Part 14 and the requirements above.
 5. **Only then Phase 3**, after explicit approval. The open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions) must be answered first.
 

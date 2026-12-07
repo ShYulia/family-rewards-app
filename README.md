@@ -3,7 +3,7 @@
 A private Android app for our family:
 - **Hearts:** parents tap ❤️ to recognise good moments. Each child sees her own heart garden on her tablet, and every 20 hearts earns the right to choose an activity for the whole family.
 - **Chores and pocket money:** household chores (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off). Each day is worth **4 ₪, split among that day's chores**, so every completed chore earns its share (up to **20 ₪ a week**); the tablet shows each chore's value, today's earnings, the week's earnings and the balance; the running weekly total is shown live, and it **moves to the balance automatically every Friday morning**. A weekly calendar shows each day. Parents add, edit, assign and delete chores and excuse holidays in the app. The tablets remind the girls at each chore's reminder time.
-- **Sad faces:** parents record 😢 privately. **Three 😢 in a week mean one tablet-free day**, visible to parents only.
+- **Behaviour warnings:** parents add a warning (אזהרה) with an optional short reason. **Three warnings in a week mean one tablet-free day.** Each girl sees her own calm "this week's behaviour" section on her tablet (three marks, "1 מתוך 3 אזהרות", her tablet-free day), without the reasons; the count restarts every Sunday. Warnings never affect hearts, the garden or money.
 
 <p>
   <img src="docs/screenshots/parent-home.png" width="260" alt="Parent home" />
@@ -26,7 +26,8 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, tested locally |
 | 2 | Weekly calendar; binary tasks Sunday–Thursday; Friday pocket money; excused days and ranges (one or both children); task editing in the app; money ledger and purchases; per-task tablet reminders; weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally · deployed 28 Nov · ⏳ **real-device test** |
 | — | Children's storybook gardens (brought forward from Phase 3) | ✅ Code complete, tested locally |
-| — | **Improvements after first use (7 Dec):** 4 ₪ a day split among its chores, with live per-chore, daily and weekly earnings, automatic Friday transfer, chore management (add/edit/assign/delete), Naomi's two chores, a crawling snail in Naomi's garden | ✅ Code complete, tested locally (140 backend + 22 app tests, lint clean) · ⏳ **deploy + migration + new APK: [SETUP_GUIDE §15.1](SETUP_GUIDE.md#151-update-of-7-december-2026-daily-4--automatic-friday-transfer-chore-management-naomis-two-chores-snail)** |
+| — | **Improvements after first use (7 Dec):** 4 ₪ a day split among its chores, with live per-chore, daily and weekly earnings, automatic Friday transfer, chore management (add/edit/assign/delete), Naomi's two chores, a crawling snail in Naomi's garden | ✅ Code complete, tested locally (149 backend + 22 app tests, lint clean) · ⏳ **deploy + migration + new APK: [SETUP_GUIDE §15.1](SETUP_GUIDE.md#151-update-of-7-december-2026-daily-4--automatic-friday-transfer-chore-management-naomis-two-chores-snail)** |
+| — | **Behaviour warnings for the girls (7 Dec):** 😢 renamed to a calm "warning", a "התנהגות השבוע" section on each tablet, warning and tablet-free-day history for parents | ✅ Code complete, tested locally (149 backend + 22 app tests) · ⏳ deploy rules + indexes and a new APK ([SETUP_GUIDE §15.2](SETUP_GUIDE.md#152-behaviour-warnings-7-december-2026)) |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
 > The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
@@ -121,7 +122,7 @@ npx eas-cli@latest build --profile preview --platform android            # build
   - the wallet (never below zero),
   - the Friday payment (recalculated on the server; the week is then locked).
 - **Firestore security rules:**
-  - children can only read their own data and can never read 😢 records, counts or consequences;
+  - children can only read their own data: their weekly warning count and tablet-free days, but never the warnings themselves or their reasons;
   - task edits can never change the past or a paid week.
 - **Reminders** are local notifications that each tablet schedules for itself.
 

@@ -21,6 +21,19 @@ export const SATURDAY = 6;
 export const DEFAULT_WEEKLY_MAX_AGOROT = 2000; // 20 ILS
 export const SAD_THRESHOLD = 3;
 
+/**
+ * Behaviour warnings (D83): how many of the three warning marks to fill for a week, from the
+ * week's count and its consequences that are not cancelled (`sadWeeks`). The marks show progress
+ * toward the next tablet-free day. While the count sits exactly on a group of three that already
+ * made a day due, all three stay filled, so the child sees why; the next warning starts a new
+ * row (4 → 1 mark). A completed day keeps using up its group (D65), so it never shows as empty.
+ */
+export function warningMarks(count: number, consequencesActive: number, threshold = SAD_THRESHOLD): number {
+  if (count <= 0) return 0;
+  const usedGroups = Math.max(0, count > threshold * consequencesActive ? consequencesActive : consequencesActive - 1);
+  return Math.max(0, Math.min(threshold, count - threshold * usedGroups));
+}
+
 export function isDateStr(value: unknown): value is DateStr {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }
