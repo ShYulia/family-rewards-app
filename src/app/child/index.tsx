@@ -2,14 +2,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
-import { Butterfly, Flower, Heart } from '@/components/Art';
+import { Butterfly, Coin, Flower, Heart } from '@/components/Art';
 import { Celebration } from '@/components/garden/Celebration';
 import { GardenScene } from '@/components/garden/GardenScene';
 import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
 import { TaskList } from '@/components/TaskList';
 import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
+import { WeekEarnings } from '@/components/WeekEarnings';
 import { WeekView } from '@/components/WeekView';
+import { formatIls } from '@/lib/money';
 import { t } from '@/i18n';
 import {
   useChild,
@@ -21,6 +23,7 @@ import {
   useMembers,
   useSummary,
   useTasks,
+  useWeekEarnings,
   type FamilyChoice,
 } from '@/lib/data';
 import { israelDate, shortDate } from '@/lib/dates';
@@ -93,6 +96,7 @@ export default function ChildHome() {
   const doneToday = useDoneRange(familyId, id, today, today).data;
   const excusedToday = useExcusedRange(familyId, id, today, today).data;
   const progress = summary.data.heartProgress;
+  const earnings = useWeekEarnings(familyId, id, summary.data.paidThrough);
   // Only hearts that arrived since this tablet last showed the garden play their bloom.
   const bloomFrom = useGardenBlooms(id, progress, !summary.loading);
 
@@ -156,10 +160,19 @@ export default function ChildHome() {
     );
 
   const todayCard = (
-    <Card style={{ gap: 10, shadowColor: theme.shadow }}>
-      <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
-      <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
-    </Card>
+    <View style={{ gap: 16 }}>
+      <Card style={{ gap: 10, shadowColor: theme.shadow }}>
+        <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
+        <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
+      </Card>
+      {/* This week's earnings and the available balance, shown separately. */}
+      <WeekEarnings earnings={earnings} child large textColor={theme.text} softColor={theme.textSoft} />
+      <Card style={[styles.row, { shadowColor: theme.shadow }]}>
+        <Coin size={40} />
+        <Txt size={18} color={theme.textSoft}>{t('childBalance')}</Txt>
+        <Txt weight="bold" size={26} color={theme.text}>{formatIls(summary.data.moneyAgorot)}</Txt>
+      </Card>
+    </View>
   );
 
   const side = (

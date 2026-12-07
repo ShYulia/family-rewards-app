@@ -65,17 +65,18 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); what is bu
 | D21 | Household tasks are **binary: Done / Not Done**. No partial credit, quality scores or behaviour ratings. |
 | D66 | **Mandatory tasks run Sunday–Thursday only.** Friday and Saturday are regular days off: no mandatory tasks and no task reminders. Hearts and 😢 work all seven days. |
 | D23 | **Arbel:** unload the dishwasher (during the day, before evening), and check and tidy the playroom (reminder 19:30). |
-| D24 | **Naomi:** check and tidy the living room **and** bedroom as **ONE combined task** (reminder 19:30). |
+| D78 | **Naomi has two separate default chores:** "לסדר את הסלון" (tidy up the living room) and "לסדר את חדר השינה" (tidy up her bedroom), each with its own checkbox and the 19:30 reminder. Existing families are migrated with a one-time script; earlier days keep the old combined chore. |
 | D25 | **Do not invent tasks** to equalise the number of tasks between the children. |
 | D26 | Tidying shared spaces includes **other family members' belongings**. This is intentional and reciprocal. |
 | D27 | **Only parents** confirm task completion, and they can correct previous days **until that week is paid**. |
 | D70 | Parents **edit tasks in the app**: name, weekdays and reminder time, plus adding and removing. No config files, no rebuild. **Changes never retroactively affect previous days or completed payment periods.** |
+| D77 | **Chores are fully configurable by parents** on a "משימות הבית" screen (and per child): add, edit, **delete any chore including the defaults**, and **assign or move a chore to a specific child**. Stored in Firestore and synced to all devices. Only parents manage and mark chores; children are read-only. **New chores, weekday changes and moves start tomorrow; deleting takes effect today.** Editing or deleting never changes earlier days, their checkmarks or money already earned. |
 | D28 | Task reminders are **local notifications on each child's tablet** with a gentle sound. Text: "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋"). |
 | D69 | **Task reminders** use each task's own reminder time, **Sunday–Thursday only**, and are **suppressed on excused days**. |
 | D68 | Parents can excuse **a single day or a range of dates** from the calendar, for **one child or both children at once**. Excused days never reduce pay. **If the entire week is excused, the child receives the full weekly payment.** |
 | D29 | **Up to 20 ₪ per child per week** from household tasks. |
-| D30 | Payment = **20 ₪ × completed ÷ expected tasks**, **rounded to the nearest whole shekel**. Each child is evaluated independently. |
-| D31 | Weekly payment is **confirmed and credited on Friday**, once, after parental confirmation. |
+| D75 | **Daily earning:** each Sunday–Thursday day on which **all** of that child's chores are done earns **4 ₪** (20 ₪ ÷ 5), **however many chores the day has**. A partly done day earns 0. An excused day counts as earned. A day with no chores assigned earns nothing. Max 20 ₪ a week. The week's running total ("this week: X / 20 ₪") updates **as soon as a parent ticks a chore** and is shown **separately from the balance**. Each child is evaluated independently. |
+| D76 | **Automatic Friday transfer:** every **Friday at 06:00 (Israel time)** the server moves each child's weekly earnings into the balance, **exactly once** per child and week. If that run didn't happen, it catches up on the next run, and from 09:00 parents see a "transfer now" fallback. A week with no chores at all creates no entry. |
 | D67 | **Friday is pay day**, covering **that week's Sunday–Thursday**. The weekly maximum stays **20 ₪ per child**. |
 | D32 | Parents can record **purchases, bonuses and corrections**. There is a complete financial history, and only parents change balances. |
 | D33 | **The wallet balance can never become negative.** |
@@ -122,6 +123,7 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); what is bu
 | D72 | **The children's visual redesign was brought forward** from Phase 3 polish at the family's request (28 November 2026), after mockup rounds and explicit approval. Each girl has her own storybook garden: **Naomi a pink-and-purple fairy garden, Arbel a yellow-and-red sunny garden**, equally rich but not identical. Parent screens stay simple and unchanged. The rest of Phase 3 still waits for D71. |
 | D73 | **One flower = one earned heart.** Every earned flower has a large, high-contrast heart centre; unearned spots are plain buds without hearts. **Earned flowers never move**; only a newly earned heart grows and blooms once. |
 | D74 | **Calm, balanced motion:** two flying butterflies per garden, a few gentle ambient touches each, tap-to-play elements (three per garden), nothing busy. Both 20-heart celebrations are equally spectacular, with the same message structure ("וואו, {name}! הגינה ... שלך פרחה!"). |
+| D79 | **A dragonfly in Naomi's fairy garden** (December 2026): one small dragonfly with delicate, translucent, colourful wings that shimmer; it mostly hovers by the pond, darts between nearby spots and now and then takes a longer flight. Tap it and it zips away. All existing garden elements are unchanged. |
 
 ---
 
@@ -189,9 +191,11 @@ These were made by Claude while implementing, within the agreed spec. They can b
 
 | # | Choice | Where |
 |---|---|---|
-| I19 | **(Q3, default)** Weekly pay rounds to the nearest whole shekel, with an exact half rounding up. | `functions/src/logic/week.ts` |
+| I41 | **Daily model:** `computePayout()` returns per-day results (`chores`, `done`, `excused`, `earned`) plus `scheduledDays`, `completedDays`, `excusedDays`; amount = (completed + excused) × `dayValue(max)` (= ⌊max ÷ 5⌋, 400 agorot for 20 ₪). No rounding is needed. Weekly payouts and weekly money entries store `daysScheduled/daysCompleted/daysExcused`; older entries keep `completed/expected`. | `week.ts`, `applyPayout.ts` |
+| I42 | **Live weekly earnings** are computed on the device with the same shared function the server pays with (`useWeekEarnings`), from the live chore checkmarks and excused days, so they update instantly (also offline). `earningsFridayFor()` picks the week: on Friday/Saturday it still shows the week just finished until it has been paid. | `data.ts`, `WeekEarnings.tsx` |
+| I43 | **Friday job:** scheduled function `fridayPayouts` (`0 6 * * 5`, Asia/Jerusalem, 3 retries) goes through every family and child and, for the last three Fridays, creates the `weeklyPayouts/{childId}_{friday}` request in a transaction (skipped if it exists or the week is already paid) and applies it. The same idempotent `applyPayout` as before credits it, so repeated, concurrent or retried runs and a parent's manual transfer can never pay twice. | `functions/src/fridayPayouts.ts`, `index.ts` |
+| I44 | **Fallback banner:** shown to parents only for a week with chores that is still unrequested after **Friday 09:00**; the parent's button creates the same request. | `ParentBanners.tsx` |
 | I23 | Calendar, pay periods, payout and reminder-planning logic live in **one pure file shared by the server and the app** (`functions/src/logic/week.ts`, imported in the app as `@shared/week`), so the parent's preview always matches what the server pays. | `tsconfig.json` |
-| I24 | Parents confirm weekly pay **on or after Friday**. The banner lists unpaid Fridays from the **last three weeks**, oldest first, with a preview and the covered dates. The server recalculates the amount and sets `paidThrough`, which locks those days. | `ParentBanners.tsx`, `applyPayout.ts`, rules |
 | I25 | Money is in **agorot** (integers). Purchases and corrections need a short description; bonuses don't. Entries are applied or rejected by the server; a rejected entry stays visible to parents and is hidden from children. No editing or deleting; mistakes are fixed with a correction entry. | `applyMoneyEntry.ts` |
 | I26 | The tablet-free date is chosen from **today plus the next six days** and can be changed until completed. **Completed** appears once that day has arrived. | `ParentBanners.tsx` |
 | I27 | A completed consequence keeps "using up" its group of three in that week (confirmed as D65). | `functions/src/sadLogic.ts` |
@@ -199,9 +203,10 @@ These were made by Claude while implementing, within the agreed spec. They can b
 | I30 | ESLint (`eslint-config-expo`) is set up and passes with zero problems. | `eslint.config.js` |
 | I31 | **Reminders:** the tablet plans the next **28 days** with `planReminders()`, skipping Friday, Saturday and excused days, grouped by reminder time. Each is a one-off local notification. The plan is rebuilt while the child's app is open. The app asks once for "Alarms & reminders" (`SCHEDULE_EXACT_ALARM`). | `src/lib/reminders.ts`, `week.ts` |
 | I32 | **Excuse ranges:** one atomic batch per save, one document per child per date. Friday, Saturday and paid weeks are skipped. Range picker: "from the selected day until …", up to 28 days; the same sheet can cancel excuses. | `ExcuseSheet.tsx`, `data.ts` |
-| I33 | **Task versions:** name, label and reminder time update in place. A **weekday change** ends the task today and creates a new version starting **tomorrow**. Removing sets `endDate` = today. New tasks start today. Rules require dates today or later (with a few hours' tolerance around Israeli midnight) and after the last paid day; weekdays and start dates can't be edited in place. | `TaskManager.tsx`, `firestore.rules` |
-| I34 | **Pay period:** `periodForFriday(F)` = F−5 … F−1 (Sunday–Thursday). A week whose scheduled task-days are all excused pays the full maximum; a week with no scheduled tasks pays 0 and isn't offered. | `week.ts` |
-| I35 | The bootstrap script **creates the first tasks only if they don't exist** and never overwrites app edits. Task fields: `title`, optional `time` label, `reminderTime` ("HH:MM" or null), `days` (0–4). The template has no reminder for the dishwasher task (Q5 default). | `bootstrap.ts`, `family.example.json` |
+| I33 | **Task versions:** name, label and reminder time update in place. A **weekday change or a move to the other child** ends the task today and creates a new version starting **tomorrow** (one atomic batch). **New chores start tomorrow**, so adding one never "un-earns" a day already under way. **Deleting** sets `endDate` = yesterday (`deleteEndDate()`; never inside a paid week), so the chore is gone from today; the document is kept, never removed, so history stays intact. Rules: start dates today or later and after the last paid day; an end date may be yesterday or later (46 h tolerance) and after the last paid day, set once; weekdays, start dates and the child can't be edited in place; nobody deletes task documents. | `TaskManager.tsx`, `data.ts`, `firestore.rules` |
+| I34 | **Pay period:** `periodForFriday(F)` = F−5 … F−1 (Sunday–Thursday). | `week.ts` |
+| I35 | The bootstrap script **creates the default chores only for a child who has no chores at all** and never overwrites or re-adds app edits. Task fields: `title`, optional `time` label, `reminderTime` ("HH:MM" or null), `days` (0–4). The template has no reminder for the dishwasher task (Q5 default). | `bootstrap.ts`, `family.example.json` |
+| I45 | **Naomi split migration:** `npm run split-naomi-chore` (dry run by default, `--apply` to write) ends the old combined chore **today** (today's checkmark still counts) and creates `naomi-living-room` and `naomi-bedroom` from **tomorrow** with the same weekdays and reminder time, in one transaction. Re-running is safe. | `functions/scripts/split-naomi-chore.ts`, `splitChore.ts` |
 
 ### Child garden redesign (D72–D74)
 
@@ -212,6 +217,7 @@ These were made by Claude while implementing, within the agreed spec. They can b
 | I38 | **Which flowers bloom:** each tablet remembers the progress it last showed (`garden-seen:<childId>` in on-device storage). Only hearts since then bloom, at most three, one after another; nothing animates on first launch or after a reset or undo. | `src/lib/useGardenBlooms.ts` |
 | I39 | Animations use **Reanimated 4 only** (no new dependencies): butterflies are two separately flapping wing views moving along timed waypoint loops; landings are holds on a flower head computed from the layout. Shared values are written with `.set()` so the React Compiler lint rules pass. `useReducedMotion()` turns all loops off. | `Butterflies.tsx`, `motion.tsx` |
 | I40 | No haptics or sounds were added (no answer yet on whether to add them). | — |
+| I46 | **Dragonfly:** an SVG figure (slender teal-violet body, four translucent gradient wings). Fore and hind wing pairs beat out of step: quick beats while darting, a slower shimmer while hovering. It follows a timed loop of hover spots near the pond (plus one longer flight), faces its direction of travel, bobs gently, and zips off when tapped. It stays still when animations are turned off. Reanimated only, no new dependencies. | `src/components/garden/Dragonfly.tsx` |
 
 ---
 
@@ -221,7 +227,7 @@ These were made by Claude while implementing, within the agreed spec. They can b
 |---|---|---|
 | Q1 | Accounting period for the Friday payment | **D67** — that week's Sunday–Thursday, paid on Friday |
 | Q2 | Sick days, holidays, trips | **D68** — excuse a day or a range, one or both children; never reduces pay |
-| Q3 | Exact half shekel | **I19** — round half up |
+| Q3 | Exact half shekel | No longer applies: with D75 every amount is a whole multiple of 4 ₪ (I19 superseded) |
 | Q4 | Reminders on Friday/Saturday? | **D66, D69** — Sunday–Thursday only; not on excused days |
 | Q5 | Dishwasher reminder? | **I35** — none in the initial tasks; parents can add one in the app |
 | Q6 | Children's money view | **D64** — balance plus simple history |
@@ -261,3 +267,8 @@ These are **no longer in force**. They're kept so earlier commits and conversati
 | I21 | Tasks defined only in the setup file; no in-app editor. | D70 |
 | I22 | Task start/end dates; schedule changes by adding a task in the setup file. | D70, I33 |
 | I28 | Weekly repeating 19:30 notifications. | I31 (28-day dated plan, skipping excused days) |
+| D24 | Naomi: check and tidy the living room **and** bedroom as ONE combined task. | D78 (two separate chores) |
+| D30 | Payment = 20 ₪ × completed ÷ expected tasks, rounded to the nearest whole shekel. | D75 (4 ₪ per fully completed day) |
+| D31 | Weekly payment is confirmed and credited on Friday after parental confirmation. | D76 (automatic Friday 06:00 transfer; manual button only as a fallback) |
+| I19 | Weekly pay rounds to the nearest whole shekel, half up. | I41 (no rounding needed) |
+| I24 | Parents confirm weekly pay on or after Friday from a banner. | I43, I44 (automatic job; banner as fallback after 09:00) |

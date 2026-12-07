@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { isTimeStr, TASK_WEEKDAYS } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
-import { changeTaskSchedule, createTask, endTask, updateTaskInfo, useTasks, type Task, type TaskFields } from '@/lib/data';
+import { changeTaskSchedule, createTask, endTask, updateTaskInfo, useSummary, useTasks, type Child, type Task, type TaskFields } from '@/lib/data';
 import { israelDate, shortDate } from '@/lib/dates';
 import { colors, fonts, radius } from '@/theme';
 import { Flower } from './Art';
@@ -10,13 +10,30 @@ import { Tabs } from './Tabs';
 import { Button, Card, Txt } from './Ui';
 
 /**
- * Parents manage a child's tasks in the app. Names, labels and reminder times change in place;
- * a weekday change ends the task today and starts a new version tomorrow, so past days and
- * paid weeks never change.
+ * Parents manage a child's chores in the app (default chores included). Names, labels and
+ * reminder times change in place. Weekday changes and moving a chore to the other child take
+ * effect tomorrow (the chore ends today, a new version starts tomorrow); new chores start tomorrow;
+ * deleting a chore takes effect today. Past days, checkmarks and money already earned never change.
+ * However many chores a day has, a fully completed day is worth the same (4 ₪).
  */
-export function TaskManager({ familyId, childId, childName, uid }: { familyId: string; childId: string; childName: string; uid: string }) {
+export function TaskManager({
+  familyId,
+  childId,
+  childName,
+  uid,
+  kids = [],
+}: {
+  familyId: string;
+  childId: string;
+  childName: string;
+  uid: string;
+  /** all children, to assign a chore to another child */
+  kids?: Child[];
+}) {
   const today = israelDate();
+  // Chores that ended today (moved or re-scheduled) or earlier are no longer listed.
   const tasks = useTasks(familyId, childId).data.filter((task) => !task.endDate || task.endDate > today);
+  const paidThrough = useSummary(familyId, childId).data.paidThrough;
   const [editing, setEditing] = useState<Task | 'new' | null>(null);
 
   return (
@@ -61,13 +78,18 @@ export function TaskManager({ familyId, childId, childName, uid }: { familyId: s
         {editing != null ? (
           <TaskEditor
             task={editing === 'new' ? null : editing}
+            childId={childId}
+            kids={kids}
             onClose={() => setEditing(null)}
-            onSave={(fields) => {
+            onSave={(fields, assignTo) => {
               if (editing === 'new') {
-                createTask(familyId, childId, fields, tasks.length, uid);
+                createTask(familyId, assignTo, fields, tasks.length, uid);
               } else {
                 const daysChanged = [...fields.days].sort().join() !== [...editing.days].sort().join();
-                if (daysChanged) changeTaskSchedule(familyId, editing, fields, uid);
+                const moved = assignTo !== editing.childId;
+                // Moving to the other child: put it at the end of her list.
+                if (moved) changeTaskSchedule(familyId, editing, fields, uid, assignTo, 100 + editing.order);
+                else if (daysChanged) changeTaskSchedule(familyId, editing, fields, uid);
                 else updateTaskInfo(familyId, editing.id, fields, uid);
               }
               setEditing(null);
@@ -76,13 +98,13 @@ export function TaskManager({ familyId, childId, childName, uid }: { familyId: s
               editing === 'new'
                 ? undefined
                 : () =>
-                    Alert.alert(t('removeTask'), t('removeTaskBody'), [
+                    Alert.alert(t('removeTaskTitle', { title: editing.title }), t('removeTaskBody'), [
                       { text: t('cancel'), style: 'cancel' },
                       {
                         text: t('removeTask'),
                         style: 'destructive',
                         onPress: () => {
-                          endTask(familyId, editing.id, uid);
+                          endTask(familyId, editing.id, uid, paidThrough);
                           setEditing(null);
                         },
                       },
@@ -97,15 +119,20 @@ export function TaskManager({ familyId, childId, childName, uid }: { familyId: s
 
 function TaskEditor({
   task,
+  childId,
+  kids,
   onSave,
   onRemove,
   onClose,
 }: {
   task: Task | null;
-  onSave: (fields: TaskFields) => void;
+  childId: string;
+  kids: Child[];
+  onSave: (fields: TaskFields, assignTo: string) => void;
   onRemove?: () => void;
   onClose: () => void;
 }) {
+  const [assignTo, setAssignTo] = useState(task?.childId ?? childId);
   const [title, setTitle] = useState(task?.title ?? '');
   const [label, setLabel] = useState(task?.time ?? '');
   const [days, setDays] = useState<number[]>(task ? [...task.days] : [...TASK_WEEKDAYS]);
@@ -122,7 +149,7 @@ function TaskEditor({
     if (!title.trim()) return setError(t('taskTitleRequired'));
     if (days.length === 0) return setError(t('chooseDays'));
     if (remind === 'yes' && !isTimeStr(time.trim())) return setError(t('invalidTime'));
-    onSave({ title, time: label, reminderTime: remind === 'yes' ? time.trim() : null, days });
+    onSave({ title, time: label, reminderTime: remind === 'yes' ? time.trim() : null, days }, assignTo);
   }
 
   return (
@@ -133,6 +160,13 @@ function TaskEditor({
           <Txt weight="bold" size={19}>{task ? t('editTask') : t('addTask')}</Txt>
           <TextInput value={title} onChangeText={setTitle} placeholder={t('taskTitlePlaceholder')} placeholderTextColor={colors.textSoft} maxLength={80} style={styles.input} />
           <TextInput value={label} onChangeText={setLabel} placeholder={t('taskLabelPlaceholder')} placeholderTextColor={colors.textSoft} maxLength={60} style={styles.input} />
+
+          {kids.length > 1 ? (
+            <>
+              <Txt weight="medium">{t('assignTo')}</Txt>
+              <Tabs tabs={kids.map((kid) => ({ key: kid.id, label: kid.name }))} value={assignTo} onChange={setAssignTo} />
+            </>
+          ) : null}
 
           <Txt weight="medium">{t('taskDaysLabel')}</Txt>
           <View style={styles.days}>
@@ -167,15 +201,15 @@ function TaskEditor({
             />
           ) : null}
 
-          {task ? <Txt size={13} color={colors.textSoft}>{t('scheduleChangeNote')}</Txt> : null}
+          <Txt size={13} color={colors.textSoft}>{task ? t('scheduleChangeNote') : t('newTaskNote')}</Txt>
           {error ? <Txt color={colors.heart}>{error}</Txt> : null}
           <View style={styles.row}>
             <Button label={t('save')} onPress={save} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
           {onRemove ? (
-            <Pressable onPress={onRemove} hitSlop={8} style={{ alignSelf: 'center' }}>
-              <Txt weight="medium" color={colors.textSoft}>{t('removeTask')}</Txt>
+            <Pressable onPress={onRemove} hitSlop={8} style={{ alignSelf: 'center' }} accessibilityRole="button">
+              <Txt weight="medium" color={colors.sad}>{t('removeTask')}</Txt>
             </Pressable>
           ) : null}
         </View>

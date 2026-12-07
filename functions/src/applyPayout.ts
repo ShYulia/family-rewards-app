@@ -10,10 +10,11 @@ import {
   type TaskSchedule,
 } from './logic/week.js';
 
-export type PayoutApplyResult = 'paid' | 'noop' | 'missing' | 'invalid';
+export type PayoutApplyResult = 'paid' | 'empty' | 'noop' | 'missing' | 'invalid';
 
 /**
- * Turns a parent's "confirm weekly pay" request into money, exactly once.
+ * Turns a weekly-pay request (created by the Friday-morning job, or by a parent as a fallback)
+ * into money, exactly once.
  * The amount is always recalculated here from confirmed tasks — never trusted from a phone.
  * Afterwards the period is locked (summaries.paidThrough) so its tasks can't be changed.
  */
@@ -60,8 +61,17 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
 
     const balance = Number(summarySnap.data()?.moneyAgorot ?? 0);
     const paidThrough = (summarySnap.data()?.paidThrough as string | undefined) ?? '';
-    const nextBalance = balance + result.amountAgorot;
+    const nextPaidThrough = end > paidThrough ? end : paidThrough;
+    const days = { daysScheduled: result.scheduledDays, daysCompleted: result.completedDays, daysExcused: result.excusedDays };
 
+    if (result.scheduledDays === 0) {
+      // No chores were scheduled that week: nothing to pay and no "+0 ₪" entry; just close the week.
+      tx.set(summaryRef, { childId, paidThrough: nextPaidThrough, updatedAt: now }, { merge: true });
+      tx.update(payoutRef, { status: 'empty', periodStart: start, periodEnd: end, ...days, amountAgorot: 0, paidAt: now });
+      return 'empty';
+    }
+
+    const nextBalance = balance + result.amountAgorot;
     tx.create(familyRef.collection('moneyEntries').doc(`weekly_${payoutId}`), {
       childId,
       type: 'weekly',
@@ -70,8 +80,7 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
       note: null,
       periodStart: start,
       periodEnd: end,
-      expected: result.expected,
-      completed: result.completed,
+      ...days,
       localDate: friday,
       createdAt: now,
       createdBy: payout.requestedBy ?? null,
@@ -79,20 +88,8 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
       balanceAfter: nextBalance,
       processedAt: now,
     });
-    tx.set(
-      summaryRef,
-      { childId, moneyAgorot: nextBalance, paidThrough: end > paidThrough ? end : paidThrough, updatedAt: now },
-      { merge: true },
-    );
-    tx.update(payoutRef, {
-      status: 'paid',
-      periodStart: start,
-      periodEnd: end,
-      expected: result.expected,
-      completed: result.completed,
-      amountAgorot: result.amountAgorot,
-      paidAt: now,
-    });
+    tx.set(summaryRef, { childId, moneyAgorot: nextBalance, paidThrough: nextPaidThrough, updatedAt: now }, { merge: true });
+    tx.update(payoutRef, { status: 'paid', periodStart: start, periodEnd: end, ...days, amountAgorot: result.amountAgorot, paidAt: now });
     return 'paid';
   });
 }

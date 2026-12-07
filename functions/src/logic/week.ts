@@ -6,8 +6,9 @@
  * Weekdays: 0 = Sunday … 4 = Thursday, 5 = Friday, 6 = Saturday.
  *
  * Household tasks run Sunday–Thursday only. Friday and Saturday are days off (no tasks, no
- * reminders); hearts and sad faces work every day. Friday is pay day: the payment on Friday F
- * covers that week's task days, Sunday (F − 5) through Thursday (F − 1).
+ * reminders); hearts and sad faces work every day. Each fully completed day earns 4 ₪ (a fifth
+ * of the weekly 20 ₪). Friday is pay day: early on Friday F the server pays that week's
+ * earnings, Sunday (F − 5) through Thursday (F − 1), into the child's balance.
  */
 
 export type DateStr = string;
@@ -104,6 +105,17 @@ export function isTaskDue(task: TaskSchedule, date: DateStr): boolean {
   return true;
 }
 
+/**
+ * The last day a deleted chore still counts: yesterday, so it disappears from today on. Days in a
+ * week that is already paid stay as they are (never earlier than the day after paidThrough).
+ */
+export function deleteEndDate(today: DateStr, paidThrough: DateStr): DateStr {
+  const yesterday = addDays(today, -1);
+  if (!paidThrough) return yesterday;
+  const firstOpen = addDays(paidThrough, 1);
+  return yesterday >= firstOpen ? yesterday : firstOpen;
+}
+
 export const doneKey = (date: DateStr, taskId: string) => `${date}_${taskId}`;
 
 export interface PayoutInput {
@@ -114,39 +126,72 @@ export interface PayoutInput {
   excused: ReadonlySet<DateStr>;
   start: DateStr;
   end: DateStr;
+  /** weekly maximum; each of the 5 task days is worth maxAgorot / 5 (20 ₪ → 4 ₪) */
   maxAgorot: number;
 }
 
+export interface DayEarning {
+  date: DateStr;
+  /** chores scheduled for that day (0 → the day can't earn anything) */
+  chores: number;
+  /** chores confirmed as done */
+  done: number;
+  excused: boolean;
+  /** true when every scheduled chore is done, or the day is excused */
+  earned: boolean;
+}
+
 export interface PayoutResult {
-  /** task-days that count (scheduled minus excused) */
-  expected: number;
-  completed: number;
-  /** task-days scheduled in the period, including excused ones */
-  scheduled: number;
+  days: DayEarning[];
+  /** task days in the period that had at least one chore scheduled */
+  scheduledDays: number;
+  /** days earned because all chores were done */
+  completedDays: number;
+  /** days earned because they were excused */
+  excusedDays: number;
   amountAgorot: number;
 }
 
+/** What one fully completed (or excused) day is worth: a fifth of the weekly maximum, in whole agorot. */
+export function dayValue(maxAgorot: number): number {
+  return Math.floor(maxAgorot / TASK_WEEKDAYS.length);
+}
+
 /**
- * Weekly payment = max × completed ÷ expected, rounded to the nearest whole shekel (half up).
- * Excused days are removed from both sides, so they never reduce pay. If every scheduled task
- * day was excused, the child receives the full amount. No scheduled tasks at all → 0.
+ * Daily earnings (decision D75): each Sunday–Thursday day with chores scheduled earns
+ * maxAgorot / 5 (4 ₪) when ALL of that day's chores are done, regardless of how many chores
+ * there are. Excused days count as earned, so they never reduce pay and a fully excused week
+ * pays the full amount. Days with no chores scheduled earn nothing. Partly done days earn 0.
  */
 export function computePayout(input: PayoutInput): PayoutResult {
-  let scheduled = 0;
-  let expected = 0;
-  let completed = 0;
+  const value = dayValue(input.maxAgorot);
+  const days: DayEarning[] = [];
+  let scheduledDays = 0;
+  let completedDays = 0;
+  let excusedDays = 0;
   for (const date of datesBetween(input.start, input.end)) {
-    for (const task of input.tasks) {
-      if (!isTaskDue(task, date)) continue;
-      scheduled += 1;
-      if (input.excused.has(date)) continue;
-      expected += 1;
-      if (input.done.has(doneKey(date, task.id))) completed += 1;
-    }
+    const due = input.tasks.filter((task) => isTaskDue(task, date));
+    if (due.length === 0) continue;
+    scheduledDays += 1;
+    const done = due.filter((task) => input.done.has(doneKey(date, task.id))).length;
+    const excused = input.excused.has(date);
+    const earned = excused || done === due.length;
+    if (excused) excusedDays += 1;
+    else if (earned) completedDays += 1;
+    days.push({ date, chores: due.length, done, excused, earned });
   }
-  if (expected === 0) return { expected, completed, scheduled, amountAgorot: scheduled > 0 ? input.maxAgorot : 0 };
-  const shekels = Math.round(((input.maxAgorot / 100) * completed) / expected + 1e-9);
-  return { expected, completed, scheduled, amountAgorot: shekels * 100 };
+  return { days, scheduledDays, completedDays, excusedDays, amountAgorot: (completedDays + excusedDays) * value };
+}
+
+/**
+ * The Friday whose earnings the app shows as "this week" on `today`:
+ * Sunday–Thursday → this week's Friday. Friday/Saturday → this week's Friday until it has been
+ * paid (paidThrough reached Thursday), then next week's.
+ */
+export function earningsFridayFor(today: DateStr, paidThrough: DateStr): DateStr {
+  if (isTaskWeekday(today)) return payoutFridayFor(today);
+  const friday = lastFridayOnOrBefore(today);
+  return periodForFriday(friday).end <= paidThrough ? addDays(friday, 7) : friday;
 }
 
 // ---------- Reminders ----------

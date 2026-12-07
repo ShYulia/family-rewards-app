@@ -17,7 +17,18 @@ import {
 } from '@react-native-firebase/firestore';
 import { randomUUID } from 'expo-crypto';
 import { useEffect, useState } from 'react';
-import { addDays, DEFAULT_WEEKLY_MAX_AGOROT, doneKey, isTaskWeekday, type TaskSchedule } from '@shared/week';
+import {
+  addDays,
+  computePayout,
+  deleteEndDate,
+  DEFAULT_WEEKLY_MAX_AGOROT,
+  doneKey,
+  earningsFridayFor,
+  isTaskWeekday,
+  periodForFriday,
+  type PayoutResult,
+  type TaskSchedule,
+} from '@shared/week';
 import { israelDate } from './dates';
 import { db } from './firebase';
 
@@ -307,7 +318,11 @@ export interface MoneyEntry {
   balanceAfter: number | null;
   periodStart: string | null;
   periodEnd: string | null;
-  /** weekly pay only: confirmed / expected tasks */
+  /** weekly pay only (since the daily model): earned days out of days with chores */
+  daysScheduled: number | null;
+  daysCompleted: number | null;
+  daysExcused: number | null;
+  /** weekly pay only (older entries, proportional model): confirmed / expected tasks */
   completed: number | null;
   expected: number | null;
   pending: boolean;
@@ -317,10 +332,8 @@ export interface Payout {
   id: string;
   childId: string;
   periodId: string;
-  status: 'paid' | 'invalid' | null;
+  status: 'paid' | 'empty' | 'invalid' | null;
   amountAgorot: number | null;
-  expected: number | null;
-  completed: number | null;
 }
 
 export interface Consequence {
@@ -417,6 +430,9 @@ function toMoneyEntry(snap: DocumentSnapshot<DocumentData>): MoneyEntry {
     balanceAfter: typeof d.balanceAfter === 'number' ? d.balanceAfter : null,
     periodStart: d.periodStart ?? null,
     periodEnd: d.periodEnd ?? null,
+    daysScheduled: typeof d.daysScheduled === 'number' ? d.daysScheduled : null,
+    daysCompleted: typeof d.daysCompleted === 'number' ? d.daysCompleted : null,
+    daysExcused: typeof d.daysExcused === 'number' ? d.daysExcused : null,
     completed: typeof d.completed === 'number' ? d.completed : null,
     expected: typeof d.expected === 'number' ? d.expected : null,
     pending: snap.metadata.hasPendingWrites || d.status == null,
@@ -455,8 +471,6 @@ export function usePayouts(familyId: string, childId: string): Live<Payout[]> {
         periodId: d.periodId,
         status: d.status ?? null,
         amountAgorot: d.amountAgorot ?? null,
-        expected: d.expected ?? null,
-        completed: d.completed ?? null,
       } as Payout;
     },
   );
@@ -593,9 +607,12 @@ function taskDoc(childId: string, fields: TaskFields, order: number, startDate: 
   };
 }
 
-/** A new task counts from today. */
+/**
+ * A new chore counts from tomorrow, so adding one never changes a day that is already under way
+ * (a day the child has already completed stays completed).
+ */
 export function createTask(familyId: string, childId: string, fields: TaskFields, order: number, uid: string) {
-  setDoc(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(childId, fields, order, israelDate(), uid)).catch((err) =>
+  setDoc(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(childId, fields, order, addDays(israelDate(), 1), uid)).catch((err) =>
     console.warn('createTask failed', err),
   );
 }
@@ -612,21 +629,24 @@ export function updateTaskInfo(familyId: string, taskId: string, fields: Omit<Ta
 }
 
 /**
- * A weekday change never rewrites the past: the current task ends today and a new version with
- * the new weekdays starts tomorrow. Both writes happen atomically.
+ * A weekday change (or moving the chore to the other child) never rewrites the past: the current
+ * task ends today and a new version starts tomorrow. Both writes happen atomically.
  */
-export function changeTaskSchedule(familyId: string, task: Task, fields: TaskFields, uid: string) {
+export function changeTaskSchedule(familyId: string, task: Task, fields: TaskFields, uid: string, childId = task.childId, order = task.order) {
   const today = israelDate();
   const batch = writeBatch(db);
   batch.update(doc(db, `${familyPath(familyId)}/tasks/${task.id}`), { endDate: today, updatedBy: uid, updatedAt: serverTimestamp() });
-  batch.set(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(task.childId, fields, task.order, addDays(today, 1), uid));
+  batch.set(doc(db, `${familyPath(familyId)}/tasks/${newEventId()}`), taskDoc(childId, fields, order, addDays(today, 1), uid));
   batch.commit().catch((err) => console.warn('changeTaskSchedule failed', err));
 }
 
-/** Removing a task: it still counts today, and stops from tomorrow. */
-export function endTask(familyId: string, taskId: string, uid: string) {
+/**
+ * Deleting a chore (default chores too): it no longer counts from today. The document is kept
+ * (ended, not removed) so past days, their checkmarks and the money already earned never change.
+ */
+export function endTask(familyId: string, taskId: string, uid: string, paidThrough: string) {
   updateDoc(doc(db, `${familyPath(familyId)}/tasks/${taskId}`), {
-    endDate: israelDate(),
+    endDate: deleteEndDate(israelDate(), paidThrough),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   }).catch((err) => console.warn('endTask failed', err));
@@ -662,4 +682,32 @@ export function setExcusedRange(
   }
   if (count > 0) batch.commit().catch((err) => console.warn('setExcusedRange failed', err));
   return count;
+}
+
+// ---------- This week's earnings (live, computed on the device) ----------
+
+export interface WeekEarnings {
+  /** the Friday these earnings will be paid on */
+  friday: string;
+  start: string;
+  end: string;
+  result: PayoutResult;
+  maxAgorot: number;
+  loading: boolean;
+}
+
+/**
+ * This week's earnings so far: 4 ₪ per fully completed (or excused) Sunday–Thursday day, using
+ * the same shared rule the server pays with on Friday morning. Updates instantly when a parent
+ * ticks a chore (also offline, from the local cache). Pass the child's `paidThrough`.
+ */
+export function useWeekEarnings(familyId: string, childId: string, paidThrough: string): WeekEarnings {
+  const friday = earningsFridayFor(israelDate(), paidThrough);
+  const { start, end } = periodForFriday(friday);
+  const tasks = useTasks(familyId, childId);
+  const done = useDoneRange(familyId, childId, start, end);
+  const excused = useExcusedRange(familyId, childId, start, end);
+  const maxAgorot = useWeeklyMaxAgorot(familyId);
+  const result = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, start, end, maxAgorot });
+  return { friday, start, end, result, maxAgorot, loading: tasks.loading || done.loading || excused.loading };
 }

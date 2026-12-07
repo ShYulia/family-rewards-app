@@ -1,23 +1,17 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { payoutFridayFor, periodForFriday, weekdayOf, FRIDAY } from '@shared/week';
 import { t } from '@/i18n';
-import { addMoneyEntry, useMoneyEntries, useSummary, type MoneyEntry } from '@/lib/data';
-import { israelDate, shortDate } from '@/lib/dates';
+import { addMoneyEntry, useMoneyEntries, useSummary, useWeekEarnings, type MoneyEntry } from '@/lib/data';
+import { shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Coin, Flower } from './Art';
 import { MoneyEntrySheet, type MoneyKind } from './MoneyEntrySheet';
 import { Card, Txt } from './Ui';
+import { WeekEarnings } from './WeekEarnings';
 
-/** The Friday whose payment is next, and the task days it covers (decision Q1: Fri→Thu). */
-export function nextPayment(today = israelDate()) {
-  const friday = weekdayOf(today) === FRIDAY ? today : payoutFridayFor(today);
-  return { friday, ...periodForFriday(friday) };
-}
-
-/** Pocket-money wallet: balance, next payment, history; parents can add entries. */
+/** Pocket-money wallet: available balance, this week's earnings (separately), history; parents can add entries. */
 export function MoneyPanel({
   familyId,
   childId,
@@ -36,20 +30,18 @@ export function MoneyPanel({
   const { data: summary } = useSummary(familyId, childId);
   const entries = useMoneyEntries(familyId, childId).data.filter((e) => parent || e.status === 'applied');
   const [sheet, setSheet] = useState<MoneyKind | null>(null);
-  const next = nextPayment();
+  const earnings = useWeekEarnings(familyId, childId, summary.paidThrough);
 
   return (
     <View style={{ gap: 14 }}>
       <Card style={[styles.balanceCard]}>
         <Coin size={large ? 72 : 56} />
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt color={colors.textSoft} size={large ? 18 : 15}>{parent ? t('balance') : t('childBalance')}</Txt>
+          <Txt color={colors.textSoft} size={large ? 18 : 15}>{parent ? t('balanceTotal') : t('childBalance')}</Txt>
           <Txt weight="bold" size={large ? 44 : 34}>{formatIls(summary.moneyAgorot)}</Txt>
         </View>
       </Card>
-      <Txt size={large ? 16 : 14} color={colors.textSoft}>
-        {t('nextPayout', { date: shortDate(next.friday), start: shortDate(next.start), end: shortDate(next.end) })}
-      </Txt>
+      <WeekEarnings earnings={earnings} child={!parent} large={large} />
 
       {parent && uid ? (
         <View style={styles.actions}>
@@ -101,7 +93,11 @@ function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean
   const subtitle =
     entry.type === 'weekly' && entry.periodStart && entry.periodEnd
       ? t('payoutPeriod', { start: shortDate(entry.periodStart), end: shortDate(entry.periodEnd) }) +
-        (parent && entry.expected != null ? ` · ${entry.completed}/${entry.expected}` : '')
+        (entry.daysScheduled != null
+          ? ` · ${t('daysShort', { done: (entry.daysCompleted ?? 0) + (entry.daysExcused ?? 0), total: entry.daysScheduled })}`
+          : parent && entry.expected != null
+            ? ` · ${entry.completed}/${entry.expected}`
+            : '')
       : `${typeLabel} · ${dayAndTime(entry.localDate, entry.createdAt)}`;
   return (
     <Card style={[styles.entry, rejected && { opacity: 0.55 }]}>

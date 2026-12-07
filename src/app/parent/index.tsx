@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
+import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
-import { Butterfly, Heart } from '@/components/Art';
+import { Butterfly, Flower, Heart } from '@/components/Art';
 import { ChildCard } from '@/components/ChildCard';
 import { ConsequenceBanner, PayoutBanner } from '@/components/ParentBanners';
 import { TextSheet } from '@/components/TextSheet';
@@ -100,6 +101,14 @@ export default function ParentHome() {
             </View>
           ))}
         </View>
+
+        <Pressable onPress={() => router.push('/parent/chores')} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.8 }}>
+          <Card style={styles.choresLink}>
+            <Flower size={28} petal={colors.mint} />
+            <Txt weight="bold" style={{ flex: 1 }}>{t('manageChores')}</Txt>
+            <Txt weight="bold" color={colors.textSoft}>‹</Txt>
+          </Card>
+        </Pressable>
       </Screen>
 
       {last ? (
@@ -134,4 +143,5 @@ const styles = StyleSheet.create({
   banner: { flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.heartSoft, borderRadius: radius.md },
   cards: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   cardWrap: { flexGrow: 1, flexBasis: 320 },
+  choresLink: { flexDirection: 'row', alignItems: 'center', gap: 12 },
 });

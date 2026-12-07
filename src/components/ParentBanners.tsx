@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { addDays, computePayout, lastFridayOnOrBefore, periodForFriday, weekdayOf } from '@shared/week';
+import { addDays, computePayout, lastFridayOnOrBefore, periodForFriday, weekdayOf, type PayoutResult } from '@shared/week';
 import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
 import {
   completeConsequence,
@@ -16,7 +16,7 @@ import {
   type Child,
   type Consequence,
 } from '@/lib/data';
-import { israelDate, shortDate } from '@/lib/dates';
+import { israelDate, israelParts, shortDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Coin, SadFace } from './Art';
@@ -97,13 +97,21 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
 
 // ---------- Friday weekly pay ----------
 
-/** Unpaid Fridays (oldest first) for one child, with a preview of what the server will pay. */
+/** After this hour (Israel time) on Friday, an unpaid week is shown as a fallback. The job runs at 06:00. */
+const FALLBACK_HOUR = 9;
+
+/**
+ * Fallback only: weekly pay normally moves to the balance automatically on Friday at 06:00.
+ * If a week is still unpaid by Friday 09:00 (e.g. the server job didn't run), it appears here
+ * with a "pay now" button. The server recalculates the amount and pays each week only once.
+ */
 export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: string; child: Child }) {
   const today = israelDate();
   const lastFriday = lastFridayOnOrBefore(today);
   const fridays = [addDays(lastFriday, -14), addDays(lastFriday, -7), lastFriday];
   const rangeStart = periodForFriday(fridays[0]).start;
   const rangeEnd = addDays(lastFriday, -1);
+  const overdue = (friday: string) => friday < today || (friday === today && israelParts(new Date()).hour >= FALLBACK_HOUR);
 
   const summary = useSummary(familyId, child.id);
   const tasks = useTasks(familyId, child.id);
@@ -114,27 +122,31 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
   if (summary.loading || tasks.loading || done.loading || excused.loading || payouts.loading) return null;
 
   const rows = fridays
+    .filter(overdue)
     .map((friday) => {
       const period = periodForFriday(friday);
       const request = payouts.data.find((p) => p.periodId === friday);
       const preview = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, ...period, maxAgorot });
       return { friday, period, request, preview };
     })
-    .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status !== 'paid' && r.preview.scheduled > 0);
+    .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status == null && r.preview.scheduledDays > 0);
   if (rows.length === 0) return null;
 
-  function confirm(friday: string, period: { start: string; end: string }, preview: { amountAgorot: number; completed: number; expected: number }) {
+  const earned = (preview: PayoutResult) => preview.completedDays + preview.excusedDays;
+  const allExcused = (preview: PayoutResult) => preview.excusedDays === preview.scheduledDays;
+
+  function confirm(friday: string, period: { start: string; end: string }, preview: PayoutResult) {
     const params = {
       name: child.name,
       amount: formatIls(preview.amountAgorot),
       start: shortDate(period.start),
       end: shortDate(period.end),
-      completed: preview.completed,
-      expected: preview.expected,
+      done: earned(preview),
+      total: preview.scheduledDays,
     };
     Alert.alert(
       t('confirmPayoutTitle'),
-      preview.expected === 0 ? t('confirmPayoutBodyExcused', params) : t('confirmPayoutBody', params),
+      allExcused(preview) ? t('confirmPayoutBodyExcused', params) : t('confirmPayoutBody', params),
       [
         { text: t('cancel'), style: 'cancel' },
         { text: t('confirmPayout'), onPress: () => requestPayout(familyId, child.id, friday, uid) },
@@ -146,15 +158,18 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
     <Card style={styles.payout}>
       <View style={styles.row}>
         <Coin size={34} />
-        <Txt weight="bold" size={16}>{t('payoutsTitle')}</Txt>
+        <View style={{ flex: 1 }}>
+          <Txt weight="bold" size={16}>{t('payoutsTitle')}</Txt>
+          <Txt size={13} color={colors.textSoft}>{t('payoutFallbackNote')}</Txt>
+        </View>
       </View>
       {rows.map(({ friday, period, request, preview }) => (
         <View key={friday} style={styles.payoutRow}>
           <View style={{ flex: 1 }}>
             <Txt weight="medium">
-              {preview.expected === 0
+              {allExcused(preview)
                 ? t('payoutAllExcused', { name: child.name, amount: formatIls(preview.amountAgorot) })
-                : t('payoutLine', { name: child.name, completed: preview.completed, expected: preview.expected, amount: formatIls(preview.amountAgorot) })}
+                : t('payoutLine', { name: child.name, done: earned(preview), total: preview.scheduledDays, amount: formatIls(preview.amountAgorot) })}
             </Txt>
             <Txt size={13} color={colors.textSoft}>{t('payoutPeriod', { start: shortDate(period.start), end: shortDate(period.end) })}</Txt>
           </View>

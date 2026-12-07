@@ -6,6 +6,7 @@ import { gardenExtras, GARDEN_HEIGHT, GARDEN_WIDTH, layoutGarden, type FlowerSpo
 import { gardenThemes } from '@/theme';
 import { GardenFlower, type WingColors } from './art';
 import { FlyingButterfly, type FlightStop } from './Butterflies';
+import { Dragonfly } from './Dragonfly';
 import { FairyBackdrop, FairyForeground, FairyLife } from './FairyScene';
 import { SparkleBurst } from './motion';
 import { SunnyBackdrop, SunnyForeground, SunnyLife } from './SunnyScene';
@@ -182,6 +183,7 @@ export function GardenScene({
 
         {kind === 'fairy' ? <FairyForeground /> : <SunnyForeground />}
         {kind === 'fairy' ? <FairyLife tier1={extras.tier1} motion={motion} /> : <SunnyLife tier2={extras.tier2} tier3={extras.tier3} motion={motion} />}
+        {kind === 'fairy' ? <Dragonfly motion={motion} /> : null}
 
         {FLIGHTS[kind].map((flight, i) => (
           <FlyingButterfly

@@ -117,6 +117,12 @@ service cloud.firestore {
       return validLocalDate(value) && dateOf(value) >= request.time - duration.value(22, 'h');
     }
 
+    // "Yesterday or later" in Israel time (same tolerance idea as notInPast). Used to end a chore
+    // so it no longer counts from today; days up to the end date keep it.
+    function notBeforeYesterday(value) {
+      return validLocalDate(value) && dateOf(value) >= request.time - duration.value(46, 'h');
+    }
+
     function validTaskFields(data) {
       return data.title is string && data.title.size() > 0 && data.title.size() <= 80
         && (!('time' in data) || data.time == null || (data.time is string && data.time.size() <= 60))
@@ -140,7 +146,8 @@ service cloud.firestore {
         && stamped(data, 'createdBy', 'createdAt');
     }
 
-    // A parent edits a task's name, label or reminder time, or ends it (once, today or later).
+    // A parent edits a task's name, label or reminder time, or ends it (once). Ending it as of
+    // yesterday removes it from today on ("delete"); ending it today keeps it for today.
     // Weekdays and dates can't be edited in place; a schedule change ends the task and adds a new one.
     function validTaskEdit(familyId) {
       let data = request.resource.data;
@@ -149,7 +156,7 @@ service cloud.firestore {
         && validTaskFields(data)
         && (!changed.hasAny(['endDate'])
           || (resource.data.get('endDate', null) == null
-            && notInPast(data.endDate)
+            && notBeforeYesterday(data.endDate)
             && data.endDate > paidThrough(familyId, resource.data.childId)))
         && stamped(data, 'updatedBy', 'updatedAt');
     }

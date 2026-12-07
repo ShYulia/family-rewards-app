@@ -84,7 +84,7 @@ export default function ChildHistory() {
 
         {section === 'money' ? <MoneyPanel familyId={familyId} childId={child.id} childName={child.name} parent uid={uid} /> : null}
 
-        {section === 'tasks' ? <TaskManager familyId={familyId} childId={child.id} childName={child.name} uid={uid} /> : null}
+        {section === 'tasks' ? <TaskManager familyId={familyId} childId={child.id} childName={child.name} uid={uid} kids={children.data} /> : null}
 
         {section === 'history' ? (
           <>

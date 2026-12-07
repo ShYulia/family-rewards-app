@@ -10,8 +10,9 @@
  *   - creates the four Auth accounts if missing (prints generated passwords ONCE)
  *   - sets custom claims { familyId, role, childId } — the basis of all security rules
  *   - writes members, children, settings and empty summaries (never resets existing balances)
- *   - creates the initial household tasks (Sunday–Thursday) ONLY if they don't exist yet.
- *     After that, parents manage tasks in the app; re-running this script never changes them.
+ *   - creates the default household chores (Sunday–Thursday) ONLY for a child who has no chores
+ *     at all yet. After that, parents manage chores in the app (add, edit, move, delete);
+ *     re-running this script never changes or re-adds them.
  *
  * Flags:
  *   --project <id>       Firebase project id (required unless GCLOUD_PROJECT is set)
@@ -176,8 +177,18 @@ async function main() {
 
   const today = israelToday();
   const skippedTasks: string[] = [];
+  // A child who already has any chore (even an ended one) is managed in the app: don't touch.
+  const childHasTasks = new Map<string, boolean>();
+  for (const child of config.children) {
+    const existing = await familyRef.collection('tasks').where('childId', '==', child.id).limit(1).get();
+    childHasTasks.set(child.id, !existing.empty);
+  }
   for (const [order, task] of (config.tasks ?? []).entries()) {
     const taskRef = familyRef.collection('tasks').doc(task.id);
+    if (childHasTasks.get(task.childId)) {
+      skippedTasks.push(task.id);
+      continue;
+    }
     const created = await db.runTransaction(async (tx) => {
       if ((await tx.get(taskRef)).exists) return false; // managed in the app from now on
       tx.create(taskRef, {
@@ -196,7 +207,7 @@ async function main() {
     });
     if (!created) skippedTasks.push(task.id);
   }
-  if (skippedTasks.length) console.log(`Tasks already exist (left unchanged, edit them in the app): ${skippedTasks.join(', ')}`);
+  if (skippedTasks.length) console.log(`Chores are already set up (left unchanged, manage them in the app): ${skippedTasks.join(', ')}`);
 
   console.log(`\nFamily "${config.familyId}" is set up in project ${project}.`);
   if (newPasswords.length) {

@@ -3,10 +3,12 @@ import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
+import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { applyHeart } from './applyHeart.js';
 import { applyMoneyEntry } from './applyMoneyEntry.js';
 import { applyPayout } from './applyPayout.js';
 import { applySadEvent } from './applySadEvent.js';
+import { runFridayPayouts } from './fridayPayouts.js';
 
 initializeApp();
 
@@ -51,7 +53,7 @@ export const onMoneyEntryWritten = onDocumentWritten(
   },
 );
 
-/** A parent's weekly-pay confirmation → calculated payment, credited once, period locked. */
+/** A weekly-pay request (Friday job or a parent's fallback) → calculated payment, credited once, period locked. */
 export const onPayoutWritten = onDocumentWritten(
   { document: 'families/{familyId}/weeklyPayouts/{payoutId}', retry: true },
   async (event) => {
@@ -59,5 +61,18 @@ export const onPayoutWritten = onDocumentWritten(
     const { familyId, payoutId } = event.params;
     const result = await applyPayout(getFirestore(), familyId, payoutId);
     if (result !== 'noop') logger.info('weekly payout processed', { familyId, payoutId, result });
+  },
+);
+
+/**
+ * Every Friday at 06:00 Israel time: pays each child's Sunday–Thursday earnings (4 ₪ per
+ * completed or excused day) into her balance. Idempotent, so retries and manual runs are safe.
+ */
+export const fridayPayouts = onSchedule(
+  { schedule: '0 6 * * 5', timeZone: 'Asia/Jerusalem', retryCount: 3 },
+  async () => {
+    const results = await runFridayPayouts(getFirestore());
+    const done = results.filter((r) => r.result !== 'noop' && r.result !== 'already-locked');
+    logger.info('friday payouts', { processed: done.length, results: done });
   },
 );

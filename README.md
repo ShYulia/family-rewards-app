@@ -2,7 +2,7 @@
 
 A private Android app for our family:
 - **Hearts:** parents tap ❤️ to recognise good moments. Each child sees her own heart garden on her tablet, and every 20 hearts earns the right to choose an activity for the whole family.
-- **Tasks and pocket money:** household tasks (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off) earn up to **20 ₪ a week, paid on Friday**. A weekly calendar shows each day. Parents edit tasks and excuse holidays in the app. The tablets remind the girls at each task's reminder time.
+- **Chores and pocket money:** household chores (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off). Each day with all chores done earns **4 ₪** (up to **20 ₪ a week**); the running weekly total is shown live, and it **moves to the balance automatically every Friday morning**. A weekly calendar shows each day. Parents add, edit, assign and delete chores and excuse holidays in the app. The tablets remind the girls at each chore's reminder time.
 - **Sad faces:** parents record 😢 privately. **Three 😢 in a week mean one tablet-free day**, visible to parents only.
 
 <p>
@@ -24,16 +24,18 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | Phase | Scope | State |
 |---|---|---|
 | 1 | Setup, Firebase, auth and security rules, parent hearts and 😢, child heart progress, automatic 20-heart rewards | ✅ Code complete, tested locally |
-| 2 | Weekly calendar; binary tasks Sunday–Thursday; Friday pocket money; excused days and ranges (one or both children); task editing in the app; money ledger and purchases; per-task tablet reminders; weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally (116 backend + 8 app tests, lint clean) · ⏳ **real-device test next** |
+| 2 | Weekly calendar; binary tasks Sunday–Thursday; Friday pocket money; excused days and ranges (one or both children); task editing in the app; money ledger and purchases; per-task tablet reminders; weekly 😢 count and tablet-free-day consequence | ✅ Code complete, tested locally · deployed 28 Nov · ⏳ **real-device test** |
+| — | Children's storybook gardens (brought forward from Phase 3) | ✅ Code complete, tested locally |
+| — | **Improvements after first use (7 Dec):** 4 ₪ per completed day with live weekly earnings, automatic Friday transfer, chore management (add/edit/assign/delete), Naomi's two chores, a dragonfly in Naomi's garden | ✅ Code complete, tested locally (135 backend + 22 app tests, lint clean) · ⏳ **deploy + migration + new APK: [SETUP_GUIDE §15.1](SETUP_GUIDE.md#151-update-of-7-december-2026-daily-4--automatic-friday-transfer-chore-management-naomis-two-chores-dragonfly)** |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
-> ⚠️ **Nothing has been deployed to Firebase or run on a real device yet.** What's verified and what isn't is listed in
-> [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md#not-verified-yet-honest-list).
+> The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
+> What's verified and what isn't is listed in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md#not-verified-yet-honest-list).
 
 ### Next steps (in this order)
 
-1. **Firebase setup**, by hand or with Claude Code and the official Firebase MCP server: [SETUP_GUIDE.md](SETUP_GUIDE.md) Parts 5–10 and 5A.
-2. **APK installation** on the two phones and two tablets: SETUP_GUIDE Parts 11–13.
+1. ~~Firebase setup and first APK~~ ✅ (SETUP_GUIDE Parts 5–13).
+2. **Deploy the 7 December update, split Naomi's chore, install the new APK:** SETUP_GUIDE §15.1.
 3. **Real-device testing**: SETUP_GUIDE Part 14.
 4. **Phase 3**, only after the family explicitly approves Phase 2.
 
@@ -67,7 +69,7 @@ git pull
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 116 passed
+npm test                           # expect: 135 passed
 cd ..
 claude
 ```
@@ -101,7 +103,7 @@ npm run lint                   # ESLint — no problems expected
 cd functions
 npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
-npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 116
+npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 135
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
 npm.cmd run bootstrap -- --project <id>  # create the four accounts and the first tasks (safe to re-run)
 

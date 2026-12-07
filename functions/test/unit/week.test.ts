@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   computePayout,
+  deleteEndDate,
   datesBetween,
+  dayValue,
+  earningsFridayFor,
   doneKey,
   isTaskDue,
   isTimeStr,
@@ -81,56 +84,71 @@ describe('task schedule', () => {
   });
 });
 
-describe('computePayout', () => {
+describe('computePayout (4 ₪ per fully completed day)', () => {
   const period = periodForFriday('2026-11-27');
-  const all = (tasks: TaskSchedule[]) => new Set(WEEK.flatMap((d) => tasks.map((t) => doneKey(d, t.id))));
+  const both = [arbelDishwasher, arbelPlayroom];
+  const doneOn = (days: string[], tasks: TaskSchedule[]) => new Set(days.flatMap((d) => tasks.map((t) => doneKey(d, t.id))));
   const pay = (tasks: TaskSchedule[], done: Set<string>, excused: string[] = []) =>
     computePayout({ tasks, done, excused: new Set(excused), ...period, maxAgorot: 2000 });
 
-  it('expects 10 tasks for Arbel and 5 for Naomi in a full week', () => {
-    expect(pay([arbelDishwasher, arbelPlayroom], new Set())).toEqual({ expected: 10, completed: 0, scheduled: 10, amountAgorot: 0 });
-    expect(pay([naomiRooms], new Set())).toEqual({ expected: 5, completed: 0, scheduled: 5, amountAgorot: 0 });
+  it('is worth 4 ₪ a day with a 20 ₪ weekly maximum', () => {
+    expect(dayValue(2000)).toBe(400);
   });
 
-  it('pays the full 20 ILS for a complete week regardless of task count', () => {
-    expect(pay([naomiRooms], all([naomiRooms])).amountAgorot).toBe(2000);
-    expect(pay([arbelDishwasher, arbelPlayroom], all([arbelDishwasher, arbelPlayroom])).amountAgorot).toBe(2000);
+  it('accumulates 4, 8, 12, 16, 20 ₪ as each day is completed (the family’s example)', () => {
+    const totals = WEEK.map((_, i) => pay([naomiRooms], doneOn(WEEK.slice(0, i + 1), [naomiRooms])).amountAgorot);
+    expect(totals).toEqual([400, 800, 1200, 1600, 2000]);
   });
 
-  it('pays proportionally, rounded to whole shekels', () => {
-    const arbel = all([arbelDishwasher, arbelPlayroom]);
-    arbel.delete(doneKey('2026-11-24', 'arbel-playroom')); // 9 / 10 → 18
-    expect(pay([arbelDishwasher, arbelPlayroom], arbel)).toMatchObject({ expected: 10, completed: 9, amountAgorot: 1800 });
-    const naomi = all([naomiRooms]);
-    naomi.delete(doneKey('2026-11-23', 'naomi-rooms')); // 4 / 5 → 16
-    expect(pay([naomiRooms], naomi)).toMatchObject({ expected: 5, completed: 4, amountAgorot: 1600 });
+  it('needs every chore of a day done; more chores never raise the daily value', () => {
+    const r = pay(both, doneOn(WEEK, both));
+    expect(r).toMatchObject({ scheduledDays: 5, completedDays: 5, amountAgorot: 2000 });
+    const partial = doneOn(WEEK, both);
+    partial.delete(doneKey('2026-11-24', 'arbel-playroom')); // Tuesday only half done → 0 for that day
+    expect(pay(both, partial)).toMatchObject({ completedDays: 4, amountAgorot: 1600 });
+    const tuesday = pay(both, partial).days.find((d) => d.date === '2026-11-24');
+    expect(tuesday).toEqual({ date: '2026-11-24', chores: 2, done: 1, excused: false, earned: false });
   });
 
-  it('removes excused days so they never reduce pay', () => {
-    const done = all([naomiRooms]);
-    done.delete(doneKey('2026-11-23', 'naomi-rooms'));
-    expect(pay([naomiRooms], done, ['2026-11-23'])).toEqual({ expected: 4, completed: 4, scheduled: 5, amountAgorot: 2000 });
+  it('counts excused days as earned, so they never reduce pay', () => {
+    expect(pay([naomiRooms], doneOn(['2026-11-22', '2026-11-24'], [naomiRooms]), ['2026-11-23'])).toMatchObject({
+      completedDays: 2,
+      excusedDays: 1,
+      amountAgorot: 1200,
+    });
   });
 
-  it('pays the full amount when the entire week is excused', () => {
-    expect(pay([naomiRooms], new Set(), WEEK)).toEqual({ expected: 0, completed: 0, scheduled: 5, amountAgorot: 2000 });
+  it('pays the full 20 ₪ when the entire week is excused', () => {
+    expect(pay([naomiRooms], new Set(), WEEK)).toMatchObject({ scheduledDays: 5, excusedDays: 5, amountAgorot: 2000 });
   });
 
-  it('pays nothing when no tasks were scheduled at all', () => {
-    expect(pay([{ ...naomiRooms, startDate: '2026-12-01' }], new Set())).toEqual({ expected: 0, completed: 0, scheduled: 0, amountAgorot: 0 });
+  it('earns nothing on days without chores, even if excused', () => {
+    const sunTue = { ...naomiRooms, days: [0, 2] };
+    expect(pay([sunTue], doneOn(WEEK, [sunTue]), ['2026-11-23'])).toMatchObject({ scheduledDays: 2, completedDays: 2, excusedDays: 0, amountAgorot: 800 });
+    expect(pay([{ ...naomiRooms, startDate: '2026-12-01' }], new Set())).toMatchObject({ scheduledDays: 0, amountAgorot: 0 });
   });
 
-  it('rounds half up', () => {
-    // 1 of 8 expected with a 20 ILS max = 2.5 → 3
-    const fourDays: TaskSchedule = { ...naomiRooms, days: [0, 1, 2, 3] };
-    const tasks = [fourDays, { ...fourDays, id: 'second' }];
-    expect(pay(tasks, new Set([doneKey('2026-11-22', 'naomi-rooms')]))).toMatchObject({ expected: 8, completed: 1, amountAgorot: 300 });
+  it('ignores Friday/Saturday marks and days outside a chore’s dates (edits never change the past)', () => {
+    const oldVersion = { ...naomiRooms, endDate: '2026-11-24' };
+    const newVersion: TaskSchedule = { ...naomiRooms, id: 'v2', days: [4], startDate: '2026-11-25' };
+    const done = doneOn(['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-27'], [oldVersion]);
+    done.add(doneKey('2026-11-26', 'v2'));
+    // Sun–Tue (old version) + Thu (new version) = 4 days; Wednesday has no chore
+    expect(pay([oldVersion, newVersion], done)).toMatchObject({ scheduledDays: 4, completedDays: 4, amountAgorot: 1600 });
+  });
+});
+
+describe('earningsFridayFor (which week the app calls "this week")', () => {
+  it('Sunday–Thursday: this week’s Friday', () => {
+    expect(earningsFridayFor('2026-11-22', '')).toBe('2026-11-27');
+    expect(earningsFridayFor('2026-11-26', '2026-11-19')).toBe('2026-11-27');
   });
 
-  it('ignores done marks on Friday/Saturday and days outside the task’s dates', () => {
-    const late = { ...naomiRooms, startDate: '2026-11-25' }; // Wed + Thu only
-    const done = new Set([doneKey('2026-11-25', 'naomi-rooms'), doneKey('2026-11-27', 'naomi-rooms'), doneKey('2026-11-22', 'naomi-rooms')]);
-    expect(pay([late], done)).toMatchObject({ expected: 2, completed: 1, amountAgorot: 1000 });
+  it('Friday/Saturday: the week just ended until it is paid, then next week', () => {
+    expect(earningsFridayFor('2026-11-27', '2026-11-19')).toBe('2026-11-27');
+    expect(earningsFridayFor('2026-11-27', '2026-11-26')).toBe('2026-12-04');
+    expect(earningsFridayFor('2026-11-28', '2026-11-26')).toBe('2026-12-04');
+    expect(earningsFridayFor('2026-11-28', '2026-11-19')).toBe('2026-11-27');
   });
 });
 
@@ -164,5 +182,17 @@ describe('planReminders', () => {
     const newVersion = { ...playroom, id: 'v2', days: [2], startDate: '2026-11-24', reminderTime: '20:00' };
     const plan = planReminders([oldVersion, newVersion], new Set(), '2026-11-22', 5);
     expect(plan.map((r) => `${r.date} ${r.time}`)).toEqual(['2026-11-22 19:30', '2026-11-23 19:30', '2026-11-24 20:00']);
+  });
+});
+
+describe('deleteEndDate', () => {
+  it('ends a deleted chore yesterday, so it is gone from today on', () => {
+    expect(deleteEndDate('2026-12-08', '2026-12-03')).toBe('2026-12-07');
+    expect(deleteEndDate('2026-12-08', '')).toBe('2026-12-07');
+  });
+
+  it('never ends it inside a paid week', () => {
+    // Friday morning after the payout: yesterday (Thursday) is already paid.
+    expect(deleteEndDate('2026-12-11', '2026-12-10')).toBe('2026-12-11');
   });
 });

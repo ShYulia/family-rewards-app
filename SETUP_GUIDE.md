@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 116 passed
+npm test                           # expect: 135 passed
 cd ..
 claude
 ```
@@ -41,10 +41,11 @@ claude
 
 ### The road ahead (in this order)
 
-1. **Firebase setup:** Parts 5–10, done by hand or **with Claude Code and the official Firebase MCP server** (Part 5A).
-2. **APK installation** on the two phones and two tablets: Parts 11–13.
-3. **Real-device testing:** Part 14.
-4. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
+1. ~~**Firebase setup:** Parts 5–10~~ ✅ done 28 November 2026.
+2. ~~**APK installation** on the two phones and two tablets: Parts 11–13~~ ✅ done.
+3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, dragonfly): **§15.1**.
+4. **Real-device testing:** Part 14.
+5. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
 
 | Part | What | Needed for |
 |---|---|---|
@@ -155,7 +156,7 @@ npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 116 passed
+npm test                # downloads the Firestore emulator the first time, then: 135 passed
 cd ..
 ```
 
@@ -163,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **116 passed**, your PC is ready for development.
+If you get **135 passed**, your PC is ready for development.
 
 ---
 
@@ -330,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 116 passed
+npm test                               # optional but recommended: 135 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -338,12 +339,14 @@ cd ..
 What happens and what to answer:
 - The first deploy **enables Google Cloud APIs** (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Cloud Run…). If asked, answer **Yes**. It takes **5–15 minutes**.
 - If asked about an **Artifact Registry clean-up policy**, accept the suggested default. It deletes old function images so storage stays free.
-- **Four functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onMoneyEntryWritten`, `onPayoutWritten`.
+- **Five functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onMoneyEntryWritten`, `onPayoutWritten`,
+  and the scheduled **`fridayPayouts`** (every Friday 06:00 Israel time: moves each child's weekly earnings to the balance, once).
+  The scheduled one uses **Cloud Scheduler**; if the deploy asks to enable the Cloud Scheduler API, answer **Yes**. One job; it's within the free tier.
 - **If the first deploy fails** with an Eventarc, "permission denied" or "service agent" error, wait **5–10 minutes** and run the same deploy command again.
   This is normal for brand-new projects.
 - **Indexes** keep building for a few minutes after the deploy. Firebase console → Firestore → **Indexes**: wait until all **9** show "Enabled".
 
-Check: Firebase console → **Functions** lists the four functions; Firestore → **Rules** shows the project's rules (not the default ones).
+Check: Firebase console → **Functions** lists the five functions; Firestore → **Rules** shows the project's rules (not the default ones).
 
 ---
 
@@ -361,8 +364,8 @@ notepad scripts\family.local.json
   - Tablet emails can be invented but must look like emails, for example `arbel.tablet@<your-domain>`. They never receive mail.
   - Every email must be different.
 - `tasks`: the **first** tasks, created only once.
-  - The template has Arbel's dishwasher task and playroom task (reminder 19:30), and Naomi's one combined living-room-and-bedroom task (reminder 19:30), all Sunday–Thursday.
-  - Afterwards you manage tasks **in the app** (child → **משימות** / Tasks tab). Re-running the script never changes existing tasks.
+  - The template has Arbel's dishwasher task and playroom task (reminder 19:30), and Naomi's two tasks, living room and bedroom (reminder 19:30 each), all Sunday–Thursday.
+  - They're created only for a child who has **no** tasks yet. Afterwards you manage chores **in the app** ("ניהול משימות הבית" on the parent home). Re-running the script never changes, re-adds or duplicates chores.
 
 ### 10.2 Give the script admin access (no key files)
 ```powershell
@@ -483,38 +486,44 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 13. ☐ **Excuse one day:** "פטור ליום הזה" (excuse this day) → lavender flower; tap again to cancel.
 14. ☐ **Excuse a range for both girls:** "פטור לכמה ימים…" (excuse several days) → **שתי הבנות** (both girls) → pick an end date → **Save**. Both children's calendars show lavender flowers on the weekdays in the range.
 
-### 14.4 Task editing (no rebuild needed)
-15. ☐ Child → **משימות** (Tasks) → tap a task → change the **name** or **reminder time** → Save. The new name shows immediately on the phone and tablet.
-16. ☐ Change the task's **weekdays** → Save. The list shows the new version "מתחילה ב-…" ("starts on …") tomorrow. Today and past days, and any paid week, are unchanged.
-17. ☐ **Add a task** with a reminder a few minutes from now (on a Sunday–Thursday), keep the tablet's app open for a moment, then close it. The reminder arrives on time.
-18. ☐ **Remove** a task → it still shows today and is gone from tomorrow.
+### 14.4 Chore management (no rebuild needed)
+15. ☐ Parent home → **ניהול משימות הבית** (manage household chores) → both girls' chores are listed; Naomi has **two**: "לסדר את הסלון" and "לסדר את חדר השינה", each with its own checkbox on the card and the tablet.
+16. ☐ Tap a chore → change the **name** or **reminder time** → Save. The new name shows immediately on the phone, the other phone and the tablet.
+17. ☐ Change the chore's **weekdays** → Save. The list shows "מתחילה ב-…" ("starts on …") tomorrow. Today, past days and any paid week are unchanged.
+18. ☐ **Add a chore** → it shows "starts tomorrow"; today's earnings don't change. *(Reminder check: set its reminder a few minutes after a time tomorrow and keep the tablet's app open for a moment that day.)*
+19. ☐ **Move** a chore to the other girl ("של מי המשימה?") → from tomorrow it's on her list; today it stays where it was.
+20. ☐ **Delete** a chore (also a default one) → it disappears from today on, on all devices. Open an earlier day in the calendar: it's still there with its checkmark, and the week's earnings for earlier days are unchanged.
+21. ☐ On a tablet, there is no way to edit or tick chores (read-only).
 
 ### 14.5 Pocket money and Friday pay
-19. ☐ Money tab: bonus 10, then purchase 4 with a description → the balance goes up by 10 and down by 4 on the phone and on the tablet's **הכסף שלי** (My money).
-20. ☐ A purchase bigger than the balance → kept but marked **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change; the tablet doesn't show it.
-21. ☐ **On Friday:** the banner "תשלום שבועי לאישור" (weekly pay to confirm) shows "X/Y tasks ← N ₪" for Sunday–Thursday. Confirm → the amount appears in both histories, and the banner disappears.
-22. ☐ After paying, try to change a task in that week → "השבוע הזה כבר שולם, ולכן נעול" (this week was already paid, so it's locked).
-23. ☐ A fully excused week (for example a test child's whole Sunday–Thursday) → Friday shows "כל הימים פטורים ← 20 ₪" ("all days excused ← 20 ₪").
+22. ☐ Money tab: bonus 10, then purchase 4 with a description → the balance goes up by 10 and down by 4 on the phone and on the tablet's **הכסף שלי** (My money).
+23. ☐ A purchase bigger than the balance → kept but marked **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change; the tablet doesn't show it.
+24. ☐ **Daily earnings:** on Sunday tick all of a girl's chores → her card shows "השבוע: 4 ₪ / 20 ₪" and a ✓ on א׳, **immediately**, also on the other phone and on her tablet ("הרווחת השבוע"). Tick only one of Naomi's two chores on a day → that day doesn't count yet. The balance does **not** change during the week.
+25. ☐ **Friday morning (after 06:00):** without pressing anything, each girl's balance went up by that week's earnings (4 ₪ per completed day); the history shows "Weekly pay" with "X/5 days" and the dates; "this week" starts again at 0. Open the app a few times: it's never added twice.
+26. ☐ After the transfer, try to change a chore in that week → "השבוע הזה כבר שולם, ולכן נעול" (this week was already paid, so it's locked).
+27. ☐ A fully excused week → Friday transfers **20 ₪**.
+28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
 
 ### 14.6 Sad faces and the tablet-free day
-24. ☐ Three 😢 for one child in one week → both phones show "… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("… has reached 3 sad faces. One tablet-free day is due."); the card shows "😢 השבוע: 3" ("😢 this week: 3") and "Last 😢: …".
-25. ☐ Pick a day in the banner. On that day "התקיים ✓" (took place) appears → tap → the banner disappears. Hearts and money are unchanged.
-26. ☐ Three 😢 again, then remove one in History → the not-yet-completed consequence disappears automatically.
+29. ☐ Three 😢 for one child in one week → both phones show "… הגיעה ל-3 פרצופים עצובים. מגיע יום אחד בלי טאבלט." ("… has reached 3 sad faces. One tablet-free day is due."); the card shows "😢 השבוע: 3" ("😢 this week: 3") and "Last 😢: …".
+30. ☐ Pick a day in the banner. On that day "התקיים ✓" (took place) appears → tap → the banner disappears. Hearts and money are unchanged.
+31. ☐ Three 😢 again, then remove one in History → the not-yet-completed consequence disappears automatically.
 
 ### 14.7 Reminders
-27. ☐ On a Sunday–Thursday at the reminder time, each tablet shows "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋") with the room name and a sound, **even in airplane mode**.
-28. ☐ No reminder on **Friday**, **Saturday** or an **excused day**.
+32. ☐ On a Sunday–Thursday at the reminder time, each tablet shows "הגיע הזמן לבדוק שהכול מסודר! 🦋" ("Time to check that everything is tidy! 🦋") with the room name and a sound, **even in airplane mode**.
+33. ☐ No reminder on **Friday**, **Saturday** or an **excused day**.
 
 ### 14.8 The children's gardens and celebrations
-29. ☐ Naomi's tablet shows the **pink-and-purple fairy garden**; Arbel's shows the **yellow-and-red sunny garden**. Parent phones look as before.
-30. ☐ Count the flowers with a heart in the middle: the number matches "X מתוך 20" on the sign. Spots without a heart are green buds.
-31. ☐ Award a heart while the tablet shows the garden: **one** flower grows and blooms with a sparkle and a bubble with the note; then it stays still. All other flowers never move.
-32. ☐ Award a heart while the tablet is closed, then open the app: that flower blooms once. Reopening or switching tabs doesn't replay it.
-33. ☐ Two butterflies fly across each garden, sometimes landing on a flower. Tapping one makes it dart away.
-34. ☐ Tap the extras: Naomi: fairy door, toadstool, pond. Arbel: sun, swing, birdhouse.
-35. ☐ At 5, 10 and 15 hearts the extras appear (Naomi: fairy lights, lotus, rainbow · Arbel: flags, bees, kite).
-36. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
-37. ☐ The screen feels calm, nothing stutters, and text is easy to read. *(Optional)* With Settings → Accessibility → **Remove animations** on, the garden is still.
+34. ☐ Naomi's tablet shows the **pink-and-purple fairy garden**; Arbel's shows the **yellow-and-red sunny garden**. Parent phones look as before.
+35. ☐ Count the flowers with a heart in the middle: the number matches "X מתוך 20" on the sign. Spots without a heart are green buds.
+36. ☐ Award a heart while the tablet shows the garden: **one** flower grows and blooms with a sparkle and a bubble with the note; then it stays still. All other flowers never move.
+37. ☐ Award a heart while the tablet is closed, then open the app: that flower blooms once. Reopening or switching tabs doesn't replay it.
+38. ☐ Two butterflies fly across each garden, sometimes landing on a flower. Tapping one makes it dart away.
+38a. ☐ **Naomi's dragonfly:** a small dragonfly with shimmering, see-through colourful wings hovers by the pond, darts to nearby spots and sometimes flies further and comes back. Tapping it makes it zip away. It doesn't cover the flowers' hearts for long and the garden still feels calm.
+39. ☐ Tap the extras: Naomi: fairy door, toadstool, pond. Arbel: sun, swing, birdhouse.
+40. ☐ At 5, 10 and 15 hearts the extras appear (Naomi: fairy lights, lotus, rainbow · Arbel: flags, bees, kite).
+41. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
+42. ☐ The screen feels calm, nothing stutters, and text is easy to read. *(Optional)* With Settings → Accessibility → **Remove animations** on, the garden is still.
 
 **Reset test data before real use** (optional): Firebase console → Firestore → `families/our-family` → delete the documents in
 `hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`.
@@ -527,8 +536,44 @@ Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `
 
 - **App change:** build again (Part 12, step 4) and install the new `.apk` over the old one. The data stays in the cloud, and nobody signs in again.
 - **Rules or functions change:** deploy again (Part 9).
-- **Tasks, reminder times, excused days:** change them in the app. No rebuild.
+- **Chores, reminder times, excused days:** change them in the app. No rebuild.
 - *(Optional)* live development: build once with `--profile development`, install it on one device, then run `npx expo start --dev-client` on the PC (same Wi-Fi).
+
+### 15.1 Update of 7 December 2026 (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, dragonfly)
+
+This update changes the **security rules**, the **functions** (a new scheduled one) and the **app**. Do these steps in order, on a weekday evening
+or any day except Friday morning:
+
+1. **Get the code and test it**
+   ```powershell
+   cd C:\dev\family-rewards-app
+   git pull
+   npm ci
+   cd functions
+   npm ci
+   npm test                               # expect: 135 passed
+   ```
+2. **Deploy rules and functions** (still in `functions`):
+   ```powershell
+   npx firebase deploy --only firestore:rules,functions
+   ```
+   Answer **Yes** if asked to enable the Cloud Scheduler API. Check Firebase console → **Functions**: five functions, including `fridayPayouts`.
+3. **Split Naomi's chore** (needs the admin login from §10.2; it's still valid if you ran the bootstrap on this PC):
+   ```powershell
+   npm.cmd run split-naomi-chore -- --project YOUR-PROJECT-ID --family our-family            # dry run: shows what it will do
+   npm.cmd run split-naomi-chore -- --project YOUR-PROJECT-ID --family our-family --apply    # does it
+   cd ..
+   ```
+   - The old combined chore still counts **today** (its checkmark stays); the two new chores start **tomorrow** with the same weekdays and 19:30 reminder.
+   - Running it again is safe ("Already split").
+   - If it says the chore wasn't found, it lists Naomi's chores; run it again with `--task <id>` for the combined one.
+   - *Alternative without the script:* in the new app, add the two chores and delete the combined one ("ניהול משימות הבית").
+4. **Build and install the new APK** (Part 12, step 4), and install it over the old one on all four devices. Nobody signs in again.
+   This APK also brings the children's gardens (the first APK was built before them).
+5. **Check:** SETUP_GUIDE §14.4, §14.5 and the dragonfly in §14.8. **The first automatic transfer is the next Friday at 06:00:** that
+   morning, check both girls' balances and histories (item 25).
+
+Your money history is kept. Weeks paid before this update show "X/Y tasks" in the history; new weeks show "X/5 days".
 
 ---
 

@@ -180,6 +180,25 @@ describe('editing tasks in the app', () => {
     await assertFails(updateDoc(ref, edit({ endDate: israelDay(5) })));
   });
 
+  it('deleting a chore ends it as of yesterday (gone from today), but never earlier', async () => {
+    const ref = doc(as('mom'), `${F}/tasks/naomi-rooms`);
+    await assertFails(updateDoc(ref, edit({ endDate: israelDay(-3) })));
+    await assertSucceeds(updateDoc(ref, edit({ endDate: israelDay(-1) })));
+  });
+
+  it('a chore cannot be ended inside a paid week', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`${F}/summaries/naomi`).update({ paidThrough: today }));
+    await assertFails(updateDoc(doc(as('mom'), `${F}/tasks/naomi-rooms`), edit({ endDate: israelDay(-1) })));
+    await assertFails(updateDoc(doc(as('mom'), `${F}/tasks/naomi-rooms`), edit({ endDate: today })));
+  });
+
+  it('reassigning a chore = end it + a new task for the other child from tomorrow', async () => {
+    const db = as('mom');
+    await assertSucceeds(updateDoc(doc(db, `${F}/tasks/naomi-rooms`), edit({ endDate: today })));
+    await assertSucceeds(setDoc(doc(db, `${F}/tasks/moved-task-01`), newTask({ childId: 'arbel', startDate: israelDay(1) })));
+    await assertFails(setDoc(doc(db, `${F}/tasks/moved-task-02`), newTask({ childId: 'nobody', startDate: israelDay(1) })));
+  });
+
   it('children cannot edit tasks and nobody deletes them', async () => {
     await assertFails(updateDoc(doc(as('naomi'), `${F}/tasks/naomi-rooms`), { title: 'x', updatedBy: 'naomi', updatedAt: serverTimestamp() }));
     await assertFails(deleteDoc(doc(as('mom'), `${F}/tasks/naomi-rooms`)));

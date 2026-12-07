@@ -230,53 +230,66 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 |---|---|---|---|
 | Arbel | Unload the dishwasher | During the day, before evening | none |
 | Arbel | Check and tidy the playroom | — | 19:30 |
-| Naomi | Check and tidy the living room **and** bedroom (**ONE combined task**) | — | 19:30 |
+| Naomi | Tidy up the living room ("לסדר את הסלון") | — | 19:30 |
+| Naomi | Tidy up her bedroom ("לסדר את חדר השינה") | — | 19:30 |
 
-Expected tasks per full week (Sunday–Thursday): **Arbel 10** (2 × 5), **Naomi 5** (1 × 5).
+Naomi's two chores replaced her earlier combined living-room-and-bedroom chore (D78). Each has its own checkbox.
+For an existing family, a one-time script makes the switch (the old chore counts until the end of the day the script runs;
+the two new chores start the next day). These are only defaults: parents can change, move or delete them in the app.
 
 ### 5.3 Holidays, vacations and excused days
 
 - From the calendar, a parent can excuse **a single day** ("פטור ליום הזה", excuse this day) or **a range of dates** ("פטור לכמה ימים…", excuse several days, up to 28 days from the selected day; past days only until that week is paid).
 - A range can be applied to **one child or both children at once**. The same sheet can also **cancel** excuses.
-- **Excused days never reduce weekly pay.** Their tasks are removed from the expected total.
+- **Excused days never reduce weekly pay.** An excused day counts as an earned day (4 ₪).
 - **If the entire week is excused, the child receives the full weekly payment** (20 ₪).
 - **Task reminders are suppressed** on excused days.
 - Friday and Saturday, and days in already-paid weeks, are skipped automatically.
 
-### 5.4 Task management in the app (no config files, no rebuild)
+### 5.4 Chore management in the app (no config files, no rebuild) — D77
 
-- Each child's page on the parent phone has a **משימות** (Tasks) tab. Parents can:
-  - add a task,
-  - edit its **name**, optional **label** (for example "during the day"), **weekdays** (any of Sunday–Thursday) and **reminder time** (or no reminder),
-  - **remove** it.
+- The parent home screen has a **"ניהול משימות הבית"** (manage household chores) button that opens one screen with both
+  children's chores. Each child's page also has a **משימות** (Tasks) tab. Parents can:
+  - **add** a chore,
+  - **edit** its **name**, optional **label** (for example "during the day"), **weekdays** (any of Sunday–Thursday) and **reminder time** (or no reminder),
+  - **assign** it to a specific child, or **move** it to the other child,
+  - **delete** any chore, including the default ones.
+- Chores are stored in Firestore and sync to all four devices. **Only parents** manage and mark chores; the tablets are read-only.
+- **However many chores a child has, a fully completed day is worth 4 ₪** (§6).
 - **Changes never affect the past or paid weeks:**
   - name, label and reminder time change immediately; they don't affect pay;
-  - a **weekday change** ends the current task today and starts a new version **tomorrow**, so earlier days keep the schedule they had;
-  - **removing** a task keeps it for today and stops it from tomorrow;
-  - a new task counts from today;
-  - nothing can start or end inside a paid week, and nothing is deleted (history stays).
+  - a **weekday change** or a **move to the other child** ends the current chore today and starts a new version **tomorrow**, so earlier days keep the chores they had;
+  - a **new chore starts tomorrow**, so adding one never takes away a day that is already complete;
+  - **deleting** a chore takes effect **today**: it disappears from today on; earlier days keep it, with their checkmarks and the money earned;
+  - nothing can start or end inside a paid week, and nothing is really erased (history stays).
 - These rules are enforced by the security rules, not only by the app.
 
 ---
 
 ## 6. Pocket money — ✅ Implemented (Phase 2)
 
-- Each child can earn **up to 20 ILS per week** from household tasks (unchanged).
-- **Proportional payment:**
+- Each child can earn **up to 20 ILS per week** from household chores.
+- **4 ₪ per fully completed day (D75):**
 
-  > **Weekly payment = 20 ILS × completed tasks ÷ expected tasks**, rounded to the nearest whole shekel (an exact half rounds up — Q3).
+  > Each Sunday–Thursday day on which **all** of the child's chores for that day are done earns **4 ₪**.
 
-  - Each child is evaluated independently, so a different number of tasks doesn't change the maximum (20 ILS).
-  - Examples: Arbel 9/10 → 18 ILS. Naomi 4/5 → 16 ILS. Naomi 5/5 → 20 ILS. Naomi with the whole week excused → 20 ILS.
-- **Friday is pay day.** The payment on Friday covers **that week's Sunday–Thursday**.
-  Example: the payment on Friday 27.11 covers 22.11–26.11. The covered dates are shown on the banner, in the confirmation dialog, and in history.
-- A parent confirms on (or after) the Friday. The **server recalculates** the amount and credits it exactly once.
-  After that, that week's task confirmations and excused days are **locked**.
+  - Sunday done → 4 ₪, Monday → 8 ₪, Tuesday → 12 ₪, Wednesday → 16 ₪, Thursday → **20 ₪** (the maximum).
+  - A day is worth 4 ₪ **however many chores it has**; a partly done day earns nothing.
+  - An **excused** day counts as earned. A fully excused week pays 20 ₪. A day with no chores assigned earns nothing.
+  - Each child is evaluated independently.
+- **This week's earnings are shown live and separately from the balance.** As soon as a parent ticks a chore, "השבוע: X / 20 ₪"
+  and the five day boxes (✓ earned, 🌷 excused, · missed) update on the parent phones and the child's tablet.
+- **Every Friday at 06:00 the week's earnings move to the balance automatically (D76).** The Friday payment covers
+  **that week's Sunday–Thursday** (Friday 11.12 covers 06.12–10.12) and appears in the history as "Weekly pay".
+  - Each week is paid **exactly once**, however many times the job runs or a parent presses the fallback button.
+  - If the automatic transfer hasn't happened by **Friday 09:00** (for example, a server problem), parents see a
+    "transfer now" banner as a fallback. A missed run is also caught up automatically the next Friday.
+  - After the transfer, that week's chore checkmarks and excused days are **locked**.
 - Parents can record **purchases**, **bonuses** and **corrections**.
 - **The wallet balance can never become negative.** A purchase larger than the balance is rejected (kept in history, marked rejected).
 - A **complete financial history** is kept. Nothing is deleted; corrections are separate entries.
 - **Only parents** can change balances.
-- **Children see (Q6):** their balance plus a simple history ("Weekly pay +17 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
+- **Children see (Q6):** this week's earnings, their balance and a simple history ("Weekly pay +16 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
 - This is a **virtual ledger** only. There are no real payments or bank connections.
 
 ---
@@ -331,11 +344,12 @@ Goal: as few taps as possible.
 | Per-child history with note editing and removal | ✅ |
 | Pocket-money balances | ✅ |
 | Today's tasks with completion buttons | ✅ |
-| Weekly payment confirmation (with preview and covered dates) | ✅ |
+| This week's earnings per child (live, separate from the balance) | ✅ |
+| Automatic Friday transfer; "transfer now" fallback banner after 09:00 | ✅ |
 | Per-child screen with four tabs: week (calendar), money, tasks, history | ✅ |
 | Purchases, bonuses, corrections | ✅ |
 | Excusing a day or a date range, for one child or both | ✅ |
-| Task management (add, edit name, weekdays and reminder time, remove) | ✅ |
+| Chore management: add, edit, assign/move to a child, delete (all chores, both children, one screen) | ✅ |
 | "Last 😢: who, when" hint on each child's card | ✅ (§3.4) |
 | Each child's 😢 count for the current week (parents only) | ✅ (§3.4) |
 | In-app "consequence due" banner on both parent phones | ✅ (§3.4) |
@@ -413,7 +427,7 @@ both are equally rich, not identical.
 | Heart-flowers | daisy, cosmos, tulip, rose, bellflower, lavender | sunflower, poppy, tulip, marigold, gerbera, zinnia |
 | Extras as hearts grow | fairy lights glow (5), a lotus on the pond (10), a rainbow (15) | party flags on the fence (5), bees (10), a kite (15) |
 | Things to tap | the fairy door glows, the toadstool bounces, the pond ripples | the sun spins its rays, the swing swings, a bird pops out of the birdhouse |
-| Always moving (gently) | 2 butterflies, drifting clouds, 3 soft sparkles, a pond ripple, fairy lights | 2 butterflies, drifting clouds, a ladybug, bees and kite once unlocked |
+| Always moving (gently) | 2 butterflies, **a dragonfly**, drifting clouds, 3 soft sparkles, a pond ripple, fairy lights | 2 butterflies, drifting clouds, a ladybug, bees and kite once unlocked |
 
 - **One flower = one earned heart.** The garden has 20 flower spots. Each earned heart is a blooming flower with a
   **large, high-contrast heart in its centre**; spots not earned yet are plain green **buds without hearts**, so the
@@ -424,6 +438,8 @@ both are equally rich, not identical.
   while the tablet was closed, they bloom the next time the garden opens (at most three at once).
 - **Butterflies really fly:** two per garden, each flying a natural loop across the whole garden with flapping wings,
   sometimes landing on a flower to rest. Tapping one makes it dart away.
+- **Naomi's dragonfly (D79):** one small dragonfly with delicate, translucent, colourful wings that shimmer. It mostly
+  hovers over the pond, darts between nearby spots and now and then takes a longer flight; tapping it makes it zip away.
 - **Calm by design:** lively but peaceful. Arbel's sun and swing move only when tapped. With Android's "Remove
   animations" setting, everything is still.
 - A progress sign in the garden shows "7 מתוך 20", how many flowers are left and the lifetime total.

@@ -9,6 +9,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMoneyEntry } from '../src/applyMoneyEntry.js';
 import { applyPayout } from '../src/applyPayout.js';
 import { applySadEvent } from '../src/applySadEvent.js';
+import { autoPayout, israelToday, runFridayPayouts } from '../src/fridayPayouts.js';
+import { splitChore } from '../scripts/splitChore.js';
 
 let db: Firestore;
 let fid: string;
@@ -215,11 +217,11 @@ async function requestPayout(childId: string, friday = '2026-11-27') {
   return { id, result: await applyPayout(db, fid, id) };
 }
 
-describe('weekly payout (Sunday–Thursday, paid Friday)', () => {
-  it('pays proportionally and records a weekly money entry', async () => {
+describe('weekly payout (4 ₪ per completed day, Sunday–Thursday, paid Friday)', () => {
+  it('pays 4 ₪ per fully completed day and records a weekly money entry', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    await markDone('naomi', '2026-11-24', 'naomi-rooms', false); // corrected to not done → 4 / 5
+    await markDone('naomi', '2026-11-24', 'naomi-rooms', false); // corrected to not done → 4 of 5 days
     await markDone('naomi', '2026-11-27', 'naomi-rooms'); // Friday: a day off, never counts
     await markDone('naomi', '2026-11-20', 'naomi-rooms'); // previous Friday: outside the period
 
@@ -229,48 +231,64 @@ describe('weekly payout (Sunday–Thursday, paid Friday)', () => {
       status: 'paid',
       periodStart: '2026-11-22',
       periodEnd: '2026-11-26',
-      expected: 5,
-      completed: 4,
+      daysScheduled: 5,
+      daysCompleted: 4,
+      daysExcused: 0,
       amountAgorot: 1600,
     });
     expect(await summary()).toMatchObject({ moneyAgorot: 1600, paidThrough: '2026-11-26' });
-    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).data()).toMatchObject({ type: 'weekly', amount: 1600, status: 'applied', balanceAfter: 1600 });
+    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).data()).toMatchObject({
+      type: 'weekly',
+      amount: 1600,
+      daysCompleted: 4,
+      daysScheduled: 5,
+      status: 'applied',
+      balanceAfter: 1600,
+    });
   });
 
-  it('gives Arbel the full 20 ILS for 10 of 10 tasks', async () => {
+  it('a day counts only when all of its chores are done; two chores never earn more than 4 ₪ a day', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) {
       await markDone('arbel', d, 'arbel-dishwasher');
       await markDone('arbel', d, 'arbel-playroom');
     }
+    await markDone('arbel', '2026-11-25', 'arbel-playroom', false); // Wednesday half done
     await requestPayout('arbel');
-    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 2000 });
+    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1600 });
   });
 
-  it('removes excused days from the expected total', async () => {
+  it('counts excused days as earned', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS.slice(1)) await markDone('naomi', d, 'naomi-rooms');
     await db.doc(`${F()}/excusedDays/naomi_2026-11-22`).set({ childId: 'naomi', date: '2026-11-22', excused: true });
     const { id } = await requestPayout('naomi');
-    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 4, completed: 4, amountAgorot: 2000 });
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ daysCompleted: 4, daysExcused: 1, amountAgorot: 2000 });
   });
 
   it('pays the full amount when the whole week is excused (vacation)', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) await db.doc(`${F()}/excusedDays/naomi_${d}`).set({ childId: 'naomi', date: d, excused: true });
     const { id } = await requestPayout('naomi');
-    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 0, completed: 0, amountAgorot: 2000 });
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ daysExcused: 5, amountAgorot: 2000 });
     expect(await summary()).toMatchObject({ moneyAgorot: 2000 });
   });
 
-  it('keeps old schedules for old days after a task is edited', async () => {
-    // Naomi's task ran every day until Tuesday; from Wednesday a new version runs only on Thursday.
+  it('keeps old schedules for old days after a chore is edited', async () => {
+    // Naomi's chore ran every day until Tuesday; from Wednesday a new version runs only on Thursday.
     await db.doc(`${F()}/tasks/naomi-rooms`).set({ childId: 'naomi', days: [0, 1, 2, 3, 4], startDate: '2026-11-01', endDate: '2026-11-24' });
     await db.doc(`${F()}/tasks/naomi-rooms-v2`).set({ childId: 'naomi', days: [4], startDate: '2026-11-25', endDate: null });
     for (const d of ['2026-11-22', '2026-11-23', '2026-11-24']) await markDone('naomi', d, 'naomi-rooms');
     await markDone('naomi', '2026-11-26', 'naomi-rooms-v2');
     const { id } = await requestPayout('naomi');
-    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ expected: 4, completed: 4, amountAgorot: 2000 });
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ daysScheduled: 4, daysCompleted: 4, amountAgorot: 1600 });
+  });
+
+  it('closes a week without chores without creating a money entry', async () => {
+    const { id, result } = await requestPayout('naomi');
+    expect(result).toBe('empty');
+    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).exists).toBe(false);
+    expect(await summary()).toMatchObject({ paidThrough: '2026-11-26' });
   });
 
   it('credits a week only once, even if processed again', async () => {
@@ -295,5 +313,159 @@ describe('weekly payout (Sunday–Thursday, paid Friday)', () => {
     for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
     await requestPayout('naomi');
     expect(await summary()).toMatchObject({ moneyAgorot: 2500 });
+  });
+});
+
+describe('automatic Friday-morning payout', () => {
+  async function seedChildren() {
+    await db.doc(`${F()}/children/arbel`).set({ name: 'ארבל', order: 0 });
+    await db.doc(`${F()}/children/naomi`).set({ name: 'נעמי', order: 1 });
+    await seedTasks();
+  }
+  const weeklyEntries = async () =>
+    (await db.collection(`${F()}/moneyEntries`).where('type', '==', 'weekly').get()).docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+
+  it('pays every child of the family on Friday', async () => {
+    await seedChildren();
+    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
+    for (const d of PERIOD_DAYS.slice(0, 3)) {
+      await markDone('arbel', d, 'arbel-dishwasher');
+      await markDone('arbel', d, 'arbel-playroom');
+    }
+    await autoPayout(db, fid, 'naomi', '2026-11-27');
+    await autoPayout(db, fid, 'arbel', '2026-11-27');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000, paidThrough: '2026-11-26' });
+    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1200, paidThrough: '2026-11-26' });
+    const payout = (await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-27`).get()).data();
+    expect(payout).toMatchObject({ requestedBy: 'auto', status: 'paid' });
+  });
+
+  it('never pays twice: repeated and concurrent runs credit once', async () => {
+    await seedChildren();
+    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
+    await Promise.all([1, 2, 3].map(() => autoPayout(db, fid, 'naomi', '2026-11-27')));
+    expect(await autoPayout(db, fid, 'naomi', '2026-11-27')).toBe('noop'); // request exists and was already applied
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000 });
+    expect(await weeklyEntries()).toHaveLength(1);
+  });
+
+  it('skips a week whose days are already locked by a later payment', async () => {
+    await seedChildren();
+    await db.doc(`${F()}/summaries/naomi`).set({ paidThrough: '2026-11-26', moneyAgorot: 100 });
+    expect(await autoPayout(db, fid, 'naomi', '2026-11-20')).toBe('already-locked');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 100 });
+  });
+
+  it('does not pay again a week a parent already paid by hand', async () => {
+    await seedChildren();
+    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
+    await requestPayout('naomi');
+    expect(await autoPayout(db, fid, 'naomi', '2026-11-27')).toBe('noop');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000 });
+  });
+
+  it('runs for the whole family on a Friday and catches up a missed earlier Friday', async () => {
+    await seedChildren();
+    // The week before (15–19 Nov) was never paid; Naomi completed Sunday and Monday.
+    await markDone('naomi', '2026-11-15', 'naomi-rooms');
+    await markDone('naomi', '2026-11-16', 'naomi-rooms');
+    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
+    const results = (await runFridayPayouts(db, '2026-11-27')).filter((r) => r.familyId === fid);
+    // 8–12 Nov had chores but none done → paid 0 ₪; 15–19 Nov → 8 ₪; 22–26 Nov → 20 ₪.
+    expect(results.filter((r) => r.childId === 'naomi').map((r) => [r.friday, r.result])).toEqual([
+      ['2026-11-13', 'paid'],
+      ['2026-11-20', 'paid'],
+      ['2026-11-27', 'paid'],
+    ]);
+    expect((await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-13`).get()).data()).toMatchObject({ amountAgorot: 0, daysCompleted: 0 });
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 800 + 2000, paidThrough: '2026-11-26' });
+    // A second run the same morning changes nothing.
+    await runFridayPayouts(db, '2026-11-27');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2800 });
+  });
+
+  it('uses the Israeli calendar date, not UTC', async () => {
+    expect(israelToday(new Date('2026-11-27T04:00:00Z'))).toBe('2026-11-27'); // 06:00 Israel
+    expect(israelToday(new Date('2026-11-26T22:30:00Z'))).toBe('2026-11-27'); // 00:30 Israel
+  });
+});
+
+describe('editing chores never changes the past', () => {
+  const NAOMI_SPLIT = [
+    { id: 'naomi-living-room', title: 'לסדר את הסלון' },
+    { id: 'naomi-bedroom', title: 'לסדר את חדר השינה' },
+  ];
+  const split = (today: string, extra: { dryRun?: boolean; childId?: string; oldId?: string } = {}) =>
+    splitChore(db, { familyId: fid, childId: 'naomi', oldId: 'naomi-rooms', chores: NAOMI_SPLIT, today, ...extra });
+  const task = async (id: string) => (await db.doc(`${F()}/tasks/${id}`).get()).data();
+
+  it("splits Naomi's combined chore: old ends today, two new chores start tomorrow", async () => {
+    await seedTasks();
+    await db.doc(`${F()}/tasks/naomi-rooms`).update({ reminderTime: '19:30', time: '19:30', order: 2 });
+    const result = await split('2026-11-24');
+    expect(result).toMatchObject({ status: 'split', endedOld: true, created: ['naomi-living-room', 'naomi-bedroom'], startDate: '2026-11-25' });
+    expect(await task('naomi-rooms')).toMatchObject({ endDate: '2026-11-24', title: 'סלון וחדר שינה' });
+    expect(await task('naomi-living-room')).toMatchObject({ childId: 'naomi', title: 'לסדר את הסלון', days: [0, 1, 2, 3, 4], reminderTime: '19:30', startDate: '2026-11-25', endDate: null });
+    expect(await task('naomi-bedroom')).toMatchObject({ title: 'לסדר את חדר השינה', startDate: '2026-11-25', order: 3 });
+  });
+
+  it('keeps earlier checkmarks and needs both new chores for a full day afterwards', async () => {
+    await seedTasks();
+    for (const d of PERIOD_DAYS.slice(0, 3)) await markDone('naomi', d, 'naomi-rooms'); // Sun–Tue, combined chore
+    await split('2026-11-24');
+    await markDone('naomi', '2026-11-25', 'naomi-living-room'); // Wednesday: only one of two → not earned
+    await markDone('naomi', '2026-11-26', 'naomi-living-room'); // Thursday: both → earned
+    await markDone('naomi', '2026-11-26', 'naomi-bedroom');
+    expect((await db.doc(`${F()}/taskDone/naomi_2026-11-22_naomi-rooms`).get()).exists).toBe(true);
+    await requestPayout('naomi');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 1600 }); // 4 of 5 days
+    const payout = (await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-27`).get()).data();
+    expect(payout).toMatchObject({ daysScheduled: 5, daysCompleted: 4 });
+  });
+
+  it('is safe to run again, and a dry run writes nothing', async () => {
+    await seedTasks();
+    expect(await split('2026-11-24', { dryRun: true })).toMatchObject({ status: 'split', created: ['naomi-living-room', 'naomi-bedroom'] });
+    expect(await task('naomi-rooms')).toMatchObject({ endDate: null });
+    expect(await task('naomi-living-room')).toBeUndefined();
+    await split('2026-11-24');
+    await db.doc(`${F()}/tasks/naomi-bedroom`).update({ title: 'edited by mom' });
+    expect(await split('2026-11-25')).toMatchObject({ status: 'already-done' });
+    expect(await task('naomi-rooms')).toMatchObject({ endDate: '2026-11-24' });
+    expect(await task('naomi-bedroom')).toMatchObject({ title: 'edited by mom' });
+  });
+
+  it('refuses a missing chore or one that belongs to the other child', async () => {
+    await seedTasks();
+    expect(await split('2026-11-24', { oldId: 'nope' })).toMatchObject({ status: 'missing-old' });
+    expect(await split('2026-11-24', { oldId: 'arbel-playroom' })).toMatchObject({ status: 'wrong-child' });
+    expect(await task('arbel-playroom')).toMatchObject({ endDate: null });
+    expect(await task('naomi-living-room')).toBeUndefined();
+  });
+
+  it('a chore deleted mid-week (ended yesterday) no longer counts from that day; earlier days keep it', async () => {
+    await seedTasks();
+    // Arbel: both chores Sun–Tue; playroom deleted on Wednesday (ends Tuesday); only dishwasher after.
+    for (const d of PERIOD_DAYS.slice(0, 2)) {
+      await markDone('arbel', d, 'arbel-dishwasher');
+      await markDone('arbel', d, 'arbel-playroom');
+    }
+    await markDone('arbel', '2026-11-24', 'arbel-dishwasher'); // Tuesday: playroom not done → not earned
+    await db.doc(`${F()}/tasks/arbel-playroom`).update({ endDate: '2026-11-24' });
+    for (const d of PERIOD_DAYS.slice(3)) await markDone('arbel', d, 'arbel-dishwasher');
+    await requestPayout('arbel');
+    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1600 }); // Sun, Mon, Wed, Thu
+  });
+
+  it('a day is worth 4 ₪ however many chores it has', async () => {
+    await seedTasks();
+    for (const n of [1, 2, 3, 4]) {
+      await db.doc(`${F()}/tasks/naomi-extra-${n}`).set({ childId: 'naomi', title: `extra ${n}`, days: [0, 1, 2, 3, 4], startDate: '2026-11-01', endDate: null });
+    }
+    for (const d of PERIOD_DAYS) {
+      for (const id of ['naomi-rooms', 'naomi-extra-1', 'naomi-extra-2', 'naomi-extra-3', 'naomi-extra-4']) await markDone('naomi', d, id);
+    }
+    await requestPayout('naomi');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000 });
   });
 });

@@ -10,7 +10,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test:unit": "vitest run test/unit",
     "test": "npm run build && firebase emulators:exec --only firestore --project demo-family-rewards \"vitest run\"",
-    "bootstrap": "tsx scripts/bootstrap.ts"
+    "bootstrap": "tsx scripts/bootstrap.ts",
+    "split-naomi-chore": "tsx scripts/split-naomi-chore.ts"
   },
   "dependencies": {
     "firebase-admin": "14.5.1",

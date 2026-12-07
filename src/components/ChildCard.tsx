@@ -12,6 +12,7 @@ import {
   useSadWeekCount,
   useSummary,
   useTasks,
+  useWeekEarnings,
   type Child,
   type EventKind,
   type Member,
@@ -23,6 +24,7 @@ import { accentFor, colors, radius } from '@/theme';
 import { Coin, Flower, Heart, SadFace } from './Art';
 import { HeartBar } from './HeartGarden';
 import { TaskList } from './TaskList';
+import { WeekEarnings } from './WeekEarnings';
 import { Card, Txt } from './Ui';
 
 /** Ignore a second tap on the same button within this window (accidental double tap). */
@@ -46,6 +48,7 @@ export function ChildCard({
   const accent = accentFor(child.order);
   const today = israelDate();
   const { data: summary } = useSummary(familyId, child.id);
+  const earnings = useWeekEarnings(familyId, child.id, summary.paidThrough);
   const { data: recent } = useEvents(familyId, child.id, 'heart', 5);
   const { data: recentSad } = useEvents(familyId, child.id, 'sad', 5);
   const sadThisWeek = useSadWeekCount(familyId, child.id, sundayOf(today));
@@ -87,12 +90,14 @@ export function ChildCard({
       <View style={styles.infoRow}>
         <View style={styles.info}>
           <Coin size={22} />
+          <Txt color={colors.textSoft}>{t('balance')}:</Txt>
           <Txt weight="bold">{formatIls(summary.moneyAgorot)}</Txt>
         </View>
         <View style={styles.info}>
           <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: sadThisWeek })}</Txt>
         </View>
       </View>
+      <WeekEarnings earnings={earnings} compact />
       {lastSad ? (
         <Txt size={14} color={colors.textSoft}>
           {t('lastSad', { who: members[lastSad.createdBy]?.displayName ?? '', when: relativeTime(lastSad.createdAt) })}
