@@ -143,11 +143,11 @@ const he = {
 
   // Weekly pay
   payoutsTitle: 'תשלום שבועי שעוד לא הועבר',
-  payoutLine: '{name}: {done}/{total} ימים ← {amount}',
+  payoutLine: '{name}: {done}/{total} משימות ← {amount}',
   payoutPeriod: 'עבור המשימות של {start}-{end}',
   confirmPayout: 'להעביר עכשיו',
   confirmPayoutTitle: 'להעביר את התשלום השבועי עכשיו?',
-  confirmPayoutBody: '{name} תקבל {amount} עבור {start}-{end} ({done} מתוך {total} ימים).',
+  confirmPayoutBody: '{name} תקבל {amount} עבור {start}-{end} ({done} מתוך {total} משימות).',
   payoutProcessing: 'התשלום בעיבוד…',
   payoutFallbackNote: 'בדרך כלל התשלום עובר אוטומטית ביום שישי בבוקר.',
 
@@ -155,10 +155,15 @@ const he = {
   weekEarningsTitle: 'הרווחים של השבוע',
   childWeekEarningsTitle: 'הרווחת השבוע',
   weekEarningsAmount: '{amount} מתוך {max}',
-  weekEarningsDays: '{earned} מתוך {total} ימים הושלמו',
+  weekEarningsDays: '{done} מתוך {total} משימות בוצעו',
+  weekEarningsExcusedDays: '{count} ימי פטור',
   weekEarningsPaysOn: 'יעבור ליתרה ביום שישי {date} בבוקר',
   weekEarningsNoChores: 'אין השבוע משימות שמזכות בכסף',
-  weekEarningsRule: 'כל יום שכל המשימות בו בוצעו = {amount}',
+  weekEarningsRule: 'כל יום שווה {amount}, מתחלק בין המשימות של אותו יום',
+  todayEarned: 'היום: {amount} מתוך {max}',
+  todayEarnedChild: 'הרווחת היום: {amount} מתוך {max}',
+  choreWorth: 'המשימה שווה {amount}',
+  dayPartial: 'חלקי',
   dayEarned: 'הושלם',
   dayExcusedShort: 'פטור',
   dayMissed: 'לא הושלם',
@@ -167,6 +172,7 @@ const he = {
   balanceTotal: 'יתרה זמינה',
   weekShort: 'השבוע',
   daysShort: '{done}/{total} ימים',
+  choresShort: '{done}/{total} משימות',
 
   // Sad faces and consequences (parents only)
   sadThisWeek: '😢 השבוע: {count}',
@@ -219,7 +225,7 @@ const he = {
   removeTaskBody: 'המשימה לא תופיע יותר מהיום. ימים שעברו, הסימונים והכסף שכבר נצבר לא משתנים.',
   choresTitle: 'משימות הבית',
   manageChores: 'ניהול משימות הבית',
-  choresRule: 'כל יום (ראשון–חמישי) שבו כל המשימות בוצעו = {amount}, לא משנה כמה משימות יש. רק הורים מסמנים ועורכים.',
+  choresRule: 'כל יום (ראשון–חמישי) שווה {amount}, ומתחלק שווה בשווה בין המשימות של אותו יום (2 משימות = חצי כל אחת). רק הורים מסמנים ועורכים.',
   taskStarts: 'מתחילה ב-{date}',
   noTasksYet: 'אין משימות',
   payoutAllExcused: '{name}: כל הימים פטורים ← {amount}',

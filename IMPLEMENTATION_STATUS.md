@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 7 December 2026 (daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores, dragonfly) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
+_Last updated: 7 December 2026, second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores, dragonfly) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
 
 ## Summary
 
@@ -8,7 +8,7 @@ _Last updated: 7 December 2026 (daily 4 ₪ allowance with automatic Friday tran
 |---|---|---|
 | **1** | Project setup, Firebase configuration, authentication and security rules, parent hearts and 😢, child heart progress, automatic 20-heart family rewards | ✅ **Code complete and tested locally** |
 | **2** | Weekly calendar, binary tasks **Sunday–Thursday** (Friday and Saturday off), Friday pocket money (that week's Sunday–Thursday), excused days and ranges (one or both children), **task editing in the app**, money ledger and purchases, per-task tablet reminders, weekly 😢 count and tablet-free-day consequence | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE Part 14) |
-| **Improvements after first use** (7 Dec 2026) | **4 ₪ per fully completed day**, live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a **dragonfly** in Naomi's garden (D75–D79) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
+| **Improvements after first use** (7 Dec 2026) | **4 ₪ a day, split among its chores** (each done chore earns its share; D80–D81), live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a **dragonfly** in Naomi's garden (D75–D79) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
 | **Child redesign** | Two storybook gardens (Naomi: fairy garden, Arbel: sunny garden), heart-flowers that bloom once, flying butterflies, tap-to-play elements, two 20-heart celebrations. Brought forward from Phase 3 at the family's request (D72–D74) | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE §14.8) |
 | **3** | Family activity scheduling, Russian, remaining visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
@@ -53,7 +53,8 @@ _Last updated: 7 December 2026 (daily 4 ₪ allowance with automatic Friday tran
 
 ## Improvements after first device use ✅ (7 December 2026)
 
-- [x] **Daily allowance (D75):** each Sunday–Thursday day on which all of the child's chores are done earns **4 ₪** (Sunday 4, … Thursday 20), however many chores; a partly done day earns 0; excused days count as earned; max 20 ₪.
+- [x] **Per-chore allowance (D80, replaced D75's all-or-nothing day the same day):** each Sunday–Thursday day is worth **4 ₪, split evenly among its chores**; every done chore earns its share (whole agorot; the first chores in list order get the leftover agora, so a full day is exactly 4 ₪). Excused days count in full; max 4 ₪ a day, 20 ₪ a week.
+- [x] **Tablet (D81):** today's chores with status and value ("1.33 ₪" → "+1.33 ₪"), "הרווחת היום: X מתוך 4 ₪" with a bar and a "+X ₪" pop, this week's earnings with per-day amounts, and the balance — all separate, all live. Parent cards and the calendar show the same values.
 - [x] **Live weekly earnings, separate from the balance:** parent card ("השבוע: 8 ₪ / 20 ₪" + five day boxes), the money tab and the child's tablet ("הרווחת השבוע", plus "יש לך" for the balance). Updates the moment a parent ticks a chore, from the same shared code the server pays with.
 - [x] **Automatic Friday transfer (D76):** scheduled function `fridayPayouts`, Friday 06:00 Israel time; pays every child's week **exactly once**, catches up missed weeks (last three Fridays), never repays a week a parent transferred manually. Fallback "transfer now" banner from Friday 09:00 if a week is still unpaid. A week with no chores at all makes no entry.
 - [x] **Excused days unchanged:** an excused day counts as an earned day; a fully excused week pays 20 ₪.
@@ -129,7 +130,9 @@ _Last updated: 7 December 2026 (daily 4 ₪ allowance with automatic Friday tran
 |---|---|
 | App TypeScript, lint (0 problems), app tests **22/22** | ✅ |
 | Functions TypeScript (`npm run typecheck`, includes scripts and tests) | ✅ |
-| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **135/135** |
+| Backend tests (`npm test` in `functions/`, Firestore emulator) | ✅ **140/140** (after the per-chore change) |
+| — new: per-chore shares (1/2/4 chores = 4/2/1 ₪; 3 chores 1.34/1.33/1.33; shares always sum to 4 ₪ for 1–12 chores; ties by id), partly done days, an excused day pays 4 ₪ even if some chores were ticked, shares re-divided only from a new chore's start; the server uses the same order as the app | ✅ |
+| Browser preview of the per-chore tablet and parent card (mocks removed, `npm ci` afterwards) | ✅ |
 | — new: daily model (4/8/12/16/20, all chores needed, excused, no-chore days, edits never change the past), `earningsFridayFor`, `deleteEndDate` (unit) | ✅ |
 | — new: automatic Friday transfer: pays every child; repeated and concurrent runs credit once; locked weeks skipped; no repayment after a parent's manual transfer; catch-up of missed Fridays; Israel date | ✅ |
 | — new: chore edits on the emulator: Naomi split (earlier checkmarks kept, both new chores needed afterwards), dry run writes nothing, re-run safe, wrong/missing chore refused, mid-week delete, 4 ₪ per day however many chores | ✅ |
@@ -243,6 +246,7 @@ What the Phase 2 backend tests cover:
 | L15 | Windows: `firebase.json`'s `predeploy` uses `$RESOURCE_DIR`; firebase-tools translates it via `cross-env-shell`. | ✅ Works on Windows (28 November 2026). |
 | L16 | The app can't run in Expo Go or a web browser (native Firebase). | Use an APK, or a development build. |
 | L17 | The Friday job and the fallback banner look back **three Fridays**. An older unpaid week won't be paid; once a newer week is paid, older days are locked anyway. | Only matters if the server job fails three weeks in a row. |
+| L34 | Shares are whole agorot, so with 3, 6, 7 … chores some show 1 agora more than others (1.34 / 1.33 / 1.33 ₪). Reordering chores can move that agora. | By design: a full day is always exactly 4 ₪. |
 | L30 | A Sunday–Thursday day with **no chores** for a child earns nothing (so removing all of a child's chores means no pocket money). A week with no chores at all makes no history entry. | By design (D75). |
 | L31 | **New chores start tomorrow**, and weekday changes and moves too, so a chore added in the morning doesn't appear until the next day. Deleting is immediate. | By design: adding never takes away a day already earned. |
 | L32 | If the Friday job fails, last week's earnings stay pending until a retry or the 09:00 fallback; nothing is lost. | Fallback banner from 09:00. |
@@ -268,7 +272,7 @@ Phase 2 counts as accepted only when the family has done this on the real device
 
 1. ☐ Every item of the **real-device test plan** in [SETUP_GUIDE.md Part 14](SETUP_GUIDE.md#part-14--real-device-test-plan-do-this-before-approving-phase-3) passes:
    hearts, sync, offline, security, tasks, excused days, task editing, money, Friday pay, sad faces and reminders.
-2. ☐ Any problem has been reported to Claude Code (exact text or a screenshot), fixed, the local tests re-run (135 backend + 22 app), and the item re-tested on the device.
+2. ☐ Any problem has been reported to Claude Code (exact text or a screenshot), fixed, the local tests re-run (140 backend + 22 app), and the item re-tested on the device.
 3. ☐ The family explicitly says "Phase 2 approved; start Phase 3."
 
 ## Next steps (in this order)

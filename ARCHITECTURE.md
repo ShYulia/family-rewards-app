@@ -158,8 +158,8 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `taskDone/{childId}_{date}_{taskId}` | parent app | `childId`, `date`, `taskId`, `done` (bool), `updatedBy`, `updatedAt`. One document per task per day, so it can't be duplicated; correcting means overwriting `done`. |
 | `excusedDays/{childId}_{date}` | parent app | `childId`, `date`, `excused` (bool), `updatedBy`, `updatedAt` |
 | `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
-| `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `status: 'applied'`, `balanceAfter` (entries from before December 2026 have `expected`/`completed` instead) |
-| `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `amountAgorot`, `paidAt` |
+| `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `status: 'applied'`, `balanceAfter` (older entries have fewer of these, or `expected`/`completed`) |
+| `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
 | `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. |
 | `consequences/{sadEventId}` | server creates and cancels; parents schedule and complete | `childId`, `weekId`, `dueAt`, `triggeredBy`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledAt`, `cancelledBecauseOf` |
 
@@ -194,17 +194,19 @@ These queries use automatic single-field indexes:
 - `payoutFridayFor(date)` = the next Friday strictly after `date`.
 - `periodForFriday(F)` = `F − 5 … F − 1`.
 
-**Daily earning (D75, `computePayout`)**, for each day of the period:
+**Per-chore earning (D80, `computePayout`)**, for each day of the period:
 - Friday and Saturday never count (`isTaskWeekday`).
 - The chores **due** that day are those whose `days` include the weekday and whose `startDate … endDate` contains the date.
   A day with no chores due is skipped (earns nothing).
-- The day is **earned** if it is excused, or if **every** due chore has `taskDone.done == true`.
-- **Amount** = earned days × `dayValue(max)` = ⌊max ÷ 5⌋ (400 agorot). Five earned days = the full 20 ₪; no rounding.
-- Result: per-day details plus `scheduledDays`, `completedDays`, `excusedDays`, `amountAgorot`.
+- `choreShares(dayValue, due)` splits `dayValue(max)` = ⌊max ÷ 5⌋ (400 agorot) into whole-agora shares: ⌊400 ÷ n⌋ each, and the
+  remainder (400 mod n) goes one agora each to the first chores sorted by `order`, then id. Shares always add up to exactly 400.
+- The day earns the shares of the chores with `taskDone.done == true`, or the full 400 if the day is excused.
+- Result: per-day `earnedAgorot`, `shares`, `chores`, `done`, plus `scheduledDays`, `completedDays`, `excusedDays`,
+  `choresScheduled`, `choresDone` and `amountAgorot` (at most 5 × 400).
 
 **Live weekly earnings** (`useWeekEarnings` in `data.ts`): the app runs `computePayout` on the live `tasks`, `taskDone` and
 `excusedDays` of the current period, so the parent cards, the money tab and the child's tablet update the moment a chore is ticked
-(from the local cache even offline). `earningsFridayFor(today, paidThrough)` chooses the period: Sunday–Thursday → this week;
+(from the local cache even offline). `TaskList` shows each chore's share (`dayChoreValues`) and today's running total. `earningsFridayFor(today, paidThrough)` chooses the period: Sunday–Thursday → this week;
 Friday/Saturday → the week just finished until it's paid, then next week.
 
 **Reminder plan** (`planReminders`, shared): for each of the next 28 days, skip excused days and non-task days. Group the due tasks that have

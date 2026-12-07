@@ -94,7 +94,9 @@ function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean
     entry.type === 'weekly' && entry.periodStart && entry.periodEnd
       ? t('payoutPeriod', { start: shortDate(entry.periodStart), end: shortDate(entry.periodEnd) }) +
         (entry.daysScheduled != null
-          ? ` · ${t('daysShort', { done: (entry.daysCompleted ?? 0) + (entry.daysExcused ?? 0), total: entry.daysScheduled })}`
+          ? entry.choresScheduled != null && entry.choresScheduled > 0
+            ? ` · ${t('choresShort', { done: entry.choresDone ?? 0, total: entry.choresScheduled })}`
+            : ` · ${t('daysShort', { done: (entry.daysCompleted ?? 0) + (entry.daysExcused ?? 0), total: entry.daysScheduled })}`
           : parent && entry.expected != null
             ? ` · ${entry.completed}/${entry.expected}`
             : '')

@@ -10,6 +10,7 @@ import {
   useEventsRange,
   useExcusedRange,
   useTasks,
+  useWeeklyMaxAgorot,
   type BehaviorEvent,
   type Child,
   type Member,
@@ -54,6 +55,7 @@ export function WeekView({
   const end = addDays(weekStart, 6);
 
   const tasks = useTasks(familyId, childId).data;
+  const maxAgorot = useWeeklyMaxAgorot(familyId);
   const done = useDoneRange(familyId, childId, weekStart, end).data;
   const excused = useExcusedRange(familyId, childId, weekStart, end).data;
   const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
@@ -161,6 +163,8 @@ export function WeekView({
               locked={locked || selected > today}
               lockNote={locked ? t('weekLocked') : undefined}
               large={large}
+              maxAgorot={maxAgorot}
+              showTotal={isTaskWeekday(selected)}
               onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
             />
             {parent && uid && !locked && isTaskWeekday(selected) ? (

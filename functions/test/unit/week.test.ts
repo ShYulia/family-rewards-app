@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   addDays,
+  choreShares,
   computePayout,
+  dayChoreValues,
   deleteEndDate,
   datesBetween,
   dayValue,
@@ -84,38 +86,66 @@ describe('task schedule', () => {
   });
 });
 
-describe('computePayout (4 ₪ per fully completed day)', () => {
+describe('computePayout (4 ₪ a day, split among that day’s chores)', () => {
   const period = periodForFriday('2026-11-27');
   const both = [arbelDishwasher, arbelPlayroom];
   const doneOn = (days: string[], tasks: TaskSchedule[]) => new Set(days.flatMap((d) => tasks.map((t) => doneKey(d, t.id))));
   const pay = (tasks: TaskSchedule[], done: Set<string>, excused: string[] = []) =>
     computePayout({ tasks, done, excused: new Set(excused), ...period, maxAgorot: 2000 });
+  const chore = (id: string, order: number): TaskSchedule => ({ id, childId: 'naomi', days: SUN_THU, startDate: '2026-11-01', order });
 
   it('is worth 4 ₪ a day with a 20 ₪ weekly maximum', () => {
     expect(dayValue(2000)).toBe(400);
   });
 
-  it('accumulates 4, 8, 12, 16, 20 ₪ as each day is completed (the family’s example)', () => {
+  it('splits the day evenly: 1 chore 4 ₪, 2 chores 2 ₪, 4 chores 1 ₪', () => {
+    expect(choreShares(400, [chore('a', 0)])).toEqual({ a: 400 });
+    expect(choreShares(400, [chore('a', 0), chore('b', 1)])).toEqual({ a: 200, b: 200 });
+    expect(choreShares(400, [0, 1, 2, 3].map((i) => chore(`c${i}`, i)))).toEqual({ c0: 100, c1: 100, c2: 100, c3: 100 });
+  });
+
+  it('rounds in whole agorot and always adds up to exactly 4 ₪ (extra agorot go to the first chores)', () => {
+    expect(choreShares(400, [chore('b', 1), chore('a', 0), chore('c', 2)])).toEqual({ a: 134, b: 133, c: 133 });
+    for (let n = 1; n <= 12; n += 1) {
+      const shares = Object.values(choreShares(400, Array.from({ length: n }, (_, i) => chore(`t${i}`, i))));
+      expect(shares.reduce((x, y) => x + y, 0)).toBe(400);
+      expect(Math.max(...shares) - Math.min(...shares)).toBeLessThanOrEqual(1);
+    }
+    // ties in order are broken by id, so phone and server always agree
+    expect(choreShares(400, [chore('z', 0), chore('m', 0), chore('a', 0)])).toEqual({ a: 134, m: 133, z: 133 });
+  });
+
+  it('accumulates 4, 8, 12, 16, 20 ₪ with one chore a day (the family’s example)', () => {
     const totals = WEEK.map((_, i) => pay([naomiRooms], doneOn(WEEK.slice(0, i + 1), [naomiRooms])).amountAgorot);
     expect(totals).toEqual([400, 800, 1200, 1600, 2000]);
   });
 
-  it('needs every chore of a day done; more chores never raise the daily value', () => {
+  it('pays each completed chore its share; more chores never raise the daily value', () => {
     const r = pay(both, doneOn(WEEK, both));
-    expect(r).toMatchObject({ scheduledDays: 5, completedDays: 5, amountAgorot: 2000 });
+    expect(r).toMatchObject({ scheduledDays: 5, completedDays: 5, choresScheduled: 10, choresDone: 10, amountAgorot: 2000 });
     const partial = doneOn(WEEK, both);
-    partial.delete(doneKey('2026-11-24', 'arbel-playroom')); // Tuesday only half done → 0 for that day
-    expect(pay(both, partial)).toMatchObject({ completedDays: 4, amountAgorot: 1600 });
+    partial.delete(doneKey('2026-11-24', 'arbel-playroom')); // Tuesday half done → 2 ₪ that day
+    expect(pay(both, partial)).toMatchObject({ completedDays: 4, choresDone: 9, amountAgorot: 1800 });
     const tuesday = pay(both, partial).days.find((d) => d.date === '2026-11-24');
-    expect(tuesday).toEqual({ date: '2026-11-24', chores: 2, done: 1, excused: false, earned: false });
+    expect(tuesday).toMatchObject({ chores: 2, done: 1, excused: false, earned: false, earnedAgorot: 200 });
   });
 
-  it('counts excused days as earned, so they never reduce pay', () => {
-    expect(pay([naomiRooms], doneOn(['2026-11-22', '2026-11-24'], [naomiRooms]), ['2026-11-23'])).toMatchObject({
-      completedDays: 2,
+  it('a 3-chore day: one done = 1.34 ₪, all done = exactly 4 ₪, week capped at 20 ₪', () => {
+    const three = [chore('a', 0), chore('b', 1), chore('c', 2)];
+    expect(pay(three, doneOn(['2026-11-22'], [three[0]])).amountAgorot).toBe(134);
+    expect(pay(three, doneOn(['2026-11-22'], [three[2]])).amountAgorot).toBe(133);
+    expect(pay(three, doneOn(WEEK, three)).amountAgorot).toBe(2000);
+  });
+
+  it('counts excused days as a full 4 ₪, so they never reduce pay', () => {
+    expect(pay(both, doneOn(['2026-11-22'], both), ['2026-11-23'])).toMatchObject({
+      completedDays: 1,
       excusedDays: 1,
-      amountAgorot: 1200,
+      choresScheduled: 8, // the excused day's chores aren't counted
+      amountAgorot: 800,
     });
+    // an excused day pays 4 ₪ even if some chores were also ticked
+    expect(pay(both, doneOn(['2026-11-23'], [arbelDishwasher]), ['2026-11-23']).amountAgorot).toBe(400);
   });
 
   it('pays the full 20 ₪ when the entire week is excused', () => {
@@ -135,6 +165,15 @@ describe('computePayout (4 ₪ per fully completed day)', () => {
     done.add(doneKey('2026-11-26', 'v2'));
     // Sun–Tue (old version) + Thu (new version) = 4 days; Wednesday has no chore
     expect(pay([oldVersion, newVersion], done)).toMatchObject({ scheduledDays: 4, completedDays: 4, amountAgorot: 1600 });
+  });
+
+  it('adding a chore later re-divides only the days from its start', () => {
+    const extra: TaskSchedule = { ...naomiRooms, id: 'extra', startDate: '2026-11-25', order: 1 };
+    const done = doneOn(WEEK, [naomiRooms]); // only the original chore ticked all week
+    // Sun–Tue: 4 ₪ each (one chore); Wed–Thu: 2 ₪ each (half of two)
+    expect(pay([naomiRooms, extra], done).amountAgorot).toBe(1200 + 400);
+    expect(dayChoreValues([naomiRooms, extra], '2026-11-24', 2000)).toEqual({ 'naomi-rooms': 400 });
+    expect(dayChoreValues([naomiRooms, extra], '2026-11-25', 2000)).toEqual({ 'naomi-rooms': 200, extra: 200 });
   });
 });
 

@@ -322,6 +322,9 @@ export interface MoneyEntry {
   daysScheduled: number | null;
   daysCompleted: number | null;
   daysExcused: number | null;
+  /** weekly pay only (since chores are paid per share, D80): chores done / scheduled on non-excused days */
+  choresScheduled: number | null;
+  choresDone: number | null;
   /** weekly pay only (older entries, proportional model): confirmed / expected tasks */
   completed: number | null;
   expected: number | null;
@@ -430,6 +433,8 @@ function toMoneyEntry(snap: DocumentSnapshot<DocumentData>): MoneyEntry {
     balanceAfter: typeof d.balanceAfter === 'number' ? d.balanceAfter : null,
     periodStart: d.periodStart ?? null,
     periodEnd: d.periodEnd ?? null,
+    choresScheduled: typeof d.choresScheduled === 'number' ? d.choresScheduled : null,
+    choresDone: typeof d.choresDone === 'number' ? d.choresDone : null,
     daysScheduled: typeof d.daysScheduled === 'number' ? d.daysScheduled : null,
     daysCompleted: typeof d.daysCompleted === 'number' ? d.daysCompleted : null,
     daysExcused: typeof d.daysExcused === 'number' ? d.daysExcused : null,
@@ -697,7 +702,8 @@ export interface WeekEarnings {
 }
 
 /**
- * This week's earnings so far: 4 ₪ per fully completed (or excused) Sunday–Thursday day, using
+ * This week's earnings so far: each Sunday–Thursday day is worth 4 ₪, split among its chores
+ * (excused days count in full), using
  * the same shared rule the server pays with on Friday morning. Updates instantly when a parent
  * ticks a chore (also offline, from the local cache). Pass the child's `paidThrough`.
  */

@@ -132,7 +132,6 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
     .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status == null && r.preview.scheduledDays > 0);
   if (rows.length === 0) return null;
 
-  const earned = (preview: PayoutResult) => preview.completedDays + preview.excusedDays;
   const allExcused = (preview: PayoutResult) => preview.excusedDays === preview.scheduledDays;
 
   function confirm(friday: string, period: { start: string; end: string }, preview: PayoutResult) {
@@ -141,8 +140,8 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
       amount: formatIls(preview.amountAgorot),
       start: shortDate(period.start),
       end: shortDate(period.end),
-      done: earned(preview),
-      total: preview.scheduledDays,
+      done: preview.choresDone,
+      total: preview.choresScheduled,
     };
     Alert.alert(
       t('confirmPayoutTitle'),
@@ -169,7 +168,7 @@ export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: 
             <Txt weight="medium">
               {allExcused(preview)
                 ? t('payoutAllExcused', { name: child.name, amount: formatIls(preview.amountAgorot) })
-                : t('payoutLine', { name: child.name, done: earned(preview), total: preview.scheduledDays, amount: formatIls(preview.amountAgorot) })}
+                : t('payoutLine', { name: child.name, done: preview.choresDone, total: preview.choresScheduled, amount: formatIls(preview.amountAgorot) })}
             </Txt>
             <Txt size={13} color={colors.textSoft}>{t('payoutPeriod', { start: shortDate(period.start), end: shortDate(period.end) })}</Txt>
           </View>

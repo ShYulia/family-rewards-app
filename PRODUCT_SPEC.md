@@ -255,7 +255,7 @@ the two new chores start the next day). These are only defaults: parents can cha
   - **assign** it to a specific child, or **move** it to the other child,
   - **delete** any chore, including the default ones.
 - Chores are stored in Firestore and sync to all four devices. **Only parents** manage and mark chores; the tablets are read-only.
-- **However many chores a child has, a fully completed day is worth 4 ₪** (§6).
+- **However many chores a child has, a day is worth 4 ₪, split among its chores** (§6).
 - **Changes never affect the past or paid weeks:**
   - name, label and reminder time change immediately; they don't affect pay;
   - a **weekday change** or a **move to the other child** ends the current chore today and starts a new version **tomorrow**, so earlier days keep the chores they had;
@@ -269,16 +269,23 @@ the two new chores start the next day). These are only defaults: parents can cha
 ## 6. Pocket money — ✅ Implemented (Phase 2)
 
 - Each child can earn **up to 20 ILS per week** from household chores.
-- **4 ₪ per fully completed day (D75):**
+- **4 ₪ a day, split among that day's chores (D80):**
 
-  > Each Sunday–Thursday day on which **all** of the child's chores for that day are done earns **4 ₪**.
+  > Each Sunday–Thursday day is worth **4 ₪**, divided evenly among the chores of that day. **Every completed chore earns its share.**
 
-  - Sunday done → 4 ₪, Monday → 8 ₪, Tuesday → 12 ₪, Wednesday → 16 ₪, Thursday → **20 ₪** (the maximum).
-  - A day is worth 4 ₪ **however many chores it has**; a partly done day earns nothing.
-  - An **excused** day counts as earned. A fully excused week pays 20 ₪. A day with no chores assigned earns nothing.
+  - 1 chore → 4 ₪ for it · 2 chores → 2 ₪ each · 4 chores → 1 ₪ each.
+  - **Rounding:** shares are whole agorot. If 4 ₪ doesn't divide evenly, the first chores in the list get one agora more,
+    so a fully done day is always exactly 4 ₪ (3 chores: 1.34 ₪ + 1.33 ₪ + 1.33 ₪).
+  - Max **4 ₪ a day** and **20 ₪ a week**, however many chores there are. Example with one chore a day: 4, 8, 12, 16, 20 ₪.
+  - An **excused** day counts as the full 4 ₪. A fully excused week pays 20 ₪. A day with no chores assigned earns nothing.
+  - Adding or removing a chore changes the shares only from the day it takes effect; earlier days keep theirs.
   - Each child is evaluated independently.
-- **This week's earnings are shown live and separately from the balance.** As soon as a parent ticks a chore, "השבוע: X / 20 ₪"
-  and the five day boxes (✓ earned, 🌷 excused, · missed) update on the parent phones and the child's tablet.
+- **What the child sees on her tablet (D81)**, updated the moment a parent ticks a chore:
+  - today's chores with their status and **what each is worth** ("1.33 ₪", "+1.34 ₪" once done);
+  - **today's earnings**, "הרווחת היום: 2 ₪ מתוך 4 ₪", with a filling bar and a small "+2 ₪" that floats up;
+  - **this week's earnings**, "X מתוך 20 ₪", with five day boxes (✓ whole day, the amount of a partly done day, 🌷 excused, · nothing);
+  - her **available balance**, separately.
+- Parent cards show the same per-chore values and today's total; the history entry for a week says "8/10 משימות".
 - **Every Friday at 06:00 the week's earnings move to the balance automatically (D76).** The Friday payment covers
   **that week's Sunday–Thursday** (Friday 11.12 covers 06.12–10.12) and appears in the history as "Weekly pay".
   - Each week is paid **exactly once**, however many times the job runs or a parent presses the fallback button.

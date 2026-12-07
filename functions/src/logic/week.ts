@@ -6,8 +6,8 @@
  * Weekdays: 0 = Sunday … 4 = Thursday, 5 = Friday, 6 = Saturday.
  *
  * Household tasks run Sunday–Thursday only. Friday and Saturday are days off (no tasks, no
- * reminders); hearts and sad faces work every day. Each fully completed day earns 4 ₪ (a fifth
- * of the weekly 20 ₪). Friday is pay day: early on Friday F the server pays that week's
+ * reminders); hearts and sad faces work every day. Each day is worth 4 ₪ (a fifth of the weekly
+ * 20 ₪), split evenly among that day's chores, so every completed chore earns its share. Friday is pay day: early on Friday F the server pays that week's
  * earnings, Sunday (F − 5) through Thursday (F − 1), into the child's balance.
  */
 
@@ -90,6 +90,8 @@ export interface TaskSchedule {
   days: readonly number[];
   startDate: DateStr;
   endDate?: DateStr | null;
+  /** list position; decides which chores get the leftover agorot when a day doesn't divide evenly */
+  order?: number;
 }
 
 /**
@@ -139,16 +141,23 @@ export interface DayEarning {
   excused: boolean;
   /** true when every scheduled chore is done, or the day is excused */
   earned: boolean;
+  /** money earned that day, in agorot (the full day value when excused) */
+  earnedAgorot: number;
+  /** each due chore's share of the day value, in agorot (task id → agorot) */
+  shares: Record<string, number>;
 }
 
 export interface PayoutResult {
   days: DayEarning[];
   /** task days in the period that had at least one chore scheduled */
   scheduledDays: number;
-  /** days earned because all chores were done */
+  /** days on which all chores were done (not counting excused days) */
   completedDays: number;
   /** days earned because they were excused */
   excusedDays: number;
+  /** chores scheduled / done on days that were not excused */
+  choresScheduled: number;
+  choresDone: number;
   amountAgorot: number;
 }
 
@@ -157,11 +166,38 @@ export function dayValue(maxAgorot: number): number {
   return Math.floor(maxAgorot / TASK_WEEKDAYS.length);
 }
 
+/** Stable order of a day's chores: list order, then id. Client and server must agree on it. */
+function byListOrder(a: TaskSchedule, b: TaskSchedule): number {
+  return (a.order ?? 0) - (b.order ?? 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
 /**
- * Daily earnings (decision D75): each Sunday–Thursday day with chores scheduled earns
- * maxAgorot / 5 (4 ₪) when ALL of that day's chores are done, regardless of how many chores
- * there are. Excused days count as earned, so they never reduce pay and a fully excused week
- * pays the full amount. Days with no chores scheduled earn nothing. Partly done days earn 0.
+ * Splits a day's value among its chores in whole agorot (decision D80). When it doesn't divide
+ * evenly, the first chores in list order get one agora more, so the shares always add up to
+ * exactly the day value (3 chores: 1.34 + 1.33 + 1.33 = 4 ₪).
+ */
+export function choreShares(value: number, due: readonly TaskSchedule[]): Record<string, number> {
+  const shares: Record<string, number> = {};
+  if (due.length === 0) return shares;
+  const base = Math.floor(value / due.length);
+  const extra = value - base * due.length;
+  [...due].sort(byListOrder).forEach((task, i) => {
+    shares[task.id] = base + (i < extra ? 1 : 0);
+  });
+  return shares;
+}
+
+/** The chores due on `date` with their share of the day, in list order. */
+export function dayChoreValues(tasks: readonly TaskSchedule[], date: DateStr, maxAgorot: number): Record<string, number> {
+  return choreShares(dayValue(maxAgorot), tasks.filter((task) => isTaskDue(task, date)));
+}
+
+/**
+ * Daily earnings (decision D80, replacing D75's all-or-nothing day): each Sunday–Thursday day with
+ * chores is worth maxAgorot / 5 (4 ₪), divided evenly among that day's chores; every chore a
+ * parent confirms as done earns its share. So a day never earns more than 4 ₪ and a week never
+ * more than 20 ₪, however many chores there are. Excused days earn the full day value, so they
+ * never reduce pay and a fully excused week pays the full amount. Days with no chores earn nothing.
  */
 export function computePayout(input: PayoutInput): PayoutResult {
   const value = dayValue(input.maxAgorot);
@@ -169,18 +205,28 @@ export function computePayout(input: PayoutInput): PayoutResult {
   let scheduledDays = 0;
   let completedDays = 0;
   let excusedDays = 0;
+  let choresScheduled = 0;
+  let choresDone = 0;
+  let amountAgorot = 0;
   for (const date of datesBetween(input.start, input.end)) {
     const due = input.tasks.filter((task) => isTaskDue(task, date));
     if (due.length === 0) continue;
     scheduledDays += 1;
-    const done = due.filter((task) => input.done.has(doneKey(date, task.id))).length;
+    const shares = choreShares(value, due);
+    const doneTasks = due.filter((task) => input.done.has(doneKey(date, task.id)));
     const excused = input.excused.has(date);
-    const earned = excused || done === due.length;
+    const earnedAgorot = excused ? value : doneTasks.reduce((sum, task) => sum + shares[task.id], 0);
+    const earned = excused || doneTasks.length === due.length;
     if (excused) excusedDays += 1;
-    else if (earned) completedDays += 1;
-    days.push({ date, chores: due.length, done, excused, earned });
+    else {
+      if (earned) completedDays += 1;
+      choresScheduled += due.length;
+      choresDone += doneTasks.length;
+    }
+    amountAgorot += earnedAgorot;
+    days.push({ date, chores: due.length, done: doneTasks.length, excused, earned, earnedAgorot, shares });
   }
-  return { days, scheduledDays, completedDays, excusedDays, amountAgorot: (completedDays + excusedDays) * value };
+  return { days, scheduledDays, completedDays, excusedDays, choresScheduled, choresDone, amountAgorot };
 }
 
 /**

@@ -30,7 +30,7 @@ import { israelDate, shortDate } from '@/lib/dates';
 import { dayAndTime } from '@/lib/format';
 import { earnedFlowers, gardenKindFor } from '@/lib/garden';
 import { cancelTidyReminders, REMINDER_DAYS_AHEAD, scheduleReminderPlan } from '@/lib/reminders';
-import { addDays, planReminders } from '@shared/week';
+import { addDays, isTaskWeekday, planReminders } from '@shared/week';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { useGardenBlooms } from '@/lib/useGardenBlooms';
 import { gardenThemes } from '@/theme';
@@ -163,7 +163,16 @@ export default function ChildHome() {
     <View style={{ gap: 16 }}>
       <Card style={{ gap: 10, shadowColor: theme.shadow }}>
         <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
-        <TaskList tasks={tasks.data} date={today} done={doneToday} excused={excusedToday.has(today)} editable={false} large />
+        <TaskList
+          tasks={tasks.data}
+          date={today}
+          done={doneToday}
+          excused={excusedToday.has(today)}
+          editable={false}
+          large
+          maxAgorot={earnings.maxAgorot}
+          showTotal={isTaskWeekday(today)}
+        />
       </Card>
       {/* This week's earnings and the available balance, shown separately. */}
       <WeekEarnings earnings={earnings} child large textColor={theme.text} softColor={theme.textSoft} />

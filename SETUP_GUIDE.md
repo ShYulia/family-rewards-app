@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 135 passed
+npm test                           # expect: 140 passed
 cd ..
 claude
 ```
@@ -156,7 +156,7 @@ npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 135 passed
+npm test                # downloads the Firestore emulator the first time, then: 140 passed
 cd ..
 ```
 
@@ -164,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **135 passed**, your PC is ready for development.
+If you get **140 passed**, your PC is ready for development.
 
 ---
 
@@ -331,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 135 passed
+npm test                               # optional but recommended: 140 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -498,8 +498,9 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 ### 14.5 Pocket money and Friday pay
 22. ☐ Money tab: bonus 10, then purchase 4 with a description → the balance goes up by 10 and down by 4 on the phone and on the tablet's **הכסף שלי** (My money).
 23. ☐ A purchase bigger than the balance → kept but marked **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change; the tablet doesn't show it.
-24. ☐ **Daily earnings:** on Sunday tick all of a girl's chores → her card shows "השבוע: 4 ₪ / 20 ₪" and a ✓ on א׳, **immediately**, also on the other phone and on her tablet ("הרווחת השבוע"). Tick only one of Naomi's two chores on a day → that day doesn't count yet. The balance does **not** change during the week.
-25. ☐ **Friday morning (after 06:00):** without pressing anything, each girl's balance went up by that week's earnings (4 ₪ per completed day); the history shows "Weekly pay" with "X/5 days" and the dates; "this week" starts again at 0. Open the app a few times: it's never added twice.
+24. ☐ **Per-chore earnings:** each chore shows its value (Naomi with two chores: 2 ₪ each). Tick one of Naomi's chores → **immediately** on her tablet the chore turns green with "+2 ₪", "הרווחת היום: 2 ₪ מתוך 4 ₪" fills halfway with a small "+2 ₪", and "הרווחת השבוע" goes up by 2 ₪; the same on both phones. Tick the second → 4 ₪ for the day and a ✓ on that day's box. The balance ("יש לך") does **not** change during the week.
+24a. ☐ Add a third chore for one girl (it starts tomorrow): that day shows 1.34 / 1.33 / 1.33 ₪, and all three done = exactly 4 ₪.
+25. ☐ **Friday morning (after 06:00):** without pressing anything, each girl's balance went up by exactly the week's earnings shown on Thursday evening; the history shows "Weekly pay" with "X/Y משימות" and the dates; "this week" starts again at 0. Open the app a few times: it's never added twice.
 26. ☐ After the transfer, try to change a chore in that week → "השבוע הזה כבר שולם, ולכן נעול" (this week was already paid, so it's locked).
 27. ☐ A fully excused week → Friday transfers **20 ₪**.
 28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
@@ -551,7 +552,7 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 135 passed
+   npm test                               # expect: 140 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell

@@ -75,7 +75,8 @@ Product behaviour is described in [PRODUCT_SPEC.md](PRODUCT_SPEC.md); what is bu
 | D69 | **Task reminders** use each task's own reminder time, **Sunday–Thursday only**, and are **suppressed on excused days**. |
 | D68 | Parents can excuse **a single day or a range of dates** from the calendar, for **one child or both children at once**. Excused days never reduce pay. **If the entire week is excused, the child receives the full weekly payment.** |
 | D29 | **Up to 20 ₪ per child per week** from household tasks. |
-| D75 | **Daily earning:** each Sunday–Thursday day on which **all** of that child's chores are done earns **4 ₪** (20 ₪ ÷ 5), **however many chores the day has**. A partly done day earns 0. An excused day counts as earned. A day with no chores assigned earns nothing. Max 20 ₪ a week. The week's running total ("this week: X / 20 ₪") updates **as soon as a parent ticks a chore** and is shown **separately from the balance**. Each child is evaluated independently. |
+| D80 | **Per-chore earning (7 Dec 2026, replaces D75's all-or-nothing day):** each Sunday–Thursday day is worth **4 ₪** (20 ₪ ÷ 5), **divided evenly among that day's chores**, and **each completed chore earns its share** (1 chore 4 ₪, 2 chores 2 ₪ each, 4 chores 1 ₪ each). Shares are whole agorot; when 4 ₪ doesn't divide evenly, the first chores in list order get one agora more, so a fully done day is always exactly 4 ₪ (3 chores: 1.34 + 1.33 + 1.33). Max 4 ₪ a day and 20 ₪ a week. An excused day counts as the full 4 ₪. A day with no chores earns nothing. The week's running total is shown separately from the balance. Each child is evaluated independently. |
+| D81 | **What the child sees:** on the tablet's home tab, today's chores with their status **and what each is worth**, "הרווחת היום: X מתוך 4 ₪" with a filling bar and a small "+2 ₪" pop when a parent ticks a chore, this week's earnings ("X מתוך 20 ₪" with five day boxes showing the amount of partly done days), and the **available balance**, all separate. Everything updates immediately. Parent cards show the same values. |
 | D76 | **Automatic Friday transfer:** every **Friday at 06:00 (Israel time)** the server moves each child's weekly earnings into the balance, **exactly once** per child and week. If that run didn't happen, it catches up on the next run, and from 09:00 parents see a "transfer now" fallback. A week with no chores at all creates no entry. |
 | D67 | **Friday is pay day**, covering **that week's Sunday–Thursday**. The weekly maximum stays **20 ₪ per child**. |
 | D32 | Parents can record **purchases, bonuses and corrections**. There is a complete financial history, and only parents change balances. |
@@ -191,7 +192,8 @@ These were made by Claude while implementing, within the agreed spec. They can b
 
 | # | Choice | Where |
 |---|---|---|
-| I41 | **Daily model:** `computePayout()` returns per-day results (`chores`, `done`, `excused`, `earned`) plus `scheduledDays`, `completedDays`, `excusedDays`; amount = (completed + excused) × `dayValue(max)` (= ⌊max ÷ 5⌋, 400 agorot for 20 ₪). No rounding is needed. Weekly payouts and weekly money entries store `daysScheduled/daysCompleted/daysExcused`; older entries keep `completed/expected`. | `week.ts`, `applyPayout.ts` |
+| I41 | **Per-chore model (D80):** `choreShares(dayValue, dueChores)` splits ⌊max ÷ 5⌋ (400 agorot) into whole-agora shares; the remainder goes one agora each to the first chores sorted by `order`, then id — the same order on phone and server. `computePayout()` returns per-day `earnedAgorot` and `shares` plus `scheduledDays`, `completedDays`, `excusedDays`, `choresScheduled`, `choresDone` (non-excused days) and the total. Weekly payouts and money entries also store `choresScheduled/choresDone`; the money history shows "8/10 משימות". Older entries keep their fields. | `week.ts`, `applyPayout.ts` |
+| I47 | **Live feedback:** `TaskList` takes the weekly maximum and shows each chore's share (yellow chip; green "+1.34 ₪" when done) and, for today, a `DayTotal` with a filling bar and a floating "+X ₪" when the day's total rises (no animation with "Remove animations"). Used on the tablet, the parent cards and the calendar. Week day boxes: ✓ full day, the amount for a partly done day, 🌷 excused, · nothing. | `TaskList.tsx`, `WeekEarnings.tsx` |
 | I42 | **Live weekly earnings** are computed on the device with the same shared function the server pays with (`useWeekEarnings`), from the live chore checkmarks and excused days, so they update instantly (also offline). `earningsFridayFor()` picks the week: on Friday/Saturday it still shows the week just finished until it has been paid. | `data.ts`, `WeekEarnings.tsx` |
 | I43 | **Friday job:** scheduled function `fridayPayouts` (`0 6 * * 5`, Asia/Jerusalem, 3 retries) goes through every family and child and, for the last three Fridays, creates the `weeklyPayouts/{childId}_{friday}` request in a transaction (skipped if it exists or the week is already paid) and applies it. The same idempotent `applyPayout` as before credits it, so repeated, concurrent or retried runs and a parent's manual transfer can never pay twice. | `functions/src/fridayPayouts.ts`, `index.ts` |
 | I44 | **Fallback banner:** shown to parents only for a week with chores that is still unrequested after **Friday 09:00**; the parent's button creates the same request. | `ParentBanners.tsx` |
@@ -227,7 +229,7 @@ These were made by Claude while implementing, within the agreed spec. They can b
 |---|---|---|
 | Q1 | Accounting period for the Friday payment | **D67** — that week's Sunday–Thursday, paid on Friday |
 | Q2 | Sick days, holidays, trips | **D68** — excuse a day or a range, one or both children; never reduces pay |
-| Q3 | Exact half shekel | No longer applies: with D75 every amount is a whole multiple of 4 ₪ (I19 superseded) |
+| Q3 | Exact half shekel / rounding | **D80** — shares in whole agorot; leftover agorot to the first chores in list order, so a full day is exactly 4 ₪ (I19 superseded) |
 | Q4 | Reminders on Friday/Saturday? | **D66, D69** — Sunday–Thursday only; not on excused days |
 | Q5 | Dishwasher reminder? | **I35** — none in the initial tasks; parents can add one in the app |
 | Q6 | Children's money view | **D64** — balance plus simple history |
@@ -268,7 +270,8 @@ These are **no longer in force**. They're kept so earlier commits and conversati
 | I22 | Task start/end dates; schedule changes by adding a task in the setup file. | D70, I33 |
 | I28 | Weekly repeating 19:30 notifications. | I31 (28-day dated plan, skipping excused days) |
 | D24 | Naomi: check and tidy the living room **and** bedroom as ONE combined task. | D78 (two separate chores) |
-| D30 | Payment = 20 ₪ × completed ÷ expected tasks, rounded to the nearest whole shekel. | D75 (4 ₪ per fully completed day) |
+| D30 | Payment = 20 ₪ × completed ÷ expected tasks, rounded to the nearest whole shekel. | D75, then D80 (4 ₪ a day split among its chores) |
+| D75 | A day earns 4 ₪ only when **all** its chores are done; a partly done day earns 0. | D80 (each completed chore earns its share of the day's 4 ₪) |
 | D31 | Weekly payment is confirmed and credited on Friday after parental confirmation. | D76 (automatic Friday 06:00 transfer; manual button only as a fallback) |
 | I19 | Weekly pay rounds to the nearest whole shekel, half up. | I41 (no rounding needed) |
 | I24 | Parents confirm weekly pay on or after Friday from a banner. | I43, I44 (automatic job; banner as fallback after 09:00) |

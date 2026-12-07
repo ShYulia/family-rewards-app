@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { doneKey, isTaskDue, isTaskWeekday } from '@shared/week';
+import { dayChoreValues, dayValue, doneKey, isTaskDue, isTaskWeekday } from '@shared/week';
 import { t } from '@/i18n';
 import type { Task } from '@/lib/data';
+import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Flower } from './Art';
 import { Txt } from './Ui';
@@ -37,7 +38,52 @@ function AnimatedCheck({ done, size }: { done: boolean; size: number }) {
 }
 
 /**
- * The tasks due on one date, each strictly Done / Not done.
+ * What the day has earned so far ("today: 2 ₪ of 4 ₪") with a filling bar. When the amount goes up
+ * (a parent just ticked a chore), a small "+2 ₪" floats up so the child sees it right away.
+ */
+function DayTotal({ earned, max, child, large }: { earned: number; max: number; child: boolean; large: boolean }) {
+  const motion = !useReducedMotion();
+  const fill = useSharedValue(max > 0 ? earned / max : 0);
+  const pop = useSharedValue(0);
+  const previous = useRef(earned);
+  const [gain, setGain] = useState(0);
+  useEffect(() => {
+    const ratio = max > 0 ? Math.min(1, earned / max) : 0;
+    fill.set(motion ? withTiming(ratio, { duration: 500 }) : ratio);
+    if (earned > previous.current && motion) {
+      setGain(earned - previous.current);
+      pop.set(0);
+      pop.set(withSequence(withTiming(1, { duration: 350 }), withDelay(1300, withTiming(2, { duration: 450 }))));
+    }
+    previous.current = earned;
+  }, [earned, max, motion, fill, pop]);
+  const barStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
+  const popStyle = useAnimatedStyle(() => ({
+    opacity: pop.value <= 1 ? pop.value : 2 - pop.value,
+    transform: [{ translateY: -14 * Math.min(pop.value, 1) - 8 * Math.max(0, pop.value - 1) }, { scale: 0.8 + 0.2 * Math.min(pop.value, 1) }],
+  }));
+  return (
+    <View style={{ gap: 6 }}>
+      <View style={styles.totalRow}>
+        <Txt weight="bold" size={large ? 19 : 15}>
+          {t(child ? 'todayEarnedChild' : 'todayEarned', { amount: formatIls(earned), max: formatIls(max) })}
+        </Txt>
+        {gain > 0 ? (
+          <Animated.View pointerEvents="none" style={[styles.pop, popStyle]}>
+            <Txt weight="bold" size={large ? 18 : 14} color={colors.success}>{formatIls(gain, true)}</Txt>
+          </Animated.View>
+        ) : null}
+      </View>
+      <View style={[styles.bar, large && { height: 12 }]}>
+        <Animated.View style={[styles.barFill, barStyle]} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The tasks due on one date, each strictly Done / Not done, with what each chore is worth
+ * (that day's 4 ₪ split among its chores) and, optionally, what the day has earned so far.
  * Parents get toggle buttons (unless the week is paid); children only see the status.
  */
 export function TaskList({
@@ -49,6 +95,8 @@ export function TaskList({
   locked = false,
   lockNote,
   large = false,
+  maxAgorot,
+  showTotal = false,
   onToggle,
 }: {
   tasks: Task[];
@@ -60,9 +108,16 @@ export function TaskList({
   /** shown under the list when locked (e.g. the week was already paid) */
   lockNote?: string;
   large?: boolean;
+  /** weekly maximum; when given, each chore shows its value */
+  maxAgorot?: number;
+  /** show "earned today X of 4 ₪" under the list */
+  showTotal?: boolean;
   onToggle?: (task: Task, nextDone: boolean) => void;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
+  const shares = maxAgorot != null ? dayChoreValues(due, date, maxAgorot) : null;
+  const value = maxAgorot != null ? dayValue(maxAgorot) : 0;
+  const earned = excused ? value : due.reduce((sum, task) => sum + (done.has(doneKey(date, task.id)) ? (shares?.[task.id] ?? 0) : 0), 0);
   const isWeekend = !isTaskWeekday(date); // Friday and Saturday are days off
 
   if (due.length === 0) {
@@ -104,12 +159,20 @@ export function TaskList({
                 </Txt>
               ) : null}
             </View>
+            {shares && !excused ? (
+              <View style={[styles.value, isDone && styles.valueDone]} accessibilityLabel={t('choreWorth', { amount: formatIls(shares[task.id]) })}>
+                <Txt weight="bold" size={large ? 16 : 13} color={isDone ? colors.success : colors.textSoft}>
+                  {isDone ? formatIls(shares[task.id], true) : formatIls(shares[task.id])}
+                </Txt>
+              </View>
+            ) : null}
             <Txt weight="bold" size={large ? 16 : 14} color={isDone ? colors.success : colors.textSoft}>
               {editable ? (isDone ? t('taskDone') : t('taskNotDone')) : isDone ? t('taskDoneChild') : t('taskWaitingChild')}
             </Txt>
           </Pressable>
         );
       })}
+      {showTotal && maxAgorot != null ? <DayTotal earned={earned} max={value} child={!editable} large={large} /> : null}
       {editable && locked && lockNote ? <Txt size={13} color={colors.textSoft}>{lockNote}</Txt> : null}
     </View>
   );
@@ -128,4 +191,10 @@ const styles = StyleSheet.create({
   rowLarge: { padding: 16 },
   rowDone: { backgroundColor: '#EAF7F0' },
   rowExcused: { opacity: 0.55 },
+  value: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: '#FFF4D6' },
+  valueDone: { backgroundColor: '#D9F2E6' },
+  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  pop: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: '#D9F2E6' },
+  bar: { height: 8, borderRadius: radius.pill, backgroundColor: '#F1ECEF', overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.success },
 });

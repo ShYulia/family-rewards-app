@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { sundayOf } from '@shared/week';
+import { isTaskWeekday, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   setTaskDone,
@@ -114,6 +114,8 @@ export function ChildCard({
           editable
           locked={today <= summary.paidThrough}
           lockNote={t('weekLocked')}
+          maxAgorot={earnings.maxAgorot}
+          showTotal={isTaskWeekday(today)}
           onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
         />
       </View>

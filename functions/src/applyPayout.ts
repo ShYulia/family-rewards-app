@@ -54,6 +54,7 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
       days: Array.isArray(d.data().days) ? d.data().days : [],
       startDate: d.data().startDate,
       endDate: d.data().endDate ?? null,
+      order: typeof d.data().order === 'number' ? d.data().order : 0,
     }));
     const done = new Set(doneSnap.docs.filter((d) => d.data().done === true).map((d) => doneKey(d.data().date, d.data().taskId)));
     const excused = new Set(excusedSnap.docs.filter((d) => d.data().excused === true).map((d) => d.data().date as string));
@@ -62,7 +63,13 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
     const balance = Number(summarySnap.data()?.moneyAgorot ?? 0);
     const paidThrough = (summarySnap.data()?.paidThrough as string | undefined) ?? '';
     const nextPaidThrough = end > paidThrough ? end : paidThrough;
-    const days = { daysScheduled: result.scheduledDays, daysCompleted: result.completedDays, daysExcused: result.excusedDays };
+    const days = {
+      daysScheduled: result.scheduledDays,
+      daysCompleted: result.completedDays,
+      daysExcused: result.excusedDays,
+      choresScheduled: result.choresScheduled,
+      choresDone: result.choresDone,
+    };
 
     if (result.scheduledDays === 0) {
       // No chores were scheduled that week: nothing to pay and no "+0 ₪" entry; just close the week.

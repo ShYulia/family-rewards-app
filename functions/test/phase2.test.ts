@@ -217,7 +217,7 @@ async function requestPayout(childId: string, friday = '2026-11-27') {
   return { id, result: await applyPayout(db, fid, id) };
 }
 
-describe('weekly payout (4 ₪ per completed day, Sunday–Thursday, paid Friday)', () => {
+describe('weekly payout (4 ₪ a day split among its chores, Sunday–Thursday, paid Friday)', () => {
   it('pays 4 ₪ per fully completed day and records a weekly money entry', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
@@ -247,15 +247,29 @@ describe('weekly payout (4 ₪ per completed day, Sunday–Thursday, paid Friday
     });
   });
 
-  it('a day counts only when all of its chores are done; two chores never earn more than 4 ₪ a day', async () => {
+  it('pays each done chore its share of the day; two chores never earn more than 4 ₪ a day', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) {
       await markDone('arbel', d, 'arbel-dishwasher');
       await markDone('arbel', d, 'arbel-playroom');
     }
-    await markDone('arbel', '2026-11-25', 'arbel-playroom', false); // Wednesday half done
-    await requestPayout('arbel');
-    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1600 });
+    await markDone('arbel', '2026-11-25', 'arbel-playroom', false); // Wednesday half done → 2 ₪
+    const { id } = await requestPayout('arbel');
+    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1800 });
+    expect((await db.doc(`${F()}/weeklyPayouts/${id}`).get()).data()).toMatchObject({ choresScheduled: 10, choresDone: 9, daysCompleted: 4 });
+    expect((await db.doc(`${F()}/moneyEntries/weekly_${id}`).get()).data()).toMatchObject({ choresScheduled: 10, choresDone: 9 });
+  });
+
+  it('splits uneven days in whole agorot using the chores’ list order, exactly like the app', async () => {
+    const all = [0, 1, 2, 3, 4];
+    for (const [i, id] of ['naomi-a', 'naomi-b', 'naomi-c'].entries()) {
+      await db.doc(`${F()}/tasks/${id}`).set({ childId: 'naomi', title: id, days: all, order: 2 - i, startDate: '2026-11-01', endDate: null });
+    }
+    await markDone('naomi', '2026-11-22', 'naomi-c'); // order 0 → the 1.34 ₪ share
+    await markDone('naomi', '2026-11-23', 'naomi-a'); // order 2 → 1.33 ₪
+    for (const id of ['naomi-a', 'naomi-b', 'naomi-c']) await markDone('naomi', '2026-11-24', id); // full day: 4 ₪
+    await requestPayout('naomi');
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 134 + 133 + 400 });
   });
 
   it('counts excused days as earned', async () => {
@@ -413,12 +427,12 @@ describe('editing chores never changes the past', () => {
     await seedTasks();
     for (const d of PERIOD_DAYS.slice(0, 3)) await markDone('naomi', d, 'naomi-rooms'); // Sun–Tue, combined chore
     await split('2026-11-24');
-    await markDone('naomi', '2026-11-25', 'naomi-living-room'); // Wednesday: only one of two → not earned
+    await markDone('naomi', '2026-11-25', 'naomi-living-room'); // Wednesday: one of two → 2 ₪
     await markDone('naomi', '2026-11-26', 'naomi-living-room'); // Thursday: both → earned
     await markDone('naomi', '2026-11-26', 'naomi-bedroom');
     expect((await db.doc(`${F()}/taskDone/naomi_2026-11-22_naomi-rooms`).get()).exists).toBe(true);
     await requestPayout('naomi');
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 1600 }); // 4 of 5 days
+    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 1800 }); // 4 full days + half of Wednesday
     const payout = (await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-27`).get()).data();
     expect(payout).toMatchObject({ daysScheduled: 5, daysCompleted: 4 });
   });
@@ -450,11 +464,11 @@ describe('editing chores never changes the past', () => {
       await markDone('arbel', d, 'arbel-dishwasher');
       await markDone('arbel', d, 'arbel-playroom');
     }
-    await markDone('arbel', '2026-11-24', 'arbel-dishwasher'); // Tuesday: playroom not done → not earned
+    await markDone('arbel', '2026-11-24', 'arbel-dishwasher'); // Tuesday: playroom not done → only the dishwasher's 2 ₪
     await db.doc(`${F()}/tasks/arbel-playroom`).update({ endDate: '2026-11-24' });
     for (const d of PERIOD_DAYS.slice(3)) await markDone('arbel', d, 'arbel-dishwasher');
     await requestPayout('arbel');
-    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1600 }); // Sun, Mon, Wed, Thu
+    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1800 }); // Sun, Mon, Wed, Thu 4 ₪ + Tuesday's dishwasher 2 ₪
   });
 
   it('a day is worth 4 ₪ however many chores it has', async () => {
