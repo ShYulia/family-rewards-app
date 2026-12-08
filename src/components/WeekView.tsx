@@ -17,7 +17,7 @@ import {
 } from '@/lib/data';
 import { israelDate, israelTime, shortDate } from '@/lib/dates';
 import { colors, radius } from '@/theme';
-import { Butterfly, Flower, Heart, WarningMark } from './Art';
+import { Butterfly, Flower, Heart, Sprout, WarningMark } from './Art';
 import { TaskList } from './TaskList';
 import { ExcuseSheet } from './ExcuseSheet';
 import { Card, Txt } from './Ui';
@@ -61,6 +61,8 @@ export function WeekView({
   const excused = useExcusedRange(familyId, childId, weekStart, end).data;
   const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
   const sad = useEventsRange(familyId, childId, 'sad', weekStart, end, parent).data.filter((e) => !e.removed);
+  // The day boxes count reminders that still count; the day's list also shows resolved ones.
+  const sadCounting = sad.filter((e) => !e.resolved && !e.cleared);
 
   function goWeek(delta: number) {
     const next = addDays(weekStart, 7 * delta);
@@ -90,7 +92,7 @@ export function WeekView({
           const due = tasks.filter((task) => isTaskDue(task, date));
           const doneCount = due.filter((task) => done.has(doneKey(date, task.id))).length;
           const heartCount = hearts.filter((h) => h.localDate === date).length;
-          const sadCount = sad.filter((s) => s.localDate === date).length;
+          const sadCount = sadCounting.filter((s) => s.localDate === date).length;
           const isToday = date === today;
           const isSelected = date === selected;
           const allDone = due.length > 0 && doneCount === due.length;
@@ -220,9 +222,10 @@ export function WeekView({
 function EventLine({ event, members, large = false }: { event: BehaviorEvent; members: Record<string, Member>; large?: boolean }) {
   return (
     <View style={styles.event}>
-      {event.kind === 'heart' ? <Heart size={large ? 28 : 22} /> : <WarningMark size={22} />}
+      {event.kind === 'heart' ? <Heart size={large ? 28 : 22} /> : event.resolved ? <Sprout size={22} /> : <WarningMark size={22} filled={!event.cleared} />}
       <View style={{ flex: 1 }}>
         {event.note ? <Txt size={large ? 18 : 15} weight="medium">{event.note}</Txt> : null}
+        {event.kind === 'sad' && event.resolved ? <Txt size={13} weight="medium" color="#2F7A57">{t('reminderResolvedShort')}</Txt> : null}
         <Txt size={large ? 15 : 13} color={colors.textSoft}>
           {members[event.createdBy]?.displayName ?? ''}
           {event.createdAt ? ` · ${israelTime(event.createdAt)}` : ''}

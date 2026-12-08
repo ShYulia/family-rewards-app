@@ -1,27 +1,34 @@
 import { useEffect, useRef } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
-import { SAD_THRESHOLD, sundayOf, warningMarks } from '@shared/week';
+import { reminderMarks, SAD_THRESHOLD, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import { useChildConsequences, useWarningWeek } from '@/lib/data';
 import { dayLabel } from '@/lib/format';
 import { colors, radius } from '@/theme';
-import { WarningMark } from './Art';
+import { Sprout, WarningMark } from './Art';
 import { Card, Txt } from './Ui';
 
-/** One of the three marks. When it fills, it settles in with a small, calm pop. */
-function Mark({ filled, size }: { filled: boolean; size: number }) {
+const REPAIR_BG = '#E7F6EE';
+const REPAIR_TEXT = '#2F7A57';
+
+/** Scale value that plays a small, calm pop whenever `value` grows (not on first show, not with reduced motion). */
+function usePopOnIncrease(value: number) {
   const reduceMotion = useReducedMotion();
-  const was = useRef(filled);
+  const was = useRef(value);
   const scale = useSharedValue(1);
   useEffect(() => {
-    if (filled && !was.current && !reduceMotion) {
+    if (value > was.current && !reduceMotion) {
       scale.set(0.4);
-      scale.set(withSequence(withTiming(1.15, { duration: 260, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 220 })));
+      scale.set(withSequence(withTiming(1.15, { duration: 280, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 240 })));
     }
-    was.current = filled;
-  }, [filled, reduceMotion, scale]);
-  const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+    was.current = value;
+  }, [value, reduceMotion, scale]);
+  return useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+}
+
+function Mark({ filled, size }: { filled: boolean; size: number }) {
+  const style = usePopOnIncrease(filled ? 1 : 0);
   return (
     <Animated.View style={style}>
       <WarningMark size={size} filled={filled} />
@@ -29,7 +36,7 @@ function Mark({ filled, size }: { filled: boolean; size: number }) {
   );
 }
 
-/** Three warning marks, `filled` of them filled (right to left in Hebrew). */
+/** Three reminder marks, `filled` of them filled (right to left in Hebrew). */
 export function WarningMarks({ filled, size = 22 }: { filled: number; size?: number }) {
   return (
     <View style={[styles.marks, { gap: size * 0.35 }]} accessible={false}>
@@ -40,10 +47,28 @@ export function WarningMarks({ filled, size = 22 }: { filled: number; size?: num
   );
 }
 
+/** "הצלחת לתקן!" — shown all week once she has put a reminder right; it pops when a new one arrives. */
+function Repaired({ count, large }: { count: number; large: boolean }) {
+  const style = usePopOnIncrease(count);
+  return (
+    <View style={styles.repaired}>
+      <Animated.View style={style}>
+        <Sprout size={large ? 40 : 34} />
+      </Animated.View>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Txt weight="bold" size={large ? 21 : 19} color={REPAIR_TEXT}>{t('repaired')}</Txt>
+        <Txt size={large ? 17 : 16} color={REPAIR_TEXT}>{t('repairedEffort')}</Txt>
+        <Txt size={14} color={REPAIR_TEXT}>{t('repairedCount', { count })}</Txt>
+      </View>
+    </View>
+  );
+}
+
 /**
- * The child's "this week's behaviour" section (D83): three marks, "1 מתוך 3 אזהרות", the rule,
- * and any tablet-free day still to come (also from an earlier week). Read-only and calm: no
- * reasons, no sad faces, and nothing to do with hearts, the garden or money.
+ * The child's behaviour section (D83, D85, D86): "תמיד אפשר לתקן 🌱", three reminder marks,
+ * praise for reminders she put right, a fresh start after a tablet-free day, the rule, and any
+ * tablet-free day still to come (also from an earlier week). Read-only; no reasons, no sad faces,
+ * nothing to do with hearts, the garden or money.
  */
 export function BehaviorPanel({
   familyId,
@@ -64,36 +89,47 @@ export function BehaviorPanel({
 }) {
   const week = useWarningWeek(familyId, childId, sundayOf(today));
   const open = useChildConsequences(familyId, childId, true);
-  const { count, consequencesActive } = week.data;
-  const filled = warningMarks(count, consequencesActive);
-  const status = count === 0 ? t('warningsNone') : t('warningsOf', { count: filled, total: SAD_THRESHOLD });
+  const w = week.data;
+  const filled = reminderMarks(w);
+  const status = filled === 0 ? t('warningsNone') : t('warningsOf', { count: filled, total: SAD_THRESHOLD });
+  const freshStart = filled === 0 && w.cleared > 0 && open.data.length === 0;
 
   return (
-    <View accessible accessibilityLabel={[t('behaviorTitle'), status, t('warningsRule')].join('. ')}>
-    <Card style={[styles.card, shadowColor ? { shadowColor } : null]}>
-      <Txt weight="bold" size={large ? 24 : 21} color={textColor}>{t('behaviorTitle')}</Txt>
-      {week.loading ? (
-        <View style={{ height: large ? 52 : 44 }} />
-      ) : (
-        <View style={styles.row}>
-          <WarningMarks filled={filled} size={large ? 46 : 40} />
-          <View style={{ flex: 1, gap: 2 }}>
-            <Txt weight="bold" size={large ? 22 : 19} color={textColor}>{status}</Txt>
-            {count > SAD_THRESHOLD ? <Txt size={15} color={softColor}>{t('warningsWeekTotal', { count })}</Txt> : null}
+    <View accessible accessibilityLabel={[t('behaviorTitle'), t('newChance'), status, w.resolved > 0 ? t('repaired') : '', t('warningsRule')].filter(Boolean).join('. ')}>
+      <Card style={[styles.card, shadowColor ? { shadowColor } : null]}>
+        <View style={{ gap: 2 }}>
+          <Txt weight="bold" size={large ? 24 : 21} color={textColor}>{t('behaviorTitle')}</Txt>
+          <Txt size={large ? 17 : 16} color={softColor}>{t('newChance')}</Txt>
+        </View>
+        {week.loading ? (
+          <View style={{ height: large ? 52 : 44 }} />
+        ) : (
+          <View style={styles.row}>
+            <WarningMarks filled={filled} size={large ? 46 : 40} />
+            <View style={{ flex: 1, gap: 2 }}>
+              <Txt weight="bold" size={large ? 22 : 19} color={textColor}>{status}</Txt>
+              {w.count > SAD_THRESHOLD ? <Txt size={15} color={softColor}>{t('warningsWeekTotal', { count: w.count })}</Txt> : null}
+            </View>
           </View>
-        </View>
-      )}
-      <Txt size={large ? 17 : 16} color={softColor}>{t('warningsRule')}</Txt>
-      {open.data.map((c) => (
-        <View key={c.id} style={styles.day}>
-          <WarningMark size={22} />
-          <Txt weight="medium" size={large ? 17 : 16} color={textColor} style={{ flex: 1 }}>
-            {c.status === 'scheduled' && c.scheduledDate ? t('tabletFreeDay', { day: dayLabel(c.scheduledDate) }) : t('tabletFreeDayPending')}
-          </Txt>
-        </View>
-      ))}
-      <Txt size={14} color={softColor}>{t('warningsReset')}</Txt>
-    </Card>
+        )}
+        {w.resolved > 0 ? <Repaired count={w.resolved} large={large} /> : null}
+        {freshStart ? (
+          <View style={styles.fresh}>
+            <Sprout size={24} />
+            <Txt weight="medium" size={large ? 17 : 16} color={REPAIR_TEXT} style={{ flex: 1 }}>{t('freshStart')}</Txt>
+          </View>
+        ) : null}
+        <Txt size={large ? 17 : 16} color={softColor}>{t('warningsRule')}</Txt>
+        {open.data.map((c) => (
+          <View key={c.id} style={styles.day}>
+            <WarningMark size={22} />
+            <Txt weight="medium" size={large ? 17 : 16} color={textColor} style={{ flex: 1 }}>
+              {c.status === 'scheduled' && c.scheduledDate ? t('tabletFreeDay', { day: dayLabel(c.scheduledDate) }) : t('tabletFreeDayPending')}
+            </Txt>
+          </View>
+        ))}
+        <Txt size={14} color={softColor}>{t('warningsReset')}</Txt>
+      </Card>
     </View>
   );
 }
@@ -102,6 +138,16 @@ const styles = StyleSheet.create({
   card: { gap: 10 },
   marks: { flexDirection: 'row', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  repaired: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    backgroundColor: REPAIR_BG,
+    borderRadius: radius.md,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+  },
+  fresh: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   day: {
     flexDirection: 'row',
     alignItems: 'center',

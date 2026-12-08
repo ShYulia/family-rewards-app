@@ -4,6 +4,7 @@ import { addDays, computePayout, lastFridayOnOrBefore, periodForFriday, weekdayO
 import { dayLabel as dayText } from '@/lib/format';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import {
+  cancelConsequence,
   completeConsequence,
   requestPayout,
   scheduleConsequence,
@@ -51,6 +52,14 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
     ]);
   }
 
+  // Resolving a reminder never cancels the day by itself (D85): parents decide here.
+  function cancelDay() {
+    Alert.alert(t('confirmCancelDayTitle', { name }), t('confirmCancelDayBody'), [
+      { text: t('keepDay'), style: 'cancel' },
+      { text: t('cancelDay'), onPress: () => cancelConsequence(familyId, consequence.id, uid) },
+    ]);
+  }
+
   return (
     <Card style={styles.consequence}>
       <View style={styles.row}>
@@ -61,6 +70,9 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
           </Txt>
           <Txt size={13} color={colors.textSoft}>{t('consequenceRule')}</Txt>
           <Txt size={13} color={colors.textSoft}>{t('consequenceChildSees')}</Txt>
+          {consequence.resolvedCount > 0 ? (
+            <Txt size={13} weight="medium" color="#2F7A57">{t('consequenceResolvedHint', { count: consequence.resolvedCount })}</Txt>
+          ) : null}
         </View>
       </View>
 
@@ -82,11 +94,17 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
               </Pressable>
             ))}
           </ScrollView>
+          <Pressable onPress={cancelDay} hitSlop={8} style={{ alignSelf: 'flex-start' }}>
+            <Txt weight="medium" size={14} color={colors.textSoft}>{t('cancelDay')}</Txt>
+          </Pressable>
         </View>
       ) : (
         <View style={styles.row}>
           <Pressable onPress={() => setChoosing(true)} hitSlop={8}>
             <Txt weight="medium" color={colors.sad}>{t('changeDay')}</Txt>
+          </Pressable>
+          <Pressable onPress={cancelDay} hitSlop={8}>
+            <Txt weight="medium" color={colors.textSoft}>{t('cancelDay')}</Txt>
           </Pressable>
           <View style={{ flex: 1 }} />
           {canComplete ? <Button label={t('markCompleted')} color={colors.sad} onPress={complete} style={styles.smallButton} /> : null}

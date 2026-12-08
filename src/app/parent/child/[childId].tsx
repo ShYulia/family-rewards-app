@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Flower, Heart, WarningMark } from '@/components/Art';
+import { Flower, Heart, Sprout, WarningMark } from '@/components/Art';
 import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
 import { TaskManager } from '@/components/TaskManager';
@@ -11,6 +11,7 @@ import { Card, Loading, Screen, Txt } from '@/components/Ui';
 import { t } from '@/i18n';
 import {
   removeEvent,
+  resolveReminder,
   setEventNote,
   useChildConsequences,
   useChildren,
@@ -28,7 +29,9 @@ import { israelDate, shortDate } from '@/lib/dates';
 import { useSession } from '@/lib/session';
 import { accentFor, colors, radius } from '@/theme';
 
-type Sheet = { mode: 'note' | 'remove'; event: BehaviorEvent } | null;
+type Sheet = { mode: 'note' | 'remove' | 'resolve'; event: BehaviorEvent } | null;
+
+const REPAIR = '#2F7A57';
 
 export default function ChildHistory() {
   const { childId } = useLocalSearchParams<{ childId: string }>();
@@ -41,7 +44,7 @@ export default function ChildHistory() {
   const [tab, setTab] = useState<EventKind>('heart');
   const events = useEvents(familyId, childId, tab, 100);
   const consequences = useChildConsequences(familyId, childId, false);
-  const triggers = new Set(consequences.data.filter((c) => c.status !== 'cancelled').map((c) => c.triggeredBy));
+  const daysById = new Map(consequences.data.map((c) => [c.id, c]));
   const [sheet, setSheet] = useState<Sheet>(null);
   const [section, setSection] = useState<'week' | 'money' | 'tasks' | 'history'>('week');
 
@@ -128,19 +131,23 @@ export default function ChildHistory() {
               <Txt color={colors.textSoft} style={{ textAlign: 'center' }}>{t('emptyHistory')}</Txt>
             ) : (
               events.data.map((e) => (
-                <Card key={e.id} style={[styles.event, e.removed && styles.removed]}>
+                <Card key={e.id} style={[styles.event, e.removed && styles.removed, e.kind === 'sad' && e.resolved && !e.removed && styles.resolvedCard]}>
                   <View style={styles.row}>
-                    {e.kind === 'heart' ? <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} /> : <WarningMark size={24} filled={!e.removed} />}
+                    {e.kind === 'heart' ? (
+                      <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} />
+                    ) : e.resolved && !e.removed ? (
+                      <Sprout size={24} />
+                    ) : (
+                      <WarningMark size={24} filled={!e.removed && !e.cleared} />
+                    )}
                     <View style={{ flex: 1 }}>
                       <Txt weight="medium">{dayAndTime(e.localDate, e.createdAt)}</Txt>
                       <Txt size={14} color={colors.textSoft}>
                         {t('by', { who: members[e.createdBy]?.displayName ?? '' })}
                         {e.pending ? ` · ${t('pendingSync')}` : ''}
-                        {e.removed ? ` · ${t('removed')}${e.removeReason ? ` (${e.removeReason})` : ''}` : ''}
+                        {e.removed && e.kind === 'heart' ? ` · ${t('removed')}${e.removeReason ? ` (${e.removeReason})` : ''}` : ''}
                       </Txt>
-                      {e.kind === 'sad' && !e.removed && triggers.has(e.id) ? (
-                        <Txt size={14} weight="medium" color={colors.sad}>{t('warningTriggered')}</Txt>
-                      ) : null}
+                      {e.kind === 'sad' ? <ReminderStatus event={e} day={e.consequenceId ? daysById.get(e.consequenceId) : undefined} who={(id) => members[id]?.displayName ?? ''} /> : null}
                     </View>
                   </View>
                   {e.note ? <Txt style={e.removed && styles.struck}>{e.note}</Txt> : null}
@@ -149,8 +156,13 @@ export default function ChildHistory() {
                       <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
                         <Txt weight="medium" color={accent.deep}>{e.kind === 'sad' ? t('editReason') : t('editNote')}</Txt>
                       </Pressable>
+                      {e.kind === 'sad' && !e.resolved && !e.cleared ? (
+                        <Pressable onPress={() => setSheet({ mode: 'resolve', event: e })} hitSlop={8}>
+                          <Txt weight="bold" color={REPAIR}>{t('resolveAction')}</Txt>
+                        </Pressable>
+                      ) : null}
                       <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={8}>
-                        <Txt weight="medium" color={colors.textSoft}>{t('remove')}</Txt>
+                        <Txt weight="medium" color={colors.textSoft}>{e.kind === 'sad' ? t('removeMistake') : t('remove')}</Txt>
                       </Pressable>
                     </View>
                   ) : null}
@@ -173,11 +185,24 @@ export default function ChildHistory() {
         }}
       />
       <TextSheet
+        visible={sheet?.mode === 'resolve'}
+        title={t('resolveTitle', { name: child.name })}
+        body={t('resolveBody')}
+        placeholder={t('resolvePlaceholder')}
+        confirmLabel={t('resolveConfirm')}
+        confirmColor={REPAIR}
+        onClose={() => setSheet(null)}
+        onConfirm={(note) => {
+          if (sheet) resolveReminder(familyId, sheet.event.id, uid, note);
+          setSheet(null);
+        }}
+      />
+      <TextSheet
         visible={sheet?.mode === 'remove'}
-        title={t('removeTitle')}
-        body={t('removeBody')}
+        title={sheet?.event.kind === 'sad' ? t('removeMistakeTitle') : t('removeTitle')}
+        body={sheet?.event.kind === 'sad' ? t('removeMistakeBody') : t('removeBody')}
         placeholder={t('removeReasonPlaceholder')}
-        confirmLabel={t('remove')}
+        confirmLabel={sheet?.event.kind === 'sad' ? t('removeMistake') : t('remove')}
         confirmColor={colors.sad}
         onClose={() => setSheet(null)}
         onConfirm={(reason) => {
@@ -186,6 +211,33 @@ export default function ChildHistory() {
         }}
       />
     </View>
+  );
+}
+
+/**
+ * What happened to one reminder (D85, D86, D54): put right by the child, given by mistake,
+ * cleared after its tablet-free day, part of a day still to come, or still counting.
+ */
+function ReminderStatus({ event: e, day, who }: { event: BehaviorEvent; day: Consequence | undefined; who: (uid: string) => string }) {
+  const lines: { text: string; color: string; bold?: boolean }[] = [];
+  if (e.removed) {
+    lines.push({ text: t('reminderMistake', { who: e.removedBy ? who(e.removedBy) : '' }) + (e.removeReason ? ` (${e.removeReason})` : ''), color: colors.textSoft, bold: true });
+  } else {
+    if (e.resolved) {
+      const when = e.resolvedAt ? dayAndTime(israelDate(e.resolvedAt), e.resolvedAt) : '';
+      lines.push({ text: t('reminderResolved', { who: e.resolvedBy ? who(e.resolvedBy) : '', when }), color: REPAIR, bold: true });
+      if (e.resolveNote) lines.push({ text: `🌱 ${e.resolveNote}`, color: REPAIR });
+    }
+    if (day && e.cleared) lines.push({ text: day.status === 'completed' ? t('reminderCleared') : t('reminderForgiven'), color: colors.textSoft });
+    else if (day && (day.status === 'due' || day.status === 'scheduled')) lines.push({ text: e.resolved ? t('reminderPartOfDayResolved') : t('reminderPartOfDay'), color: colors.sad, bold: !e.resolved });
+    else if (!e.resolved && !e.pending) lines.push({ text: t('reminderCounting'), color: colors.textSoft });
+  }
+  return (
+    <>
+      {lines.map((l, i) => (
+        <Txt key={i} size={14} weight={l.bold ? 'medium' : 'regular'} color={l.color}>{l.text}</Txt>
+      ))}
+    </>
   );
 }
 
@@ -202,6 +254,7 @@ function ConsequenceHistory({ items }: { items: Consequence[] }) {
           <View style={{ flex: 1 }}>
             <Txt weight="medium">{t('consequenceTriggeredOn', { date: c.dueAt ? dayLabel(israelDate(c.dueAt)) : shortDate(c.weekId) })}</Txt>
             <Txt size={14} color={c.status === 'due' ? colors.sad : colors.textSoft}>{consequenceStatus(c, today)}</Txt>
+            {c.resolvedCount > 0 ? <Txt size={13} color={REPAIR}>{t(c.status === 'due' || c.status === 'scheduled' ? 'consequenceResolvedHint' : 'consequenceResolvedCount', { count: c.resolvedCount })}</Txt> : null}
           </View>
         </View>
       ))}
@@ -218,7 +271,7 @@ function consequenceStatus(c: Consequence, today: string): string {
     case 'completed':
       return t('statusCompleted', { day: c.scheduledDate ? dayLabel(c.scheduledDate) : '' });
     case 'cancelled':
-      return t('statusCancelled');
+      return c.cancelledBy ? t('statusCancelledByParent') : c.cancelledBecauseOf ? t('statusCancelledMistake') : t('statusCancelled');
   }
 }
 
@@ -230,6 +283,7 @@ const styles = StyleSheet.create({
   tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.pill },
   event: { gap: 8, padding: 14 },
   removed: { opacity: 0.55 },
+  resolvedCard: { borderWidth: 1.5, borderColor: '#BFE3CF' },
   struck: { textDecorationLine: 'line-through' },
   actions: { flexDirection: 'row', gap: 20 },
 });

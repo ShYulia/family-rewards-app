@@ -46,9 +46,10 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 
 ## 3. Hearts ❤️ and sad-face events 😢
 
-> **Since 7 December 2026 (D83, D84), a 😢 is called a "warning" (אזהרה)** and shown with a calm, neutral mark (a soft
-> lavender-grey disc with "!"), and **each girl sees her own weekly count** on her tablet (§3.5). The rules below are unchanged;
-> where this section says 😢, read "warning".
+> **Since 7–8 December 2026 (D83–D86), a 😢 is called a "reminder" (תזכורת)** and shown with a calm, neutral mark (a soft
+> lavender-grey disc with "!"), and **each girl sees her own weekly count** on her tablet (§3.5). **A reminder can be put right**
+> (§3.6): a resolved reminder stops counting, and a completed tablet-free day gives a fresh start. Where this section says 😢,
+> read "reminder"; where it differs from §3.6, §3.6 wins.
 
 ### 3.1 Hearts — ✅ Implemented
 
@@ -174,7 +175,7 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 **Visibility**
 
-- Only parents see the warning records, their reasons, the "Last 😢" hint and the banners.
+- Only parents see the reminder records, their reasons, the "Last 😢" hint and the banners.
 - **Each child sees her own weekly count and her tablet-free day** on her tablet (§3.5, D83), read-only, never her sister's.
 - Their tablets **never** receive negative-behaviour notifications. There is no punishment dashboard: the child's section is
   short, calm and informative.
@@ -189,7 +190,7 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 - Naomi gets 😢 on Sunday, Tuesday and Wednesday. On Wednesday both parent phones show the banner "Naomi has reached 3 sad faces. One tablet-free day is due."
 - Mom selects Friday as the tablet-free day. On Saturday she marks it Completed.
-- A 4th 😢 on Thursday makes the count 4. A second consequence would follow only at 6.
+- (Updated by D86.) Marking it Completed clears those three: Naomi starts again from 0, and three new reminders would make a new day.
 - Suppose instead that Dad realises on Thursday that Tuesday's 😢 was recorded by mistake, and removes it before Friday.
   The count drops to 2, the not-yet-completed consequence is cancelled automatically, and both records stay in the history.
 - On the next Sunday the count starts again at 0. A consequence that wasn't yet marked Completed would still be pending.
@@ -202,16 +203,47 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 The purpose is that the girls **notice their behaviour and get a chance to improve it** before a consequence.
 On each girl's tablet home there is a short, calm section, next to her chores and money and separate from the garden:
 
-- **התנהגות השבוע** (this week's behaviour) with **three marks**: empty dashed circles, filled with a soft "!" for each warning.
-- **"1 מתוך 3 אזהרות"** ("1 of 3 warnings"), or **"אין אזהרות השבוע"** (no warnings this week).
-- **"3 אזהרות = יום אחד ללא טאבלט"** (3 warnings = one day without the tablet) and "the count starts again every Sunday".
+- The heading **"תמיד אפשר לתקן 🌱"** (you can always put it right) and under it **"כל יום הוא הזדמנות חדשה לבחור אחרת"**
+  (every day is a new chance to choose differently). (Until 8 Dec: "התנהגות השבוע".)
+- **Three marks**: empty dashed circles, filled with a soft "!" for each reminder that still counts.
+- **"1 מתוך 3 תזכורות"** ("1 of 3 reminders"), or **"אין תזכורות כרגע"** (no reminders right now).
+- **"3 תזכורות = יום אחד ללא טאבלט"** (3 reminders = one day without the tablet) and "the count starts again every Sunday".
 - A tablet-free day still to come, also from an earlier week: **"יום ללא טאבלט: יום רביעי 09.12"**, or "the parents will choose the day".
-- After the 3rd warning all three marks stay filled while that day is due; a 4th warning starts a new row (1 of 3).
-- It updates by itself a few seconds after a parent adds or removes a warning. No reasons, no sad faces, no red, no notifications.
-- Read-only. Warnings never take away hearts or money and never change the garden.
+- After the 3rd reminder its marks stay filled while that day is still to come (one empties if one of them is put right);
+  a 4th reminder starts a new row (1 of 3).
+- **Praise for putting things right (§3.6):** a soft green box **"הצלחת לתקן!"** / **"כל הכבוד על המאמץ!"** / "תיקנת השבוע: N"
+  with a sprout, for the rest of the week.
+- **Fresh start:** after a tablet-free day took place, the marks are empty again and it says **"התחלה חדשה! הספירה מתחילה מאפס"**.
+- It updates by itself a few seconds after a parent's tap. No reasons, no sad faces, no red, no notifications.
+- Read-only. Reminders never take away hearts or money and never change the garden.
 
-Parents see the same marks on each child's card, and under History → **אזהרות** every warning (date, who, reason, removed or not)
-and every tablet-free day (when it was triggered, the chosen day, completed or cancelled).
+Parents see the same marks on each child's card, and under History → **תזכורות** every reminder and every tablet-free day (§3.6).
+
+### 3.6 Putting it right — ✅ Implemented (8 December 2026, D85, D86)
+
+**This is a central requirement:** the girls should learn that mistakes can be corrected, rather than that reminders and
+punishments only pile up.
+
+- **"תוקן 🌱" (resolved):** when a girl genuinely corrects her behaviour (apologises, fixes what happened, chooses differently),
+  a parent taps "תוקן 🌱" on that reminder in History → תזכורות, with an optional private note of what she did. The reminder
+  **stops counting toward three**, and her tablet shows the green praise box. Each reminder can be resolved once.
+- **"ניתנה בטעות" (given by mistake)** is different: the reminder should never have been given. It is removed from the count
+  (with an optional reason) and, if it was part of a day still to come and no other reminder can take its place, that day is
+  cancelled automatically (D54).
+- **Parent history** shows each reminder's state distinctly: **resolved** (green sprout, who and when, the note),
+  **given by mistake** (faded, who removed it and why), **cleared after the tablet-free day**, **part of a day still to come**,
+  or **still counting**.
+- **A day that was already triggered is not cancelled by resolving.** Its card on the parent home screen says how many of its
+  three were put right ("מתוכן תוקנו: 1. אפשר להשאיר את היום או לבטל אותו."), and **parents decide**: keep it, or tap
+  **"ביטול היום"** (with confirmation). History shows "בוטל על ידי הורה" separately from "בוטל אוטומטית, כי תזכורת ניתנה בטעות".
+- **Fresh start:** when a day is marked Completed, or cancelled by a parent, **its three reminders are cleared**. Reminders given
+  in the meantime still count. Three new reminders later in the same week make a new day.
+- Hearts, the gardens, chores, allowance and rewards are not affected by any of this.
+
+**Example:** Arbel gets reminders on Sunday, Monday and Tuesday → a tablet-free day is due. On Tuesday evening she invites Naomi
+to play with her; Dad taps "תוקן 🌱" on Monday's reminder. Arbel's tablet shows "הצלחת לתקן! כל הכבוד על המאמץ!" and 2 of 3.
+The parents see "מתוכן תוקנו: 1" on the day's card and decide to keep the day (or to cancel it). After the day, Arbel's marks are
+empty: "התחלה חדשה!".
 ## 4. Family activity reward — ✅ Implemented (earning) · 🔜 Planned (scheduling)
 
 - Each child has her **own** heart balance. There is no shared balance.
@@ -404,8 +436,8 @@ Each child sees **only her own** information:
 | Task reminders, Sunday–Thursday, not on excused days | ✅ |
 
 Children cannot edit records, award hearts, confirm tasks or change money.
-Children never see warning records or their reasons, and receive no negative-behaviour notifications. They do see their own weekly
-warning count and tablet-free day (§3.5).
+Children never see reminder records or their reasons, and receive no negative-behaviour notifications. They do see their own weekly
+reminder count, praise for reminders they put right, and their tablet-free day (§3.5–3.6).
 
 ---
 
@@ -415,7 +447,7 @@ warning count and tablet-free day (§3.5).
 |---|---|---|---|
 | Hearts and their notes | ✅ read and write | read | ❌ |
 | Warning (😢) records and their reasons | ✅ read and write | ❌ never | ❌ never |
-| Weekly warning count and tablet-free days | read; select date and mark Completed (counting and cancellation are automatic) | read only (her own, D83) | ❌ never |
+| Weekly reminder count and tablet-free days | read; mark a reminder resolved; select date, mark Completed or cancel a day (counting, fresh start and cancellation after a mistake are automatic) | read only (her own, D83) | ❌ never |
 | Heart progress and lifetime total | read (server writes) | read | ❌ |
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
 | Tasks, completions, excused days | read and write (tasks: add, edit, end; never retroactive) | read | ❌ |

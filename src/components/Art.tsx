@@ -102,6 +102,18 @@ export function WarningMark({ size = 24, filled = true, color = colors.sad }: { 
   );
 }
 
+/** A small green sprout: a reminder the child put right (D85), and a fresh start. */
+export function Sprout({ size = 24 }: { size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path d="M12 21 C12 17 12 14 12 11" stroke="#5BAE86" strokeWidth={2} strokeLinecap="round" fill="none" />
+      <Path d="M12 13 C7 13 4.5 10 4.5 6 C9 6 12 8.5 12 13Z" fill="#8FD1B0" />
+      <Path d="M12 11 C12 6.5 15 4 19.5 4 C19.5 8.5 16.5 11 12 11Z" fill="#6FC49A" />
+      <Path d="M8 20.5 C10 19.6 14 19.6 16 20.5" stroke="#B5E2C8" strokeWidth={2} strokeLinecap="round" fill="none" />
+    </Svg>
+  );
+}
+
 /** A friendly golden coin for the pocket-money wallet. */
 export function Coin({ size = 32 }: { size?: number }) {
   return (

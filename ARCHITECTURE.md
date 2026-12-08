@@ -17,7 +17,7 @@
                    └─ at 20: create reward      ──▶ familyChoices/{heartId}
                                                         │
                                      live onSnapshot ◀──┘───────────────▶ heart garden, notes, rewards
-                                                                           (rules: own data only; warning counts, never warnings)
+                                                                           (rules: own data only; reminder counts, never reminders)
 ```
 
 Principles:
@@ -78,7 +78,7 @@ family-rewards-app/
 │   │   ├── sign-in.tsx        email + password sign-in
 │   │   ├── parent/_layout.tsx     guard: parent role only
 │   │   ├── parent/index.tsx       parent home: banners (consequences, weekly pay, family choices), child cards, undo/note bar
-│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar, excuse days) · Money · Tasks (edit) · History (hearts / warnings with reasons, tablet-free days; edit, remove)
+│   │   ├── parent/child/[childId].tsx   per-child tabs: Week (calendar, excuse days) · Money · Tasks (edit) · History (hearts / reminders with reasons, resolve, mistakes, tablet-free days; edit, remove)
 │   │   ├── parent/chores.tsx           "משימות הבית": both children's chores in one place (add, edit, assign, delete)
 │   │   ├── child/_layout.tsx      guard: child role only
 │   │   └── child/index.tsx        child tablet tabs: My hearts (garden, today's tasks, choices, notes) · My week · My money; reminders
@@ -95,8 +95,8 @@ family-rewards-app/
 │   │   │   ├── art.tsx          heart-flowers, buds, butterfly wings
 │   │   │   ├── Snail.tsx        Naomi's snail: slow crawl, rests, eye stalks, tucks in when tapped (D82)
 │   │   │   └── motion.tsx       loops, twinkles, drifting clouds, sparkle bursts
-│   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last warning, money, warning marks this week, today's tasks, ❤️/warning buttons
-│   │   ├── Behavior.tsx       the child's "התנהגות השבוע" section and the three warning marks (D83)
+│   │   ├── ChildCard.tsx      parent card: progress, last ❤️ / last reminder, money, reminder marks this week, today's tasks, ❤️/reminder buttons
+│   │   ├── Behavior.tsx       the child's "תמיד אפשר לתקן 🌱" section: three reminder marks, praise, fresh start (D83, D85, D86)
 │   │   ├── TaskList.tsx       binary Done / Not done task rows (toggle for parents, read-only for children)
 │   │   ├── TaskManager.tsx    chores of one child: add / edit (name, label, weekdays, reminder time) / assign to a child / delete
 │   │   ├── WeekEarnings.tsx   this week's earnings: amount / 20 ₪ and five Sunday–Thursday day boxes (card or one line)
@@ -152,7 +152,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `children/{childId}` | bootstrap | `name`, `order` (0 = Arbel, 1 = Naomi) |
 | `settings/config` | bootstrap | `heartThreshold` (20), `weeklyMaxAgorot` (2000), `timezone` (`Asia/Jerusalem`) |
 | `hearts/{uuid}` | parent app, then server | see 4.2 |
-| `sadEvents/{uuid}` | parent app, then server | same client fields as hearts; server markers `countedAt`, `weekId`, `uncountedAt`, `neverCounted` |
+| `sadEvents/{uuid}` | parent app, then server | same client fields as hearts, plus `resolvedAt/By`, `resolveNote` (parent, once); server fields `countedAt`, `weekId`, `consequenceId`, `clearedAt` (older docs may also have `uncountedAt`, `neverCounted`) |
 | `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot`, `paidThrough` (last paid day, `''` if none), `updatedAt` |
 | `familyChoices/{heartId}` | **server only** | `childId`, `earnedAt`, `earnedByHeartId`, `status` (`waiting`), `activity` (null), `scheduledFor` (null), `completedAt` (null) |
 | `tasks/{taskId}` | bootstrap (default chores), then **parent app** (and the one-time migration script) | `childId`, `title`, `time` (optional label), `reminderTime` ("HH:MM" or null), `days` (0 = Sunday … 4 = Thursday), `order`, `startDate`, `endDate` (null or date), `createdBy/At`, `updatedBy/At`. A weekday change or a move to the other child ends this document and creates a new version (I33); deleting sets `endDate` to yesterday. Documents are never removed, so past days keep their chores. |
@@ -161,8 +161,8 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
 | `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `status: 'applied'`, `balanceAfter` (older entries have fewer of these, or `expected`/`completed`) |
 | `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
-| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
-| `consequences/{sadEventId}` | server creates and cancels; parents schedule and complete | `childId`, `weekId`, `dueAt`, `triggeredBy`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledAt`, `cancelledBecauseOf` |
+| `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `open`, `pendingActive`, `resolved`, `lastResolvedMs`, `cleared`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
+| `consequences/{sadEventId}` | server creates and auto-cancels; parents schedule, complete and cancel | `childId`, `weekId`, `dueAt`, `triggeredBy`, `reminderIds`, `resolvedCount`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledBy` (parent) / `cancelledAt`, `cancelledBecauseOf` (server, mistake) |
 
 ### 4.2 Lifecycle of a heart document
 
@@ -174,7 +174,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | Removed (undo/correction) | `removedAt` (= server time), `removedBy` (= own uid), `removeReason?`; only once | parent app |
 | Reversed | `reversedAt`, `progressAfterReversal`, or `neverApplied: true` if removed before it was counted | Cloud Function |
 
-`sadEvents` use the same client fields and note/removal updates. The server stages are `countedAt` → `uncountedAt` (§4.5).
+`sadEvents` use the same client fields and note/removal updates. A parent may also resolve a reminder once (§4.5).
 
 ### 4.3 Indexes ✅ (`firestore.indexes.json`)
 
@@ -245,31 +245,42 @@ These are enforced by the rules and tested.
 3. If the balance would drop below 0, the entry is marked `rejected` (`insufficient`). Otherwise it is `applied` with `balanceAfter`.
 4. Entries are never edited or deleted.
 
-### 4.5 Weekly 😢 count and consequences ✅
+### 4.5 Weekly reminders, repair and tablet-free days ✅
 
-Requirement: [PRODUCT_SPEC.md §3.4](PRODUCT_SPEC.md); decisions D40–D60 and D65. Pure rules are in `sadLogic.ts`; the transaction is in `applySadEvent.ts`.
+Requirement: [PRODUCT_SPEC.md §3.4–3.6](PRODUCT_SPEC.md); decisions D40–D60, D83–D86. Pure rules are in `sadLogic.ts`
+(`planWeek`); the transactions are in `applySadEvent.ts`. Reminders are still stored in `sadEvents`.
 
-1. **New, not-removed 😢:**
-   - `count` goes up by 1 in the week of its `localDate`.
-   - If `count ≥ 3 × (consequencesActive + 1)`, the transaction creates `consequences/{sadEventId}` (`due`), and `consequencesActive` goes up by 1.
-2. **Removed 😢 that was counted:**
-   - `count` goes down by 1.
-   - If `count < 3 × consequencesActive`, the **most recent not-completed** consequence of that week becomes `cancelled` (with `cancelledBecauseOf`), and `consequencesActive` goes down by 1.
-   - Completed consequences are never cancelled; they stay in history (D54).
-3. **Removed before it was counted:** marked `neverCounted`; nothing changes.
-4. **Hearts and money are never touched** (tested).
+**States of a reminder:** *active* (counts) · *resolved* (`resolvedAt/By`, set by a parent, D85: no longer counts) ·
+*removed* (given by mistake, D54: never counted) · *cleared* (`clearedAt`, set by the server when its day was completed or
+cancelled by a parent, D86).
 
-*Recount rule (D65, confirmed by the family):* a completed consequence keeps "using up" its group of three, so a correction followed by a
-recount to 3 creates no duplicate. The next consequence comes at 6. This is tested.
+**Whole-week recalculation:** whenever a reminder (`onSadEventWritten`) or a tablet-free day (`onConsequenceWritten`) changes,
+one transaction reads the child's reminders and days of that week (`childId` + `weekId` queries) and runs `planWeek`:
+
+1. Each day keeps its three reminders (`reminderIds`). Days created before this model claim the earliest unclaimed reminders up
+   to the one that triggered them.
+2. A day still to come that lost a reminder given by mistake takes a spare active reminder of the same week in its place
+   (its chosen date is kept), or is **cancelled automatically** (`cancelledBecauseOf`) if there is none. Resolving never cancels.
+3. Every three active reminders that don't belong to a day make a new day `consequences/{third reminder id}` (`due`); the id
+   means a day can never be created twice.
+4. A completed or parent-cancelled day sets `clearedAt` on its reminders (a fresh start), and its `resolvedCount` is kept up to date.
+5. The week doc gets `count` (active, not cleared), `open` (active, not in a day), `pendingActive` (active members of a day still
+   to come), `resolved`, `lastResolvedMs`, `cleared`, `consequencesActive`.
+
+Only differences are written, so a recalculation that changes nothing writes nothing (no trigger loops), and the result never
+depends on how often or in which order the triggers run. Concurrent reminders are serialised by the transaction (tested: six at
+once make exactly two days). A new week is a new document, so the Sunday reset needs no job. Hearts and money are never touched (tested).
 
 **Parent UI:**
 - A banner from a live query on consequences with status `due` or `scheduled`, on both parent phones, in-app only (no push, D56).
 - Date chips (today plus 6 days) to choose the tablet-free day.
-- A **Completed** button once that day has arrived.
-- On each child card: the **"Last 😢: who, when"** hint (D59) and three warning marks and "אזהרות השבוע: N" from `sadWeeks`.
+- A **Completed** button once that day has arrived, a **ביטול היום** link (parents decide, D85), and "מתוכן תוקנו: N" when some of its reminders were put right.
+- History → תזכורות: **תוקן 🌱** (resolve, optional note) and **ניתנה בטעות** (mistake) per reminder, and a status line per reminder and per day.
+- On each child card: the **"Last 😢: who, when"** hint (D59) and three reminder marks and "תזכורות השבוע: N" from `sadWeeks`.
 - **On the child's tablet (D83):** `BehaviorPanel` reads her own `sadWeeks` doc for the current week (query on `childId` + `weekId`)
-  and her open `consequences` (`childId` + `status in [due, scheduled]`, any week). `warningMarks()` (shared) decides how many of
-  the three marks are filled. `sadEvents` and their reasons are never read on a tablet.
+  and her open `consequences` (`childId` + `status in [due, scheduled]`, any week). `reminderMarks()` (shared) decides how many of
+  the three marks are filled (`warningMarks()` for weeks written before D85); `resolved` and `cleared` drive the praise box and the
+  fresh-start line. `sadEvents` and their reasons are never read on a tablet.
 
 ## 5. Authentication ✅
 
@@ -295,7 +306,7 @@ recount to 3 creates no duplicate. The next consequence comes at 6. This is test
 | `children/{childId}` | read | read **own** | ❌ |
 | `summaries/{childId}` | read | read **own** | ❌ |
 | `hearts/{id}` | read; **create** (validated); **update** only note-edit or one-time removal | read **own** (`childId` = claim) | ❌ |
-| `sadEvents/{id}` | read; create; note-edit; one-time removal | ❌ **never** | ❌ |
+| `sadEvents/{id}` | read; create; note-edit; one-time removal; one-time resolve (stamped, D85) | ❌ **never** | ❌ |
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
 | `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
@@ -304,7 +315,7 @@ recount to 3 creates no duplicate. The next consequence comes at 6. This is test
 | `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
 | `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
 | `sadWeeks/{id}` | read | read her own (D83); ❌ never write | ❌ |
-| `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |
+| `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, or cancel a `due`/`scheduled` day, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |
 | delete anything | ❌ | ❌ | ❌ |
 
 Date checks in the rules turn `YYYY-MM-DD` into a timestamp (`timestamp.date`) and use `dayOfWeek()`. "Paid weeks are locked" compares
@@ -332,7 +343,8 @@ database's region; a database elsewhere makes the deploy fail (SETUP_GUIDE §7.1
 | Trigger | Collection | Work |
 |---|---|---|
 | `onHeartWritten` | `hearts` | `applyHeart`: progress, lifetime, family choice at 20 (below) |
-| `onSadEventWritten` | `sadEvents` | `applySadEvent`: weekly count, consequences, cancellation (§4.5) |
+| `onSadEventWritten` | `sadEvents` | `applySadEvent`: recalculates the week (§4.5) |
+| `onConsequenceWritten` | `consequences` | `applyConsequence`: recalculates the week after a day is completed or cancelled (fresh start, D86) |
 | `onMoneyEntryWritten` | `moneyEntries` | `applyMoneyEntry`: apply or reject; the wallet never goes below 0 (§4.4) |
 | `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: recalculate, credit once, lock the period (§4.4) |
 | `fridayPayouts` (scheduled) | Fridays 06:00 Israel time (Cloud Scheduler) | `runFridayPayouts`: request and apply every child's week, once (§4.4) |
@@ -380,7 +392,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 | Weekly payout twice | Fixed `weeklyPayouts/{childId}_{friday}` ID created in a transaction (job) or once (rules, parent), the server's `status` marker, and `paidThrough`. Tested: repeated and concurrent job runs, and job + parent button, credit once. |
 | Chore edit changing the past | New chores/versions start after today; delete ends yesterday; rules forbid editing dates, weekdays or the child in place, and anything on or before `paidThrough` |
 | Negative wallet | Server-side check inside a transaction; concurrent purchases are serialised (tested: 3 at once, 1 rejected) |
-| 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; completed consequences keep using up their group of three (§4.5) |
+| 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; each day stores its three reminders; whole-week recalculation writes only differences (§4.5) |
 | Task marked twice | One `taskDone` document per child, day and task; correcting overwrites `done` |
 | Changing a paid week | Rules reject `taskDone` / `excusedDays` writes on or before `paidThrough` |
 

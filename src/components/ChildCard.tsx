@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { isTaskWeekday, sundayOf, warningMarks } from '@shared/week';
+import { isTaskWeekday, reminderMarks, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   setTaskDone,
@@ -95,7 +95,7 @@ export function ChildCard({
           <Txt weight="bold">{formatIls(summary.moneyAgorot)}</Txt>
         </View>
         <View style={styles.info} accessible accessibilityLabel={t('sadThisWeek', { count: warnings.count })}>
-          <WarningMarks filled={warningMarks(warnings.count, warnings.consequencesActive)} size={18} />
+          <WarningMarks filled={reminderMarks(warnings)} size={18} />
           <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: warnings.count })}</Txt>
         </View>
       </View>

@@ -34,6 +34,26 @@ export function warningMarks(count: number, consequencesActive: number, threshol
   return Math.max(0, Math.min(threshold, count - threshold * usedGroups));
 }
 
+/** A child's reminder week as the server keeps it (`sadWeeks`); `open` is missing on weeks from before D85. */
+export interface ReminderWeek {
+  count: number;
+  consequencesActive: number;
+  open?: number;
+  pendingActive?: number;
+}
+
+/**
+ * How many of the three marks to fill (D85, D86): the reminders that count toward the next
+ * tablet-free day; while none do and a day of this week is still to come, that day's reminders
+ * that weren't put right. Resolved and cleared reminders never fill a mark. Weeks the server
+ * hasn't recalculated since the update fall back to `warningMarks`.
+ */
+export function reminderMarks(week: ReminderWeek, threshold = SAD_THRESHOLD): number {
+  if (typeof week.open !== 'number') return warningMarks(week.count, week.consequencesActive, threshold);
+  const marks = week.open > 0 ? week.open : (week.pendingActive ?? 0);
+  return Math.max(0, Math.min(threshold, marks));
+}
+
 export function isDateStr(value: unknown): value is DateStr {
   return typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
 }

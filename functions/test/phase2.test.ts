@@ -8,7 +8,7 @@ import { FieldValue, getFirestore, type Firestore } from 'firebase-admin/firesto
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMoneyEntry } from '../src/applyMoneyEntry.js';
 import { applyPayout } from '../src/applyPayout.js';
-import { applySadEvent } from '../src/applySadEvent.js';
+import { applyConsequence, applySadEvent } from '../src/applySadEvent.js';
 import { autoPayout, israelToday, runFridayPayouts } from '../src/fridayPayouts.js';
 import { splitChore } from '../scripts/splitChore.js';
 
@@ -32,7 +32,7 @@ beforeEach(async () => {
 
 const summary = async (childId = 'naomi') => (await db.doc(`${F()}/summaries/${childId}`).get()).data() ?? {};
 
-// ---------- Sad faces ----------
+// ---------- Behaviour reminders (stored as sadEvents) ----------
 
 async function addSad(localDate: string, childId = 'naomi') {
   const id = randomUUID();
@@ -46,27 +46,39 @@ async function removeSad(id: string) {
   return applySadEvent(db, fid, id);
 }
 
+async function resolveSad(id: string) {
+  await db.doc(`${F()}/sadEvents/${id}`).update({ resolvedAt: FieldValue.serverTimestamp(), resolvedBy: 'mom', resolveNote: 'apologised and helped' });
+  return applySadEvent(db, fid, id);
+}
+
+async function setDay(id: string, change: Record<string, unknown>) {
+  await db.doc(`${F()}/consequences/${id}`).update(change);
+  return applyConsequence(db, fid, id);
+}
+
 const week = async (weekId: string, childId = 'naomi') => (await db.doc(`${F()}/sadWeeks/${childId}_${weekId}`).get()).data();
 const consequences = async () =>
   (await db.collection(`${F()}/consequences`).get()).docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
+const reminder = async (id: string) => (await db.doc(`${F()}/sadEvents/${id}`).get()).data() ?? {};
 
-describe('weekly sad-face count and consequences', () => {
-  it('makes one consequence due at the 3rd sad face of a Sunday–Saturday week', async () => {
-    await addSad('2026-11-22'); // Sunday
-    await addSad('2026-11-24');
+describe('behaviour reminders and the tablet-free day', () => {
+  it('makes one day due at the 3rd reminder of a Sunday–Saturday week, linked to those three', async () => {
+    const a = await addSad('2026-11-22'); // Sunday
+    const b = await addSad('2026-11-24');
     expect(await consequences()).toHaveLength(0);
-    const third = await addSad('2026-11-28'); // Saturday — same week
-    expect(await week('2026-11-22')).toMatchObject({ count: 3, consequencesActive: 1 });
-    const c = await consequences();
-    expect(c).toHaveLength(1);
-    expect(c[0]).toMatchObject({ id: third, childId: 'naomi', weekId: '2026-11-22', status: 'due' });
+    expect(await week('2026-11-22')).toMatchObject({ count: 2, open: 2 });
+    const c = await addSad('2026-11-28'); // Saturday — same week
+    expect(await week('2026-11-22')).toMatchObject({ count: 3, open: 0, pendingActive: 3, consequencesActive: 1 });
+    const [day] = await consequences();
+    expect(day).toMatchObject({ id: c, childId: 'naomi', weekId: '2026-11-22', status: 'due', reminderIds: [a, b, c], resolvedCount: 0 });
+    expect(await reminder(a)).toMatchObject({ consequenceId: c, clearedAt: null });
   });
 
-  it('starts a new count on Sunday, and the next consequence comes only at 6', async () => {
+  it('starts a new count on Sunday; the 4th starts a new row and the 6th makes a second day', async () => {
     for (const d of ['2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']) await addSad(d);
     await addSad('2026-11-29'); // next Sunday → new week
-    expect(await week('2026-11-22')).toMatchObject({ count: 5, consequencesActive: 1 });
-    expect(await week('2026-11-29')).toMatchObject({ count: 1, consequencesActive: 0 });
+    expect(await week('2026-11-22')).toMatchObject({ count: 5, open: 2, pendingActive: 3, consequencesActive: 1 });
+    expect(await week('2026-11-29')).toMatchObject({ count: 1, open: 1, consequencesActive: 0 });
     await addSad('2026-11-27');
     expect(await week('2026-11-22')).toMatchObject({ count: 6, consequencesActive: 2 });
     expect(await consequences()).toHaveLength(2);
@@ -81,14 +93,11 @@ describe('weekly sad-face count and consequences', () => {
     expect(newWeek.empty).toBe(true);
     const open = await db.collection(`${F()}/consequences`).where('childId', '==', 'naomi').where('status', 'in', ['due', 'scheduled']).get();
     expect(open.docs.map((d) => d.id)).toEqual([third]);
-    // A warning in the new week counts there and leaves last week's day alone.
-    await addSad('2026-11-29');
+    // A reminder in the new week counts there and leaves last week's day alone.
+    const latest = await addSad('2026-11-29');
     expect(await week('2026-11-29')).toMatchObject({ count: 1, consequencesActive: 0 });
+    expect(await removeSad(latest)).toBe('updated');
     expect((await db.doc(`${F()}/consequences/${third}`).get()).data()).toMatchObject({ status: 'due', weekId: '2026-11-22' });
-    // Removing that new warning never cancels last week's day.
-    const [latest] = (await db.collection(`${F()}/sadEvents`).where('localDate', '==', '2026-11-29').get()).docs;
-    expect(await removeSad(latest.id)).toBe('uncounted');
-    expect((await db.doc(`${F()}/consequences/${third}`).get()).data()).toMatchObject({ status: 'due' });
   });
 
   it('counts children independently', async () => {
@@ -99,55 +108,121 @@ describe('weekly sad-face count and consequences', () => {
     expect(await week('2026-11-22', 'arbel')).toMatchObject({ count: 2 });
   });
 
-  it('counts each sad face exactly once', async () => {
+  it('counts each reminder exactly once: running again changes nothing', async () => {
     const id = await addSad('2026-11-22');
     expect(await applySadEvent(db, fid, id)).toBe('noop');
     expect(await applySadEvent(db, fid, id)).toBe('noop');
     expect(await week('2026-11-22')).toMatchObject({ count: 1 });
   });
 
-  it('cancels a not-yet-completed consequence when a mistaken sad face is removed', async () => {
+  it('a resolved reminder no longer counts toward three (D85)', async () => {
+    const a = await addSad('2026-11-22');
+    await addSad('2026-11-23');
+    expect(await resolveSad(a)).toBe('updated');
+    expect(await week('2026-11-22')).toMatchObject({ count: 1, open: 1, resolved: 1 });
+    expect((await week('2026-11-22'))?.lastResolvedMs).toBeGreaterThan(0);
+    await addSad('2026-11-24');
+    expect(await consequences()).toHaveLength(0);
+    expect(await week('2026-11-22')).toMatchObject({ count: 2, open: 2 });
+  });
+
+  it('resolving after the day was triggered keeps the day; the parents decide to cancel it (D85)', async () => {
+    const a = await addSad('2026-11-22');
+    await addSad('2026-11-23');
+    const c = await addSad('2026-11-24');
+    await setDay(c, { status: 'scheduled', scheduledDate: '2026-11-27' });
+    await resolveSad(a);
+    const [day] = await consequences();
+    expect(day).toMatchObject({ status: 'scheduled', scheduledDate: '2026-11-27', resolvedCount: 1 });
+    expect(await week('2026-11-22')).toMatchObject({ pendingActive: 2, resolved: 1 });
+    // The parents cancel it: all three are cleared and no new day appears.
+    await setDay(c, { status: 'cancelled', cancelledBy: 'mom', cancelledAt: FieldValue.serverTimestamp() });
+    expect(await consequences()).toHaveLength(1);
+    expect(await week('2026-11-22')).toMatchObject({ count: 0, open: 0, pendingActive: 0, cleared: 3, consequencesActive: 0 });
+    expect((await reminder(c)).clearedAt).not.toBeNull();
+  });
+
+  it('removing one given by mistake cancels a day that has not taken place (D54)', async () => {
     const first = await addSad('2026-11-22');
     await addSad('2026-11-23');
     const third = await addSad('2026-11-24');
-    await db.doc(`${F()}/consequences/${third}`).update({ status: 'scheduled', scheduledDate: '2026-11-27' });
-    expect(await removeSad(first)).toBe('uncounted-consequence-cancelled');
+    await setDay(third, { status: 'scheduled', scheduledDate: '2026-11-27' });
+    expect(await removeSad(first)).toBe('updated');
     const [c] = await consequences();
     expect(c).toMatchObject({ status: 'cancelled', cancelledBecauseOf: first, scheduledDate: '2026-11-27' });
-    expect(await week('2026-11-22')).toMatchObject({ count: 2, consequencesActive: 0 });
-    // Reaching three again creates a fresh consequence.
+    expect(await week('2026-11-22')).toMatchObject({ count: 2, open: 2, consequencesActive: 0 });
+    // Reaching three again makes a new day.
     await addSad('2026-11-25');
     expect((await consequences()).filter((x) => x.status === 'due')).toHaveLength(1);
   });
 
-  it('keeps a completed consequence in history and never duplicates it after a recount', async () => {
+  it('…but keeps the day and its date when a 4th reminder of that week can take the mistaken one’s place', async () => {
     const first = await addSad('2026-11-22');
     await addSad('2026-11-23');
     const third = await addSad('2026-11-24');
-    await db.doc(`${F()}/consequences/${third}`).update({ status: 'completed' });
-    expect(await removeSad(first)).toBe('uncounted');
-    await addSad('2026-11-25'); // back to 3
-    const c = await consequences();
-    expect(c).toHaveLength(1);
-    expect(c[0]).toMatchObject({ status: 'completed' });
+    const fourth = await addSad('2026-11-25');
+    await setDay(third, { status: 'scheduled', scheduledDate: '2026-11-27' });
+    await removeSad(first);
+    const [c] = await consequences();
+    expect(c).toMatchObject({ status: 'scheduled', scheduledDate: '2026-11-27' });
+    expect(c.reminderIds).toContain(fourth);
+    expect(c.reminderIds).not.toContain(first);
   });
 
-  it('ignores a sad face removed before the server counted it', async () => {
+  it('completing the day clears its reminders: a fresh start (D86)', async () => {
+    const a = await addSad('2026-11-22');
+    await addSad('2026-11-23');
+    const c = await addSad('2026-11-24');
+    const d = await addSad('2026-11-25'); // given after the day was triggered
+    await setDay(c, { status: 'completed', completedBy: 'mom', completedAt: FieldValue.serverTimestamp() });
+    expect(await week('2026-11-22')).toMatchObject({ count: 1, open: 1, pendingActive: 0, cleared: 3 });
+    expect((await reminder(a)).clearedAt).not.toBeNull();
+    expect((await reminder(d)).clearedAt ?? null).toBeNull();
+    // Two more make a new day: 4th, 5th, 6th — no "only at six" any more.
+    await addSad('2026-11-26');
+    await addSad('2026-11-27');
+    expect((await consequences()).filter((x) => x.status === 'due')).toHaveLength(1);
+    // A mistake found later in the completed day changes only its history.
+    await removeSad(a);
+    expect((await consequences()).find((x) => x.id === c)).toMatchObject({ status: 'completed' });
+  });
+
+  it('links an existing day from before this update instead of creating a second one', async () => {
+    const ids: string[] = [];
+    for (const d of ['2026-11-22', '2026-11-23', '2026-11-24']) {
+      const id = randomUUID();
+      await db.doc(`${F()}/sadEvents/${id}`).set({ childId: 'naomi', localDate: d, createdAt: FieldValue.serverTimestamp(), createdBy: 'mom', countedAt: FieldValue.serverTimestamp(), weekId: '2026-11-22' });
+      ids.push(id);
+    }
+    await db.doc(`${F()}/consequences/${ids[2]}`).set({ childId: 'naomi', weekId: '2026-11-22', status: 'due', triggeredBy: ids[2], dueAt: FieldValue.serverTimestamp() });
+    await db.doc(`${F()}/sadWeeks/naomi_2026-11-22`).set({ childId: 'naomi', weekId: '2026-11-22', count: 3, consequencesActive: 1 });
+    await addSad('2026-11-25');
+    const all = await consequences();
+    expect(all).toHaveLength(1);
+    expect(all[0]).toMatchObject({ reminderIds: ids });
+    expect(await week('2026-11-22')).toMatchObject({ open: 1, pendingActive: 3 });
+  });
+
+  it('a reminder removed before the server saw it never counts', async () => {
     const id = randomUUID();
     await db.doc(`${F()}/sadEvents/${id}`).set({ childId: 'naomi', localDate: '2026-11-22', createdAt: FieldValue.serverTimestamp(), createdBy: 'mom' });
     await db.doc(`${F()}/sadEvents/${id}`).update({ removedAt: FieldValue.serverTimestamp(), removedBy: 'mom' });
-    expect(await applySadEvent(db, fid, id)).toBe('skipped-removed');
+    await applySadEvent(db, fid, id);
     expect(await applySadEvent(db, fid, id)).toBe('noop');
-    expect(await week('2026-11-22')).toBeUndefined();
+    expect(await week('2026-11-22')).toMatchObject({ count: 0, open: 0 });
   });
 
-  it('never touches hearts or money', async () => {
+  it('never touches hearts or money, also when resolving, completing or cancelling', async () => {
     await db.doc(`${F()}/summaries/naomi`).set({ heartProgress: 5, moneyAgorot: 700 });
-    for (const d of ['2026-11-22', '2026-11-23', '2026-11-24']) await addSad(d);
+    const a = await addSad('2026-11-22');
+    await addSad('2026-11-23');
+    const c = await addSad('2026-11-24');
+    await resolveSad(a);
+    await setDay(c, { status: 'completed', completedBy: 'mom', completedAt: FieldValue.serverTimestamp() });
     expect(await summary()).toEqual({ heartProgress: 5, moneyAgorot: 700 });
   });
 
-  it('stays consistent when several sad faces are processed at once', async () => {
+  it('stays consistent when several reminders are processed at once', async () => {
     const ids = await Promise.all(
       Array.from({ length: 6 }, async () => {
         const id = randomUUID();
@@ -156,8 +231,11 @@ describe('weekly sad-face count and consequences', () => {
       }),
     );
     await Promise.all(ids.map((id) => applySadEvent(db, fid, id)));
-    expect(await week('2026-11-22')).toMatchObject({ count: 6, consequencesActive: 2 });
-    expect(await consequences()).toHaveLength(2);
+    expect(await week('2026-11-22')).toMatchObject({ count: 6, open: 0, consequencesActive: 2 });
+    const days = await consequences();
+    expect(days).toHaveLength(2);
+    // Every reminder belongs to exactly one day.
+    expect(new Set(days.flatMap((d) => d.reminderIds as string[])).size).toBe(6);
   });
 });
 

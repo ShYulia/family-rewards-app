@@ -7,7 +7,7 @@ import { onSchedule } from 'firebase-functions/v2/scheduler';
 import { applyHeart } from './applyHeart.js';
 import { applyMoneyEntry } from './applyMoneyEntry.js';
 import { applyPayout } from './applyPayout.js';
-import { applySadEvent } from './applySadEvent.js';
+import { applyConsequence, applySadEvent } from './applySadEvent.js';
 import { runFridayPayouts } from './fridayPayouts.js';
 
 initializeApp();
@@ -31,14 +31,25 @@ export const onHeartWritten = onDocumentWritten(
   },
 );
 
-/** Sad faces → weekly count and tablet-free-day consequences (parents only). */
+/** Behaviour reminders (stored as sadEvents) → the week's count and tablet-free days (D83–D86). */
 export const onSadEventWritten = onDocumentWritten(
   { document: 'families/{familyId}/sadEvents/{eventId}', retry: true },
   async (event) => {
     if (!event.data?.after.exists) return;
     const { familyId, eventId } = event.params;
     const result = await applySadEvent(getFirestore(), familyId, eventId);
-    if (result !== 'noop') logger.info('sad event processed', { familyId, eventId, result });
+    if (result !== 'noop') logger.info('reminder processed', { familyId, eventId, result });
+  },
+);
+
+/** A tablet-free day completed or cancelled by a parent → its reminders are cleared (fresh start, D86). */
+export const onConsequenceWritten = onDocumentWritten(
+  { document: 'families/{familyId}/consequences/{consequenceId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, consequenceId } = event.params;
+    const result = await applyConsequence(getFirestore(), familyId, consequenceId);
+    if (result !== 'noop') logger.info('consequence processed', { familyId, consequenceId, result });
   },
 );
 

@@ -16,6 +16,7 @@ import {
   periodForFriday,
   planReminders,
   sundayOf,
+  reminderMarks,
   warningMarks,
   weekdayOf,
   type ReminderTask,
@@ -269,5 +270,30 @@ describe('warningMarks (the three marks on the tablet, D83)', () => {
     expect(warningMarks(9, 0)).toBe(3);
     // impossible state (three days from one warning): still within 0–3
     expect(warningMarks(1, 3)).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe('reminderMarks (D85, D86)', () => {
+  it('shows the reminders that count toward the next day', () => {
+    expect(reminderMarks({ count: 0, consequencesActive: 0, open: 0, pendingActive: 0 })).toBe(0);
+    expect(reminderMarks({ count: 2, consequencesActive: 0, open: 2, pendingActive: 0 })).toBe(2);
+  });
+
+  it('while a day is still to come, shows its reminders that were not put right', () => {
+    expect(reminderMarks({ count: 3, consequencesActive: 1, open: 0, pendingActive: 3 })).toBe(3);
+    expect(reminderMarks({ count: 2, consequencesActive: 1, open: 0, pendingActive: 2 })).toBe(2);
+  });
+
+  it('a new reminder after the day starts a new row', () => {
+    expect(reminderMarks({ count: 4, consequencesActive: 1, open: 1, pendingActive: 3 })).toBe(1);
+  });
+
+  it('a fresh start after the day: empty', () => {
+    expect(reminderMarks({ count: 0, consequencesActive: 1, open: 0, pendingActive: 0 })).toBe(0);
+  });
+
+  it('weeks not yet recalculated use the older rule', () => {
+    expect(reminderMarks({ count: 4, consequencesActive: 1 })).toBe(1);
+    expect(reminderMarks({ count: 3, consequencesActive: 1 })).toBe(3);
   });
 });

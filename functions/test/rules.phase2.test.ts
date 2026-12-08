@@ -315,6 +315,7 @@ describe('behaviour warnings: counts and tablet-free days', () => {
     await assertFails(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-11-27', scheduledBy: 'naomi', scheduledAt: serverTimestamp() }));
     await assertFails(updateDoc(ref, { status: 'completed', completedBy: 'naomi', completedAt: serverTimestamp() }));
     await assertFails(updateDoc(ref, { status: 'cancelled' }));
+    await assertFails(updateDoc(ref, { status: 'cancelled', cancelledBy: 'naomi', cancelledAt: serverTimestamp() }));
     await assertFails(deleteDoc(ref));
   });
 
@@ -333,7 +334,19 @@ describe('behaviour warnings: counts and tablet-free days', () => {
     await assertFails(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-12-01', scheduledBy: 'mom', scheduledAt: serverTimestamp() }));
   });
 
-  it('parents cannot create, cancel, delete or count', async () => {
+  it('a parent may cancel a day that has not taken place, stamped (D85); not a completed one', async () => {
+    const db = as('mom');
+    const ref = doc(db, `${F}/consequences/cons-naomi-1`);
+    await assertFails(updateDoc(ref, { status: 'cancelled', cancelledBy: 'dad', cancelledAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'cancelled', cancelledBy: 'mom', cancelledAt: serverTimestamp(), reminderIds: [] }));
+    await assertSucceeds(updateDoc(ref, { status: 'cancelled', cancelledBy: 'mom', cancelledAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { status: 'scheduled', scheduledDate: '2026-12-01', scheduledBy: 'mom', scheduledAt: serverTimestamp() }));
+    const done = doc(db, `${F}/consequences/cons-arbel-1`);
+    await assertSucceeds(updateDoc(done, { status: 'completed', completedBy: 'mom', completedAt: serverTimestamp() }));
+    await assertFails(updateDoc(done, { status: 'cancelled', cancelledBy: 'mom', cancelledAt: serverTimestamp() }));
+  });
+
+  it('parents cannot create, delete or count, or cancel without a stamp', async () => {
     const db = as('mom');
     await assertFails(setDoc(doc(db, `${F}/consequences/new-cons-1`), { childId: 'naomi', status: 'due' }));
     await assertFails(updateDoc(doc(db, `${F}/consequences/cons-naomi-1`), { status: 'cancelled' }));

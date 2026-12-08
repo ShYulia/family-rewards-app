@@ -194,6 +194,29 @@ describe('sad-face events', () => {
   it('children cannot record them', async () => {
     await assertFails(setDoc(doc(as('arbel'), `${F}/sadEvents/sad-0000003`), newEvent('arbel', 'naomi')));
   });
+
+  it('a parent can mark a reminder as resolved once, stamped with who and when (D85)', async () => {
+    const ref = doc(as('dad'), `${F}/sadEvents/sad-naomi-1`);
+    await assertFails(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'mom' })); // not her own uid
+    await assertFails(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'dad', resolveNote: 'x'.repeat(281) }));
+    await assertFails(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'dad', consequenceId: null })); // server field
+    await assertSucceeds(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'dad', resolveNote: 'ביקשה סליחה ועזרה לסדר' }));
+    await assertFails(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'dad' })); // only once
+    await assertFails(updateDoc(doc(as('mom'), `${F}/sadEvents/sad-naomi-1`), { resolvedAt: serverTimestamp(), resolvedBy: 'mom' })); // not again by the other parent
+    // A resolved reminder may still turn out to be a mistake.
+    await assertSucceeds(updateDoc(ref, { removedAt: serverTimestamp(), removedBy: 'dad', removeReason: 'ניתנה בטעות' }));
+  });
+
+  it('a removed reminder cannot be resolved, and children cannot resolve', async () => {
+    await assertFails(updateDoc(doc(as('naomi'), `${F}/sadEvents/sad-naomi-1`), { resolvedAt: serverTimestamp(), resolvedBy: 'naomi' }));
+    const ref = doc(as('mom'), `${F}/sadEvents/sad-naomi-1`);
+    await assertSucceeds(updateDoc(ref, { removedAt: serverTimestamp(), removedBy: 'mom' }));
+    await assertFails(updateDoc(ref, { resolvedAt: serverTimestamp(), resolvedBy: 'mom' }));
+  });
+
+  it('hearts cannot be "resolved"', async () => {
+    await assertFails(updateDoc(doc(as('mom'), `${F}/hearts/existing-naomi`), { resolvedAt: serverTimestamp(), resolvedBy: 'mom' }));
+  });
 });
 
 describe('balances and earned family choices', () => {

@@ -61,6 +61,15 @@ export interface BehaviorEvent {
   createdBy: string;
   removed: boolean;
   removeReason: string | null;
+  removedBy: string | null;
+  /** Reminders only: the child put it right (D85). */
+  resolved: boolean;
+  resolvedAt: Date | null;
+  resolvedBy: string | null;
+  resolveNote: string | null;
+  /** Reminders only (server): the tablet-free day it belongs to, and whether that day cleared it (D86). */
+  consequenceId: string | null;
+  cleared: boolean;
   /** Written on this device but not yet confirmed by the server. */
   pending: boolean;
 }
@@ -102,6 +111,13 @@ function toEvent(kind: EventKind, snap: DocumentSnapshot<DocumentData>): Behavio
     createdBy: d.createdBy,
     removed: d.removedAt != null,
     removeReason: typeof d.removeReason === 'string' ? d.removeReason : null,
+    removedBy: typeof d.removedBy === 'string' ? d.removedBy : null,
+    resolved: d.resolvedAt != null,
+    resolvedAt: toDate(d.resolvedAt),
+    resolvedBy: typeof d.resolvedBy === 'string' ? d.resolvedBy : null,
+    resolveNote: typeof d.resolveNote === 'string' && d.resolveNote.trim() ? d.resolveNote : null,
+    consequenceId: typeof d.consequenceId === 'string' ? d.consequenceId : null,
+    cleared: d.clearedAt != null,
     pending: snap.metadata.hasPendingWrites,
   };
 }
@@ -273,7 +289,19 @@ export function setEventNote(familyId: string, kind: EventKind, id: string, note
   }).catch((err) => console.warn('setEventNote failed', err));
 }
 
-/** Undo or correction. The record is kept in history, marked as removed. */
+/**
+ * The child genuinely put a reminder right (D85): it stays in history, no longer counts toward
+ * three, and never cancels a tablet-free day by itself.
+ */
+export function resolveReminder(familyId: string, id: string, resolvedBy: string, note: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/sadEvents/${id}`), {
+    resolvedAt: serverTimestamp(),
+    resolvedBy,
+    resolveNote: note.trim().slice(0, 280) || null,
+  }).catch((err) => console.warn('resolveReminder failed', err));
+}
+
+/** Undo or correction (given by mistake). The record is kept in history, marked as removed. */
 export function removeEvent(familyId: string, kind: EventKind, id: string, removedBy: string, reason: string) {
   updateDoc(doc(db, `${familyPath(familyId)}/${collectionFor[kind]}/${id}`), {
     removedAt: serverTimestamp(),
@@ -348,13 +376,26 @@ export interface Consequence {
   dueAt: Date | null;
   completedAt: Date | null;
   cancelledAt: Date | null;
-  /** The warning that reached the threshold. */
+  /** The reminder that reached the threshold. */
   triggeredBy: string | null;
+  /** The reminders this day belongs to (D86); empty for days from before the link existed. */
+  reminderIds: string[];
+  /** How many of them the child has put right since (D85). */
+  resolvedCount: number;
+  /** Set when a parent cancelled it (rather than the server after a mistake was removed). */
+  cancelledBy: string | null;
+  cancelledBecauseOf: string | null;
 }
 
 export interface WarningWeek {
   count: number;
   consequencesActive: number;
+  /** missing on weeks the server hasn't recalculated since D85 */
+  open?: number;
+  pendingActive?: number;
+  resolved: number;
+  lastResolvedMs: number;
+  cleared: number;
 }
 
 function toConsequence(s: DocumentSnapshot<DocumentData>): Consequence {
@@ -369,6 +410,10 @@ function toConsequence(s: DocumentSnapshot<DocumentData>): Consequence {
     completedAt: toDate(d.completedAt),
     cancelledAt: toDate(d.cancelledAt),
     triggeredBy: typeof d.triggeredBy === 'string' ? d.triggeredBy : null,
+    reminderIds: Array.isArray(d.reminderIds) ? d.reminderIds : [],
+    resolvedCount: typeof d.resolvedCount === 'number' ? d.resolvedCount : 0,
+    cancelledBy: typeof d.cancelledBy === 'string' ? d.cancelledBy : null,
+    cancelledBecauseOf: typeof d.cancelledBecauseOf === 'string' ? d.cancelledBecauseOf : null,
   };
 }
 
@@ -543,12 +588,21 @@ export function useWarningWeek(familyId: string, childId: string, weekId: string
   const live = useLiveQuery(
     `warning-week:${familyId}:${childId}:${weekId}`,
     () => query(collection(db, `${familyPath(familyId)}/sadWeeks`), where('childId', '==', childId), where('weekId', '==', weekId)),
-    (s) => {
+    (s): WarningWeek => {
       const d = s.data() ?? {};
-      return { count: typeof d.count === 'number' ? d.count : 0, consequencesActive: typeof d.consequencesActive === 'number' ? d.consequencesActive : 0 };
+      const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+      return {
+        count: n(d.count),
+        consequencesActive: n(d.consequencesActive),
+        open: typeof d.open === 'number' ? d.open : undefined,
+        pendingActive: typeof d.pendingActive === 'number' ? d.pendingActive : undefined,
+        resolved: n(d.resolved),
+        lastResolvedMs: n(d.lastResolvedMs),
+        cleared: n(d.cleared),
+      };
     },
   );
-  return { ...live, data: live.data[0] ?? { count: 0, consequencesActive: 0 } };
+  return { ...live, data: live.data[0] ?? { count: 0, consequencesActive: 0, open: 0, pendingActive: 0, resolved: 0, lastResolvedMs: 0, cleared: 0 } };
 }
 
 export function useWeeklyMaxAgorot(familyId: string): number {
@@ -613,6 +667,15 @@ export function scheduleConsequence(familyId: string, id: string, date: string, 
     scheduledBy: uid,
     scheduledAt: serverTimestamp(),
   }).catch((err) => console.warn('scheduleConsequence failed', err));
+}
+
+/** Parents decide to cancel a tablet-free day that hasn't taken place (D85); its reminders are cleared. */
+export function cancelConsequence(familyId: string, id: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/consequences/${id}`), {
+    status: 'cancelled',
+    cancelledBy: uid,
+    cancelledAt: serverTimestamp(),
+  }).catch((err) => console.warn('cancelConsequence failed', err));
 }
 
 export function completeConsequence(familyId: string, id: string, uid: string) {

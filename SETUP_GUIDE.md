@@ -43,7 +43,7 @@ claude
 
 1. ~~**Firebase setup:** Parts 5–10~~ ✅ done 28 November 2026.
 2. ~~**APK installation** on the two phones and two tablets: Parts 11–13~~ ✅ done.
-3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail, behaviour warnings): **§15.1**, which now includes **§15.2**.
+3. **Deploy the 7 December update** (daily 4 ₪, automatic Friday transfer, chore management, Naomi's two chores, snail, behaviour reminders, putting it right): **§15.1**, which now includes **§15.2** and **§15.3**.
 4. **Real-device testing:** Part 14.
 5. **Only then Phase 3**, after you explicitly approve Phase 2. Phase 3 isn't started before that.
 
@@ -505,12 +505,15 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 27. ☐ A fully excused week → Friday transfers **20 ₪**.
 28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
 
-### 14.6 Behaviour warnings and the tablet-free day
-29. ☐ Tap **אזהרה** for one girl → within a few seconds her tablet's "התנהגות השבוע" shows one filled mark and "1 מתוך 3 אזהרות"; her garden, hearts and money don't change.
-29a. ☐ The third warning in the same week → all three marks filled and "יום ללא טאבלט: ההורים יבחרו את היום" on her tablet; both phones show "… הגיעה ל-3 אזהרות השבוע. מגיע יום אחד בלי טאבלט."; the card shows three filled marks and "אזהרות השבוע: 3".
-30. ☐ Pick a day in the banner → her tablet shows "יום ללא טאבלט: יום … dd.mm". On that day "התקיים ✓" appears on the phone → tap → the banner and the line on her tablet disappear. Hearts and money are unchanged.
-31. ☐ Three warnings again, then remove one in History → the not-yet-completed day disappears automatically (phones and tablet), and the tablet shows 2 of 3.
-31a. ☐ History → **אזהרות** shows each warning with date, who and reason (removed ones struck through), and **ימים ללא טאבלט** with when each was triggered and whether it was chosen, completed or cancelled.
+### 14.6 Behaviour reminders, putting it right, and the tablet-free day
+29. ☐ Tap **תזכורת** for one girl → within a few seconds her tablet's "תמיד אפשר לתקן 🌱" section (with "כל יום הוא הזדמנות חדשה לבחור אחרת") shows one filled mark and "1 מתוך 3 תזכורות"; her garden, hearts and money don't change.
+29a. ☐ **Resolve:** in History → **תזכורות**, tap **תוקן 🌱** on that reminder (write what she did, or leave it empty) → her tablet shows **"הצלחת לתקן!" / "כל הכבוד על המאמץ!"** and "אין תזכורות כרגע"; History shows "תוקן 🌱 · סומן על ידי …" with your note.
+29b. ☐ Two more reminders → still 2 of 3 and **no** tablet-free day (the resolved one doesn't count). A third → all three filled, "יום ללא טאבלט: ההורים יבחרו את היום" on her tablet; both phones show "… הגיעה ל-3 תזכורות השבוע. מגיע יום אחד בלי טאבלט."; the card shows "תזכורות השבוע: 3".
+29c. ☐ **Resolve one of those three** → the day **stays**; its card on the phone says "מתוכן תוקנו: 1. אפשר להשאיר את היום או לבטל אותו."; her tablet shows 2 marks, the praise box and the day.
+30. ☐ Pick a day in the banner → her tablet shows "יום ללא טאבלט: יום … dd.mm". On that day "התקיים ✓" appears on the phone → tap → the banner and the line on her tablet disappear, her marks are **empty** and it says **"התחלה חדשה! הספירה מתחילה מאפס"**. History shows those three as "נמחקה אחרי היום ללא טאבלט". Hearts and money are unchanged.
+30a. ☐ Three reminders again → a new day. Tap **ביטול היום** in the banner and confirm → the day disappears, her marks are empty; History shows "בוטל על ידי הורה".
+31. ☐ Three reminders again, then in History tap **ניתנה בטעות** on one → the not-yet-completed day disappears automatically (phones and tablet), the tablet shows 2 of 3, and History shows "ניתנה בטעות · הוסרה על ידי …" (faded, different from "תוקן") and the day as "בוטל אוטומטית".
+31a. ☐ History → **תזכורות** shows every reminder with date, who, reason and its state, and **ימים ללא טאבלט** with when each was triggered and whether it was chosen, completed or cancelled (by a parent or automatically).
 31b. ☐ On Sunday the marks are empty again, but a tablet-free day that wasn't completed yet is still shown.
 
 ### 14.7 Reminders
@@ -555,14 +558,14 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 149 passed
+   npm test                               # expect: 173 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
    npx firebase deploy --only firestore:rules,firestore:indexes,functions
    ```
-   (`firestore:indexes` adds one small index for the behaviour warnings, §15.2.)
-   Answer **Yes** if asked to enable the Cloud Scheduler API. Check Firebase console → **Functions**: five functions, including `fridayPayouts`.
+   (`firestore:indexes` adds one small index for the behaviour reminders, §15.2.)
+   Answer **Yes** if asked to enable the Cloud Scheduler API. Check Firebase console → **Functions**: six functions, including `fridayPayouts` and `onConsequenceWritten`.
 3. **Split Naomi's chore** (needs the admin login from §10.2; it's still valid if you ran the bootstrap on this PC):
    ```powershell
    npm.cmd run split-naomi-chore -- --project YOUR-PROJECT-ID --family our-family            # dry run: shows what it will do
@@ -587,12 +590,28 @@ parents get a warning and tablet-free-day history per child. The counting rules 
 gardens, chores or money changed.
 
 - **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 149 passed),
-  `npx firebase deploy --only firestore:rules,firestore:indexes`, and build and install a new APK (Part 12, step 4).
-  No functions deploy and no migration are needed.
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 173 passed),
+  `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
+  No migration is needed. (Since §15.3 a functions deploy is needed as well.)
 - **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
   "no warnings" (it isn't allowed to read them yet).
 - Check with §14.2 item 7 and §14.6.
+
+### 15.3 Putting it right (8 December 2026)
+
+What changes: "אזהרה" becomes **"תזכורת"** (reminder) everywhere; the tablet heading is **"תמיד אפשר לתקן 🌱"**; parents can
+mark a reminder **"תוקן 🌱"** when a girl corrects her behaviour (it stops counting, and she sees "הצלחת לתקן!"); "given by
+mistake" is separate; after a tablet-free day the count starts from zero; parents can cancel a triggered day. Nothing about
+hearts, gardens, chores or money changed. **This update adds a server function, so functions must be deployed too.**
+
+- **If you haven't done §15.1 yet:** just do §15.1. It deploys everything and builds the APK with this included.
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **173 passed**),
+  `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
+  No migration: tablet-free days created earlier are linked to their reminders automatically the next time anything changes
+  for that child that week.
+- **Order:** deploy the rules and functions **before** installing the new APK. With the old rules, "תוקן 🌱" and "ביטול היום"
+  would be refused (the app only logs it).
+- Check with §14.6.
 
 ---
 
