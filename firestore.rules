@@ -3,7 +3,8 @@ rules_version = '2';
 // Family Rewards security rules.
 //
 // Identity comes from custom claims set by the bootstrap script (server side only):
-//   familyId: string, role: 'parent' | 'child', childId: string (children only)
+//   familyId: string, role: 'parent' | 'child', childId: string (children only),
+//   superAdmin: true (one parent, Mom: may manage the other parent's tasks, D88)
 //
 // Principles:
 //   * Everything is scoped to one family document.
@@ -33,6 +34,12 @@ service cloud.firestore {
       return inFamily(familyId) && request.auth.token.role == 'parent';
     }
 
+    // The Super Admin (Mom, D88): a parent with every parent permission, who also manages the
+    // other parent's tasks. Set only by the bootstrap script, as a custom claim.
+    function isSuperAdmin(familyId) {
+      return isParent(familyId) && request.auth.token.get('superAdmin', false) == true;
+    }
+
     function isChild(familyId, childId) {
       return inFamily(familyId)
         && request.auth.token.role == 'child'
@@ -50,6 +57,12 @@ service cloud.firestore {
     function validOptionalText(data, field) {
       return !(field in data) || data[field] == null
         || (data[field] is string && data[field].size() <= 280);
+    }
+
+    // Required text: a string with something other than spaces in it, at most 280 characters (D87).
+    function requiredText(data, field) {
+      return field in data && data[field] is string
+        && data[field].trim().size() > 0 && data[field].size() <= 280;
     }
 
     function childExists(familyId, childId) {
@@ -274,6 +287,79 @@ service cloud.firestore {
         && stamped(data, 'cancelledBy', 'cancelledAt');
     }
 
+    // ---------- Parents' tasks (D88, D89) ----------
+
+    function isParentMember(familyId, uid) {
+      let path = /databases/$(database)/documents/families/$(familyId)/members/$(uid);
+      return uid is string && exists(path) && get(path).data.role == 'parent';
+    }
+
+    function validParentTaskContent(data) {
+      return data.title is string && data.title.trim().size() > 0 && data.title.size() <= 80
+        && (!('description' in data) || data.description == null
+          || (data.description is string && data.description.size() <= 500))
+        && (data.dueAt == null || data.dueAt is timestamp);
+    }
+
+    // Who may edit or delete a task: the Super Admin any task; a parent only a task they created
+    // for themselves. So Dad can never change or delete a task Mom gave him.
+    function canManageParentTask(familyId) {
+      return !('deletedAt' in resource.data)
+        && (isSuperAdmin(familyId)
+          || (resource.data.createdBy == request.auth.uid && resource.data.assigneeUid == request.auth.uid));
+    }
+
+    // The Super Admin creates a task for any parent; any parent creates one for themselves.
+    function validNewParentTask(familyId, taskId) {
+      let data = request.resource.data;
+      return validId(taskId)
+        && data.keys().hasOnly(['assigneeUid', 'title', 'description', 'dueAt', 'done', 'doneBy', 'doneAt', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasAll(['assigneeUid', 'title', 'dueAt', 'done', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && validParentTaskContent(data)
+        && data.done == false
+        && data.get('doneBy', null) == null && data.get('doneAt', null) == null
+        && stamped(data, 'createdBy', 'createdAt')
+        && stamped(data, 'updatedBy', 'updatedAt')
+        && isParentMember(familyId, data.assigneeUid)
+        && (isSuperAdmin(familyId) || data.assigneeUid == request.auth.uid);
+    }
+
+    // Title, description, due time; only the Super Admin may move a task to another parent.
+    function isParentTaskEdit(familyId) {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return canManageParentTask(familyId)
+        && changed.hasOnly(['title', 'description', 'dueAt', 'assigneeUid', 'updatedBy', 'updatedAt'])
+        && validParentTaskContent(data)
+        && stamped(data, 'updatedBy', 'updatedAt')
+        && (!changed.hasAny(['assigneeUid'])
+          || (isSuperAdmin(familyId) && isParentMember(familyId, data.assigneeUid)));
+    }
+
+    // Done / not done, by the parent it is assigned to or by the Super Admin, stamped.
+    function isParentTaskToggle(familyId) {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return !('deletedAt' in resource.data)
+        && (resource.data.assigneeUid == request.auth.uid || isSuperAdmin(familyId))
+        && changed.hasOnly(['done', 'doneBy', 'doneAt', 'updatedBy', 'updatedAt'])
+        && data.done is bool && data.done != resource.data.done
+        && (data.done
+          ? stamped(data, 'doneBy', 'doneAt')
+          : (data.get('doneBy', null) == null && data.get('doneAt', null) == null))
+        && stamped(data, 'updatedBy', 'updatedAt');
+    }
+
+    // "Delete" marks the task deleted once; it stays for the record and its notification is cancelled.
+    function isParentTaskDeletion(familyId) {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return canManageParentTask(familyId)
+        && changed.hasOnly(['deletedAt', 'deletedBy', 'updatedBy', 'updatedAt'])
+        && stamped(data, 'deletedBy', 'deletedAt')
+        && stamped(data, 'updatedBy', 'updatedAt');
+    }
+
     match /families/{familyId} {
       allow read: if inFamily(familyId);
       allow write: if false;
@@ -310,8 +396,12 @@ service cloud.firestore {
       // Parents only. Children can never read these, not even their own.
       match /sadEvents/{eventId} {
         allow read: if isParent(familyId);
-        allow create: if isParent(familyId) && validNewEvent(familyId, eventId);
-        allow update: if isParent(familyId) && (isNoteEdit() || isRemoval() || isResolution());
+        // Every new reminder must say why it was given (D87): `note` is its reason, required and not
+        // only spaces. Older reminders without a reason stay valid; a reason can be added, never emptied.
+        allow create: if isParent(familyId) && validNewEvent(familyId, eventId)
+          && requiredText(request.resource.data, 'note');
+        allow update: if isParent(familyId)
+          && ((isNoteEdit() && requiredText(request.resource.data, 'note')) || isRemoval() || isResolution());
         allow delete: if false;
       }
 
@@ -371,6 +461,31 @@ service cloud.firestore {
         allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
         allow update: if isParent(familyId) && (isConsequenceSchedule() || isConsequenceCompletion() || isConsequenceCancellation());
         allow create, delete: if false;
+      }
+
+      // Parents' own to-do list (D88, D89). Parents only; children can never see it. Completely
+      // separate from the children's chores, money, hearts and reminders. `notify` and
+      // `notifiedAt` are written only by the server (push reminder, D90).
+      match /parentTasks/{taskId} {
+        allow read: if isParent(familyId);
+        allow create: if isParent(familyId) && validNewParentTask(familyId, taskId);
+        allow update: if isParent(familyId)
+          && (isParentTaskEdit(familyId) || isParentTaskToggle(familyId) || isParentTaskDeletion(familyId));
+        allow delete: if false;
+      }
+
+      // A parent phone's push address (FCM token), registered by the app for its signed-in parent.
+      // Only the server reads them; it sends a task's reminder only to its assignee's devices.
+      match /devices/{token} {
+        allow read: if false;
+        allow create, update: if isParent(familyId)
+          && request.resource.data.keys().hasOnly(['uid', 'token', 'platform', 'updatedAt'])
+          && request.resource.data.uid == request.auth.uid
+          && request.resource.data.token == token
+          && token.size() <= 1024
+          && request.resource.data.platform in ['android', 'ios']
+          && request.resource.data.updatedAt == request.time;
+        allow delete: if isParent(familyId) && resource.data.uid == request.auth.uid;
       }
     }
   }

@@ -79,3 +79,17 @@ export function israelTime(instant: Date): string {
   const p = israelParts(instant);
   return `${pad(p.hour)}:${pad(p.minute)}`;
 }
+
+/** The instant of "YYYY-MM-DD" + "HH:MM" on an Israel clock (daylight time included). */
+export function israelInstant(localDate: string, time: string): Date {
+  const [y, m, d] = localDate.split('-').map(Number);
+  const [hh, mm] = time.split(':').map(Number);
+  const wall = Date.UTC(y, m - 1, d, hh, mm);
+  // Try standard time first, then daylight time; keep the one that reads back as the same wall time.
+  for (const offset of [2, 3]) {
+    const instant = new Date(wall - offset * HOUR);
+    if (israelOffsetHours(instant) === offset) return instant;
+  }
+  // A wall time skipped by the spring change (02:00–03:00) doesn't exist: use the moment after it.
+  return new Date(wall - 2 * HOUR);
+}

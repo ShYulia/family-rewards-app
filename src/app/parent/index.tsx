@@ -7,7 +7,9 @@ import { ConsequenceBanner, PayoutBanner } from '@/components/ParentBanners';
 import { TextSheet } from '@/components/TextSheet';
 import { Toast } from '@/components/Toast';
 import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
+import { ParentTasksPanel } from '@/components/ParentTasks';
 import { t } from '@/i18n';
+import { cleanReason, REASON_SUGGESTIONS } from '@/lib/reason';
 import {
   recordEvent,
   removeEvent,
@@ -19,6 +21,7 @@ import {
   type Child,
   type EventKind,
 } from '@/lib/data';
+import { unregisterThisDevice } from '@/lib/push';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { colors, radius } from '@/theme';
 
@@ -38,11 +41,24 @@ export default function ParentHome() {
 
   const [last, setLast] = useState<LastAction | null>(null);
   const [noteFor, setNoteFor] = useState<LastAction | null>(null);
+  // A reminder is only recorded once its reason is entered (D87).
+  const [reasonFor, setReasonFor] = useState<Child | null>(null);
   const hideToast = useCallback(() => setLast(null), []);
 
   function record(kind: EventKind, child: Child) {
+    if (kind === 'sad') {
+      setReasonFor(child);
+      return;
+    }
     const id = recordEvent(familyId, kind, child.id, uid);
     setLast({ kind, id, child });
+  }
+
+  function recordReminder(child: Child, text: string) {
+    const reason = cleanReason(text);
+    if (!reason) return; // the sheet doesn't allow it; just in case
+    const id = recordEvent(familyId, 'sad', child.id, uid, reason);
+    setLast({ kind: 'sad', id, child });
   }
 
   function undo() {
@@ -54,7 +70,7 @@ export default function ParentHome() {
   function confirmSignOut() {
     Alert.alert(t('signOut'), t('signOutConfirm'), [
       { text: t('cancel'), style: 'cancel' },
-      { text: t('signOut'), style: 'destructive', onPress: () => signOutEverywhere() },
+      { text: t('signOut'), style: 'destructive', onPress: () => signOutEverywhere(unregisterThisDevice) },
     ]);
   }
 
@@ -62,6 +78,7 @@ export default function ParentHome() {
   if (children.error) return <Message title={t('loadError')} body={children.error} />;
 
   const myName = members[uid]?.displayName || session.displayName;
+  const otherParents = Object.values(members).filter((m) => m.role === 'parent' && m.uid !== uid);
   const childName = (id: string) => children.data.find((c) => c.id === id)?.name ?? '';
 
   return (
@@ -78,6 +95,11 @@ export default function ParentHome() {
         </View>
 
         <ConsequenceBanner familyId={familyId} uid={uid} kids={children.data} />
+
+        {/* A parent's own to-do list (D88). Mom, the Super Admin, manages the other parent's below. */}
+        {!session.superAdmin ? (
+          <ParentTasksPanel familyId={familyId} uid={uid} superAdmin={false} assigneeUid={uid} heading={t('parentTasksMine')} members={members} />
+        ) : null}
         {children.data.map((child) => (
           <PayoutBanner key={child.id} familyId={familyId} uid={uid} child={child} />
         ))}
@@ -102,6 +124,20 @@ export default function ParentHome() {
           ))}
         </View>
 
+        {session.superAdmin
+          ? otherParents.map((p) => (
+              <ParentTasksPanel
+                key={p.uid}
+                familyId={familyId}
+                uid={uid}
+                superAdmin
+                assigneeUid={p.uid}
+                heading={t('parentTasksOf', { name: p.displayName })}
+                members={members}
+              />
+            ))
+          : null}
+
         <Pressable onPress={() => router.push('/parent/chores')} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.8 }}>
           <Card style={styles.choresLink}>
             <Flower size={28} petal={colors.mint} />
@@ -116,12 +152,29 @@ export default function ParentHome() {
           message={t(last.kind === 'heart' ? 'heartSaved' : 'sadSaved', { name: last.child.name })}
           onHide={hideToast}
           actions={[
-            { label: t('addNote'), onPress: () => { setNoteFor(last); setLast(null); } },
+            // A reminder already has its reason; a heart can get an optional note.
+            ...(last.kind === 'heart' ? [{ label: t('addNote'), onPress: () => { setNoteFor(last); setLast(null); } }] : []),
             { label: t('undo'), onPress: undo },
           ]}
         />
       ) : null}
 
+      <TextSheet
+        visible={reasonFor != null}
+        title={t('reasonSheetTitle', { name: reasonFor?.name ?? '' })}
+        body={t('reasonSheetBody')}
+        label={t('reasonLabel')}
+        placeholder={t('reasonPlaceholder')}
+        required
+        suggestions={REASON_SUGGESTIONS}
+        confirmLabel={t('reasonConfirm')}
+        confirmColor={colors.sad}
+        onClose={() => setReasonFor(null)}
+        onConfirm={(text) => {
+          if (reasonFor) recordReminder(reasonFor, text);
+          setReasonFor(null);
+        }}
+      />
       <TextSheet
         visible={noteFor != null}
         title={noteFor?.kind === 'sad' ? t('noteTitleSad') : t('noteTitleHeart', { name: noteFor?.child.name ?? '' })}

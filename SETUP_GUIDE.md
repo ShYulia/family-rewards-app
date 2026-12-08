@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 140 passed
+npm test                           # expect: 230 passed
 cd ..
 claude
 ```
@@ -151,12 +151,12 @@ This takes a few minutes. Warnings are normal. Don't run `npm audit fix --force`
 ```powershell
 cd C:\dev\family-rewards-app
 npx tsc --noEmit        # app type check — prints nothing when OK
-npm test                # app unit tests — expect 8 passed
+npm test                # app unit tests — expect 43 passed
 npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 140 passed
+npm test                # downloads the Firestore emulator the first time, then: 230 passed
 cd ..
 ```
 
@@ -164,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **140 passed**, your PC is ready for development.
+If you get **230 passed**, your PC is ready for development.
 
 ---
 
@@ -331,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 140 passed
+npm test                               # optional but recommended: 230 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -339,14 +339,16 @@ cd ..
 What happens and what to answer:
 - The first deploy **enables Google Cloud APIs** (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Cloud Run…). If asked, answer **Yes**. It takes **5–15 minutes**.
 - If asked about an **Artifact Registry clean-up policy**, accept the suggested default. It deletes old function images so storage stays free.
-- **Five functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onMoneyEntryWritten`, `onPayoutWritten`,
-  and the scheduled **`fridayPayouts`** (every Friday 06:00 Israel time: moves each child's weekly earnings to the balance, once).
-  The scheduled one uses **Cloud Scheduler**; if the deploy asks to enable the Cloud Scheduler API, answer **Yes**. One job; it's within the free tier.
+- **Eight functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onConsequenceWritten`, `onMoneyEntryWritten`, `onPayoutWritten`,
+  the scheduled **`fridayPayouts`** (every Friday 06:00 Israel time: moves each child's weekly earnings to the balance, once),
+  and, for the parents' to-do list, **`onParentTaskWritten`** and **`sendParentTaskReminder`** (§15.4).
+  - `fridayPayouts` uses **Cloud Scheduler**; if the deploy asks to enable the Cloud Scheduler API, answer **Yes**. One job; it's within the free tier.
+  - `sendParentTaskReminder` uses **Cloud Tasks**; if the deploy asks to enable the Cloud Tasks API, answer **Yes**. The deploy also creates its queue. Free at family scale.
 - **If the first deploy fails** with an Eventarc, "permission denied" or "service agent" error, wait **5–10 minutes** and run the same deploy command again.
   This is normal for brand-new projects.
 - **Indexes** keep building for a few minutes after the deploy. Firebase console → Firestore → **Indexes**: wait until all **9** show "Enabled".
 
-Check: Firebase console → **Functions** lists the five functions; Firestore → **Rules** shows the project's rules (not the default ones).
+Check: Firebase console → **Functions** lists the eight functions; Firestore → **Rules** shows the project's rules (not the default ones).
 
 ---
 
@@ -360,6 +362,7 @@ notepad scripts\family.local.json
 ```
 - `familyId`: keep `our-family` (lowercase letters, digits, dashes).
 - `parents`: **your real email addresses**. `displayName` is what the app shows, for example `אמא` / `אבא` (Mom / Dad).
+  - Keep `"superAdmin": true` on **Mom** only: it lets her manage Dad's to-do list (D88). At most one parent may have it.
 - `children`: keep the IDs `arbel` and `naomi`.
   - Tablet emails can be invented but must look like emails, for example `arbel.tablet@<your-domain>`. They never receive mail.
   - Every email must be different.
@@ -394,7 +397,8 @@ and the first tasks, and **prints each new password once**.
 - **No Firebase notification setup is needed.** The 19:30-style task reminders are **local notifications** that each child's tablet schedules for itself.
   - They cover the next 4 weeks: Sunday–Thursday only, at each task's reminder time, never on Friday, Saturday or excused days.
   - They work without internet.
-- **Parents get no push notifications.** The "tablet-free day is due" alert is a banner inside the parent app (by design).
+- **The only push notification is Dad's to-do reminder** (D89): 30 minutes before a task with a date and time, sent by the server
+  through Firebase Cloud Messaging (already on in every Firebase project; nothing to set up). The "tablet-free day is due" alert stays a banner inside the parent app.
 - The app declares two Android permissions:
   - **Notifications** (Android 13+), asked the first time a child tablet opens the app;
   - **Alarms & reminders** (exact timing, Android 12+). The tablet opens that settings page once; switch it **on**.
@@ -406,7 +410,10 @@ and the first tasks, and **prints each new password once**.
     Without it, some tablets delay or drop reminders.
   - **Do Not Disturb** at 19:30 would silence the sound.
   - **Open the app at least once every few weeks** so the next 4 weeks of reminders are scheduled (children usually open it daily).
-- On **parent phones**: date and time automatic. Notification settings don't matter.
+- On **parent phones**: date and time automatic.
+  - **Dad's phone:** when the updated app first opens, allow **notifications**. Settings → Apps → Family Rewards → Notifications → "משימות ההורים" on;
+    Battery → **Unrestricted** helps on some brands. Without permission, his tasks still show in the app, just without the alert.
+  - Mom's phone also registers for notifications, but only tasks assigned to her would notify her (today all tasks are Dad's).
 
 ---
 
@@ -506,7 +513,8 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
 
 ### 14.6 Behaviour reminders, putting it right, and the tablet-free day
-29. ☐ Tap **תזכורת** for one girl → within a few seconds her tablet's "תמיד אפשר לתקן 🌱" section (with "כל יום הוא הזדמנות חדשה לבחור אחרת") shows one filled mark and "1 מתוך 3 תזכורות"; her garden, hearts and money don't change.
+28a. ☐ **Reason required:** tap **תזכורת** → a sheet "תזכורת ל…" opens with **"סיבת התזכורת *"** and four quick picks. "לתת תזכורת" stays grey while the field is empty or only spaces. Tap a quick pick → it fills the field (you can still edit it) → confirm. History → תזכורות shows it in a box "סיבת התזכורת". "ביטול" records nothing. Older reminders show "לא נרשמה סיבה (תזכורת ישנה)" and can still be put right or removed.
+29. ☐ Tap **תזכורת** for one girl (and give a reason) → within a few seconds her tablet's "תמיד אפשר לתקן 🌱" section (with "כל יום הוא הזדמנות חדשה לבחור אחרת") shows one filled mark and "1 מתוך 3 תזכורות"; her garden, hearts and money don't change.
 29a. ☐ **Resolve:** in History → **תזכורות**, tap **תוקן 🌱** on that reminder (write what she did, or leave it empty) → her tablet shows **"הצלחת לתקן!" / "כל הכבוד על המאמץ!"** and "אין תזכורות כרגע"; History shows "תוקן 🌱 · סומן על ידי …" with your note.
 29b. ☐ Two more reminders → still 2 of 3 and **no** tablet-free day (the resolved one doesn't count). A third → all three filled, "יום ללא טאבלט: ההורים יבחרו את היום" on her tablet; both phones show "… הגיעה ל-3 תזכורות השבוע. מגיע יום אחד בלי טאבלט."; the card shows "תזכורות השבוע: 3".
 29c. ☐ **Resolve one of those three** → the day **stays**; its card on the phone says "מתוכן תוקנו: 1. אפשר להשאיר את היום או לבטל אותו."; her tablet shows 2 marks, the praise box and the day.
@@ -532,8 +540,19 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 41. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
 42. ☐ The screen feels calm, nothing stutters, and text is easy to read. *(Optional)* With Settings → Accessibility → **Remove animations** on, the garden is still.
 
+### 14.9 Parents' to-do list and Dad's notification (D88–D90)
+43. ☐ **Dad's phone:** the home screen shows **"המשימות שלי"** after the banners. **Mom's phone:** it shows **"המשימות של אבא"** above "ניהול משימות הבית". Tablets show nothing new.
+44. ☐ **Mom** adds a task for Dad **without a date** ("בלי תאריך") → it appears on both phones within seconds, marked "מאמא". No notification ever.
+45. ☐ **Mom** adds a task **dated today, 40 minutes from now** → the row says "התראה 30 דק׳ לפני". About 10 minutes later, **with the app closed** on Dad's phone, the notification "תזכורת: בעוד 30 דקות — …" arrives. Mom's phone gets nothing.
+46. ☐ A task **15 minutes from now** → Dad's notification arrives **at once**, saying about 15 minutes.
+47. ☐ **Move** a task's time (Mom edits it) → only the new time notifies. **Tick** or **delete** a task before its alert → no notification comes.
+48. ☐ After its time, an open task turns pink with **"באיחור"** and **stays** in the list.
+49. ☐ **Dad** ticks a task → it moves to **"הושלמו (N)"** with "סומן על ידי אבא"; "החזרה לפתוחות" brings it back. Mom can tick and untick too.
+50. ☐ **Dad** adds his own task → he sees "עריכה" on it and can edit and delete it. On tasks **from Mom** he has **no** "עריכה". Mom can edit and delete both kinds.
+51. ☐ Sign out on Dad's phone, then add a dated task → no notification reaches that phone. Sign in again → new tasks notify again.
+
 **Reset test data before real use** (optional): Firebase console → Firestore → `families/our-family` → delete the documents in
-`hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`.
+`hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`, `parentTasks`.
 Then edit `summaries/arbel` and `summaries/naomi`: set every number to `0` and `paidThrough` to an empty text. Keep `tasks`.
 (This is the only time deleting by hand is appropriate.)
 
@@ -558,7 +577,7 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 173 passed
+   npm test                               # expect: 230 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
@@ -590,7 +609,7 @@ parents get a warning and tablet-free-day history per child. The counting rules 
 gardens, chores or money changed.
 
 - **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 173 passed),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 230 passed),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration is needed. (Since §15.3 a functions deploy is needed as well.)
 - **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
@@ -605,13 +624,55 @@ mistake" is separate; after a tablet-free day the count starts from zero; parent
 hearts, gardens, chores or money changed. **This update adds a server function, so functions must be deployed too.**
 
 - **If you haven't done §15.1 yet:** just do §15.1. It deploys everything and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **173 passed**),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **230 passed**),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration: tablet-free days created earlier are linked to their reminders automatically the next time anything changes
   for that child that week.
 - **Order:** deploy the rules and functions **before** installing the new APK. With the old rules, "תוקן 🌱" and "ביטול היום"
   would be refused (the app only logs it).
 - Check with §14.6.
+
+### 15.4 Reminder reason and the parents' to-do list (8 December 2026) — ⚠️ not deployed yet; deploy only when you decide to
+
+What changes: every new **תזכורת** needs a reason (D87); a to-do list for the parents with **Mom as Super Admin** and a
+**push notification on Dad's phone 30 minutes before** a dated task (D88–D90). The rules, the functions **and** the app change.
+Nothing about hearts, gardens, chores, money or the children's reminders changes.
+
+1. **Get the code and test it**
+   ```powershell
+   cd C:\dev\family-rewards-app
+   git pull
+   npm ci
+   npm test                               # app: expect 43 passed
+   cd functions
+   npm ci
+   npm test                               # expect: 230 passed
+   ```
+2. **Make Mom the Super Admin.** In `functions\scripts\family.local.json` add `"superAdmin": true` to Mom's line (see `family.example.json`), then
+   re-run the setup script (§10.2–10.3; it never touches balances, tasks or passwords):
+   ```powershell
+   npm.cmd run bootstrap -- --project YOUR-PROJECT-ID
+   ```
+3. **Deploy rules and functions** (still in `functions`):
+   ```powershell
+   npx firebase deploy --only firestore:rules,firestore:indexes,functions
+   ```
+   - Answer **Yes** if asked to enable the **Cloud Tasks API**. Check Firebase console → **Functions**: eight functions, including `onParentTaskWritten` and `sendParentTaskReminder`.
+   - If a deploy asks about functions "with a failure policy", answer **Yes** (they retry on purpose).
+4. **Build and install the new APK** (Part 12, step 4) on **both parent phones** (and the tablets, to keep one version everywhere).
+   **Do steps 3 and 4 on the same day:** the new rules refuse a reminder without a reason, so the **old** app could no longer give reminders.
+   Hearts and everything else keep working on the old app.
+5. **Sign out and in on both parent phones** (Mom's phone needs her new Super Admin permission; Dad's phone then registers for notifications).
+   Dad: **allow notifications** when asked.
+6. **Check** with §14.6 item 28a and §14.9.
+
+**If Dad's notification never arrives:**
+- Dad's phone: notifications allowed, the app signed in after the update, and Battery → Unrestricted.
+- Firebase console → Functions → `sendParentTaskReminder` → **Logs**: `result: "sent"` means FCM delivered it to Google; `no-device` means Dad's phone
+  never registered (sign out and in again, allow notifications).
+- If the logs of `onParentTaskWritten` show **PERMISSION_DENIED** for Cloud Tasks: in the Google Cloud console → IAM, give the service account
+  named "Default compute service account" the roles **Cloud Tasks Enqueuer** and **Service Account User**, then save the task again.
+  (Usually not needed: that account normally has these permissions already.)
 
 ---
 
@@ -637,6 +698,10 @@ hearts, gardens, chores or money changed. **This update adds a server function, 
 | EAS build: "Module was compiled with an incompatible version of Kotlin … expected version is 2.2.0" | Fixed in `app.config.ts` (`kotlinVersion: '2.4.0'` in `expo-build-properties`). If it comes back after an upgrade, match `kotlinVersion` to the version in the error. Read the real error in the build's **Run gradlew** log. |
 | No reminders on a tablet | Part 11: notifications on, Alarms & reminders allowed, Battery unrestricted, automatic time zone; open the app once. Not on Friday, Saturday or excused days. |
 | Reminders a few minutes late | Allow **Alarms & reminders** for Family Rewards. |
+| "לתת תזכורת" stays grey | A reason is required (D87). Type one or tap a quick pick. |
+| A reminder can't be saved on an older APK | The new rules need a reason; install the new APK (§15.4). |
+| Dad gets no to-do notification | §15.4, "If Dad's notification never arrives". Undated tasks never notify. |
+| Mom has no "עריכה" on Dad's tasks / can't add for Dad | `"superAdmin": true` missing for Mom, or she hasn't signed out and in since the setup script ran (§15.4 steps 2 and 5). |
 | No weekly-pay banner | It appears from Friday for weeks with scheduled tasks that aren't paid yet. Check the child's tasks (Tasks tab). |
 | "השבוע הזה כבר שולם" ("this week was already paid") | That week is paid and locked. Use a bonus or correction in the Money tab. |
 | Can't change a task's weekdays for today | By design, weekday changes start tomorrow so the past never changes. |

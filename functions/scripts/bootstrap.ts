@@ -8,7 +8,7 @@
  *
  * What it does (idempotent):
  *   - creates the four Auth accounts if missing (prints generated passwords ONCE)
- *   - sets custom claims { familyId, role, childId } — the basis of all security rules
+ *   - sets custom claims { familyId, role, childId, superAdmin } — the basis of all security rules
  *   - writes members, children, settings and empty summaries (never resets existing balances)
  *   - creates the default household chores (Sunday–Thursday) ONLY for a child who has no chores
  *     at all yet. After that, parents manage chores in the app (add, edit, move, delete);
@@ -31,6 +31,8 @@ import { FieldValue, getFirestore } from 'firebase-admin/firestore';
 interface PersonConfig {
   email: string;
   displayName: string;
+  /** parents only: true for Mom, the Super Admin (D88) */
+  superAdmin?: boolean;
 }
 interface ChildConfig extends PersonConfig {
   id: string;
@@ -74,6 +76,8 @@ function validate(config: FamilyConfig): void {
   const idPattern = /^[a-z0-9-]{2,32}$/;
   if (!idPattern.test(config.familyId)) throw new Error('familyId must be lowercase letters, digits or dashes');
   if (config.parents.length < 1) throw new Error('at least one parent is required');
+  if (config.parents.filter((p) => p.superAdmin === true).length > 1) throw new Error('at most one parent can be "superAdmin"');
+  if (config.children.some((c) => 'superAdmin' in c)) throw new Error('"superAdmin" is for a parent only');
   for (const c of config.children) {
     if (!idPattern.test(c.id)) throw new Error(`child id "${c.id}" must be lowercase letters, digits or dashes`);
   }
@@ -144,8 +148,11 @@ async function main() {
 
   for (const parent of config.parents) {
     const { uid, password } = await ensureUser(auth, parent, resetEmail);
-    await auth.setCustomUserClaims(uid, { familyId: config.familyId, role: 'parent' });
-    await familyRef.collection('members').doc(uid).set({ role: 'parent', displayName: parent.displayName });
+    // The Super Admin (D88) is a parent with one extra claim. Setting the claims replaces the old
+    // ones, so removing "superAdmin" from the file and running again takes it away.
+    const superAdmin = parent.superAdmin === true;
+    await auth.setCustomUserClaims(uid, superAdmin ? { familyId: config.familyId, role: 'parent', superAdmin: true } : { familyId: config.familyId, role: 'parent' });
+    await familyRef.collection('members').doc(uid).set({ role: 'parent', displayName: parent.displayName, superAdmin });
     if (password) newPasswords.push({ email: parent.email, password });
   }
 

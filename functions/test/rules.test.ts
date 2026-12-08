@@ -12,6 +12,7 @@ import {
 import {
   collection,
   deleteDoc,
+  deleteField,
   doc,
   getDoc,
   getDocs,
@@ -216,6 +217,46 @@ describe('sad-face events', () => {
 
   it('hearts cannot be "resolved"', async () => {
     await assertFails(updateDoc(doc(as('mom'), `${F}/hearts/existing-naomi`), { resolvedAt: serverTimestamp(), resolvedBy: 'mom' }));
+  });
+});
+
+describe('reminder reason is required (D87)', () => {
+  const ID = 'sad-reason-0001';
+  it('a reminder cannot be given without a reason, or with only spaces', async () => {
+    const db = as('mom');
+    const { note: _n, ...noNote } = newEvent('mom', 'arbel');
+    await assertFails(setDoc(doc(db, `${F}/sadEvents/${ID}`), noNote));
+    for (const note of [null, '', ' ', '   ', '\n', '\t \n ', 5, true]) {
+      await assertFails(setDoc(doc(db, `${F}/sadEvents/${ID}`), newEvent('mom', 'arbel', { note })));
+    }
+    await assertFails(setDoc(doc(db, `${F}/sadEvents/${ID}`), newEvent('mom', 'arbel', { note: 'x'.repeat(281) })));
+    await assertSucceeds(setDoc(doc(db, `${F}/sadEvents/${ID}`), newEvent('mom', 'arbel', { note: 'זרקה חפצים' })));
+  });
+
+  it('the reason can be changed but never emptied', async () => {
+    const db = as('dad');
+    await assertSucceeds(setDoc(doc(db, `${F}/sadEvents/${ID}`), newEvent('dad', 'naomi', { note: 'דיברה בצורה לא מכבדת' })));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { note: 'לא הקשיבה לאחר מספר בקשות', noteUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { note: '  ', noteUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { note: null, noteUpdatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { note: deleteField(), noteUpdatedAt: serverTimestamp() }));
+  });
+
+  it('older reminders without a reason still work: a reason can be added; they can be resolved or removed', async () => {
+    const db = as('mom');
+    await assertFails(updateDoc(doc(db, `${F}/sadEvents/sad-naomi-1`), { note: ' ', noteUpdatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/sad-naomi-1`), { resolvedAt: serverTimestamp(), resolvedBy: 'mom' }));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/sad-naomi-1`), { note: 'הרביצה לאחותה', noteUpdatedAt: serverTimestamp() }));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/sad-naomi-1`), { removedAt: serverTimestamp(), removedBy: 'mom' }));
+  });
+
+  it('the resolve note and the removal reason stay optional; heart notes stay optional', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/sadEvents/${ID}`), newEvent('mom', 'arbel', { note: 'הרביצה לאחותה' })));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { resolvedAt: serverTimestamp(), resolvedBy: 'mom' }));
+    await assertSucceeds(updateDoc(doc(db, `${F}/sadEvents/${ID}`), { removedAt: serverTimestamp(), removedBy: 'mom' }));
+    await assertSucceeds(setDoc(doc(db, `${F}/hearts/heart-noreason-01`), newEvent('mom', 'arbel', { note: null })));
+    await assertSucceeds(updateDoc(doc(db, `${F}/hearts/heart-noreason-01`), { note: null, noteUpdatedAt: serverTimestamp() }));
   });
 });
 

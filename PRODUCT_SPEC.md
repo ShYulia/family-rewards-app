@@ -31,8 +31,8 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 
 | Device | User | Access |
 |---|---|---|
-| Mother's Android phone | Parent | Full administration |
-| Father's Android phone | Parent | Full administration |
+| Mother's Android phone | Parent · **Super Admin** | Full administration, plus managing Dad's to-do list (§9.1, D88) |
+| Father's Android phone | Parent | Full administration; his own to-do list (§9.1) |
 | Arbel's Android tablet | Child | Read-only, own data only |
 | Naomi's Android tablet | Child | Read-only, own data only |
 
@@ -41,6 +41,7 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 - ✅ Both children have the same features and permissions.
 - ✅ Children cannot change anything: no hearts, no balances, no task confirmations, no records.
 - ✅ Permissions are enforced by the backend (Firestore security rules and server logic), not just by hiding buttons.
+- ✅ **Super Admin** (Mom) is a parent with one extra permission: managing the other parent's to-do list (§9.1). It has nothing to do with the children.
 
 ---
 
@@ -80,7 +81,12 @@ These are **examples for parents only**. They aren't app categories, achievement
 
 ### 3.2 Recording sad-face events 😢 — ✅ Implemented
 
-- A parent records 😢 with **a single tap**, optionally adding a note. It stays a single tap with the weekly consequence system (§3.4).
+- A parent taps **"תזכורת"** and enters a **required reason** ("סיבת התזכורת") in the sheet that opens, then confirms (D87, 8 Dec 2026).
+  Four quick picks fill the field and can still be edited: **זרקה חפצים · דיברה בצורה לא מכבדת · הרביצה לאחותה · לא הקשיבה לאחר מספר בקשות**.
+  The button stays disabled until there is real text; empty or spaces-only reasons are also refused by the security rules.
+- The reason is stored with the reminder and shown in a box **"סיבת התזכורת"** in the parents' history. It can be edited, never emptied.
+  **Older reminders without a reason** stay valid and show "לא נרשמה סיבה (תזכורת ישנה)"; a reason can be added to them.
+- Counting, putting it right, removal, the fresh start and the tablet-free day are unchanged (§3.4–3.6). A heart's note and the note when putting it right stay optional.
 - 😢 **never subtracts hearts or money.**
 - 😢 records **and their reasons** are **visible to parents only**. The child sees only her own weekly count and her tablet-free day (§3.5, D83).
   Children can never read them, nor the weekly counts and consequences; this is enforced by security rules.
@@ -182,7 +188,7 @@ If a parent removes an incorrectly recorded 😢 and the threshold of three is *
 
 **Simplicity**
 
-- Recording stays one tap, with an optional note.
+- Recording stays one tap plus a required reason (D87, §3.2).
 - Counting, the weekly reset, the "consequence due" record, the banner and cancellation after a correction are automatic.
 - The only parent steps are selecting the tablet-free date and marking it Completed.
 
@@ -397,7 +403,7 @@ Goal: as few taps as possible.
 | Element | Status |
 |---|---|
 | Both children's heart progress | ✅ |
-| ❤️ and 😢 buttons (one tap each) | ✅ |
+| ❤️ button (one tap) and "תזכורת" button (tap, then a required reason with quick picks, D87) | ✅ |
 | Undo and Add-note bar after a tap | ✅ |
 | "Last heart: who, when" per child | ✅ |
 | Pending family rewards banner | ✅ (list only; scheduling 🔜 Phase 3) |
@@ -414,8 +420,41 @@ Goal: as few taps as possible.
 | Each child's 😢 count for the current week (parents only) | ✅ (§3.4) |
 | In-app "consequence due" banner on both parent phones | ✅ (§3.4) |
 | Pending consequences: select the tablet-free date, mark Completed | ✅ (§3.4) |
+| Parents' to-do list: "המשימות שלי" on Dad's home screen, "המשימות של אבא" on Mom's | ✅ (§9.1) |
 
 The parent interface may be simpler and more practical than the children's.
+
+### 9.1 Parents' to-do list — ✅ Implemented (8 December 2026, D88–D90) · not deployed yet
+
+A simple shared to-do list for the parents. **Completely separate from the children**: no allowance, hearts, gardens, reminders, rewards,
+and nothing on the tablets.
+
+**What a task is (D89)**
+- A **title** (required, up to 80 characters), an optional **description**, and an optional **date and time** (today or the next 13 days; Israel time).
+- **No repeats, no resets.** A task stays open until someone marks it done.
+- **Overdue** tasks stay open, are highlighted with "באיחור", and are **never removed automatically**.
+- Done tasks move to a separate collapsible **"הושלמו (N)"** history with who marked them and when; they can be reopened.
+- Order: dated tasks by time (overdue first), then undated tasks, newest first.
+
+**Who can do what (D88, enforced by the security rules)**
+
+| Action | Mom (Super Admin) | Dad | Children |
+|---|---|---|---|
+| See Dad's tasks and their status | ✅ | ✅ | ❌ |
+| Create a task for Dad | ✅ | ✅ (for himself) | ❌ |
+| Edit or delete a task Mom created | ✅ | ❌ | ❌ |
+| Edit or delete a task Dad created for himself | ✅ | ✅ | ❌ |
+| Mark done / undo | ✅ | ✅ | ❌ |
+
+Mom keeps every other parent permission, and so does Dad.
+
+**Push notification (D89, D90)**
+- A dated task sends **one notification to Dad's phone 30 minutes before**, e.g. "תזכורת: בעוד 30 דקות — לאסוף את הילדות".
+- It arrives with the app closed. It is **cancelled** when the task is done or deleted and **moves** when the time changes.
+- A task saved less than 30 minutes before its time notifies **right away** with the real minutes left; a time already past notifies nothing.
+- **Undated tasks never notify.** Only the assignee's (Dad's) phones receive it.
+- Reliability first (the family's choice): a notification may, rarely, arrive twice, but is not lost; a duplicate replaces the first one on the phone.
+- Dad must allow notifications for the app once (Android asks on first launch after the update).
 
 ---
 
@@ -452,6 +491,7 @@ reminder count, praise for reminders they put right, and their tablet-free day (
 | Earned family choices | read (scheduling 🔜) | read | ❌ |
 | Tasks, completions, excused days | read and write (tasks: add, edit, end; never retroactive) | read | ❌ |
 | Money balance and entries | read; create entries (the server applies them) | balance and applied entries | ❌ |
+| Parents' to-do list (§9.1) | Mom: everything; Dad: read all, add/edit/delete his own, tick any | ❌ never | ❌ never |
 
 Note: siblings participate in each other's family *activities*, but they don't read each other's records in the app.
 
@@ -533,4 +573,5 @@ publishing on Google Play · behaviour subcategories or achievement categories f
 extra rewards for improved behaviour beyond the normal ❤️ · child-facing punishment dashboards or negative notifications on tablets ·
 deducting hearts or money as a consequence · recording 😢 for emotions alone · automatically blocking or controlling a child's tablet ·
 push notifications for 😢 consequences · selecting an incident date when recording 😢 · automatically blocking a second 😢 shortly after another ·
-compensatory rewards or deductions when a 😢 is corrected.
+compensatory rewards or deductions when a 😢 is corrected ·
+recurring or auto-resetting parent tasks · parent tasks for the children or linked to hearts, money or reminders · notifications for undated parent tasks.

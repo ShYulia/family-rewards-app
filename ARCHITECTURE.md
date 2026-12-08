@@ -148,11 +148,11 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | Path | Written by | Fields |
 |---|---|---|
 | `families/{fid}` | bootstrap | `createdAt` |
-| `members/{uid}` | bootstrap | `role` (`parent`/`child`), `displayName`, `childId?` |
+| `members/{uid}` | bootstrap | `role` (`parent`/`child`), `displayName`, `childId?`, `superAdmin` (true only for Mom, D88) |
 | `children/{childId}` | bootstrap | `name`, `order` (0 = Arbel, 1 = Naomi) |
 | `settings/config` | bootstrap | `heartThreshold` (20), `weeklyMaxAgorot` (2000), `timezone` (`Asia/Jerusalem`) |
 | `hearts/{uuid}` | parent app, then server | see 4.2 |
-| `sadEvents/{uuid}` | parent app, then server | same client fields as hearts, plus `resolvedAt/By`, `resolveNote` (parent, once); server fields `countedAt`, `weekId`, `consequenceId`, `clearedAt` (older docs may also have `uncountedAt`, `neverCounted`) |
+| `sadEvents/{uuid}` | parent app, then server | same client fields as hearts (but `note` = the **required reason**, D87; older docs may have none), plus `resolvedAt/By`, `resolveNote` (parent, once); server fields `countedAt`, `weekId`, `consequenceId`, `clearedAt` (older docs may also have `uncountedAt`, `neverCounted`) |
 | `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot`, `paidThrough` (last paid day, `''` if none), `updatedAt` |
 | `familyChoices/{heartId}` | **server only** | `childId`, `earnedAt`, `earnedByHeartId`, `status` (`waiting`), `activity` (null), `scheduledFor` (null), `completedAt` (null) |
 | `tasks/{taskId}` | bootstrap (default chores), then **parent app** (and the one-time migration script) | `childId`, `title`, `time` (optional label), `reminderTime` ("HH:MM" or null), `days` (0 = Sunday … 4 = Thursday), `order`, `startDate`, `endDate` (null or date), `createdBy/At`, `updatedBy/At`. A weekday change or a move to the other child ends this document and creates a new version (I33); deleting sets `endDate` to yesterday. Documents are never removed, so past days keep their chores. |
@@ -163,6 +163,8 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
 | `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `open`, `pendingActive`, `resolved`, `lastResolvedMs`, `cleared`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
 | `consequences/{sadEventId}` | server creates and auto-cancels; parents schedule, complete and cancel | `childId`, `weekId`, `dueAt`, `triggeredBy`, `reminderIds`, `resolvedCount`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledBy` (parent) / `cancelledAt`, `cancelledBecauseOf` (server, mistake) |
+| `parentTasks/{uuid}` | parent app, then server (D88–D90) | client: `assigneeUid`, `title` (1–80), `description` (≤ 500 or null), `dueAt` (timestamp or null), `done`, `doneBy`, `doneAt`, `createdBy/At`, `updatedBy/At`, `deletedAt/By` (soft delete). **Server only:** `notify {id, dueMs, sendAtMs, relay, sentAtMs, claimedAtMs, attempts, lastError}`, `notifiedAt`. Never visible to children. |
+| `devices/{fcmToken}` | parent app (own entry only) | `uid`, `token`, `platform`, `updatedAt`. Not readable by any app; the server reads it to send push notifications and deletes tokens FCM rejects. |
 
 ### 4.2 Lifecycle of a heart document
 
@@ -282,12 +284,48 @@ once make exactly two days). A new week is a new document, so the Sunday reset n
   the three marks are filled (`warningMarks()` for weeks written before D85); `resolved` and `cleared` drive the praise box and the
   fresh-start line. `sadEvents` and their reasons are never read on a tablet.
 
+### 4.6 Parents' to-do list and its push notification ✅ (D88–D90, not deployed yet)
+
+```
+ Mom's or Dad's phone                      Firebase (europe-west1)                                     Dad's phone
+ ────────────────────                      ───────────────────────                                     ───────────
+ save task (title, dueAt) ──▶ parentTasks/{id}   (rules: who may create/edit/tick, D88)
+                                   │
+                                   ▼ onParentTaskWritten (retry: true)
+                         planReminder(): send at dueAt − 30 min (or now if closer; nothing if past or undated)
+                           1. enqueue Cloud Task  id = hash(task, edit time, due time)  ── same id twice = no-op
+                           2. transaction: notify {id, dueMs, sendAtMs} if the plan is still current
+                           3. delete the previous Cloud Task (best effort)
+                                   │  … Cloud Tasks waits until sendAtMs (no polling) …
+                                   ▼ sendParentTaskReminder (onTaskDispatched)
+                           a. transaction: still open? same notify id and due time? not sent? not past due?
+                              claimed < 2 min ago → throw (Cloud Tasks retries later) · else claim it
+                           b. FCM to devices where uid == assigneeUid   ─────────────────────────────▶ "תזכורת: בעוד 30 דקות — …"
+                           c. stamp sentAtMs (+ notifiedAt); failure → release claim, throw → retry
+```
+
+**How the 2-minute claim and the retries work together (D90: a duplicate rather than a loss).**
+- Every attempt starts with a **transaction** that either *claims* the notification (`claimedAtMs = now`) or finds a reason not to send.
+  Firestore transactions serialise, so two attempts running at once can't both claim it.
+- If the claim is **younger than 2 minutes**, another attempt is probably sending right now. This attempt **fails on purpose**, and
+  Cloud Tasks retries it after its backoff (20 s, 40 s, 80 s, then every 2 minutes). By then the first attempt has either stamped
+  `sentAtMs` (the retry sees "already sent" and stops) or died.
+- If the claim is **older than 2 minutes**, the attempt that made it **can't still be running**: the function timeout is 60 s, shorter than the claim.
+  So it crashed or timed out, and this attempt takes over and sends. If the crash happened after FCM delivered but before the stamp, Dad gets it
+  twice. That is the accepted trade-off. Both copies carry the same Android `tag`, so the second **replaces** the first in the tray.
+- A temporary FCM error **releases the claim** at once and throws, so the retry doesn't wait 2 minutes.
+- Retries stop when the notification is sent, the task is done, deleted or rescheduled, the due time passes, or after 30 minutes / 15 attempts.
+- If no device is registered, the attempt records that and doesn't retry (nothing could receive it).
+
+**Limits:** Cloud Tasks can schedule at most 30 days ahead; a task further away gets a relay Cloud Task that re-plans when closer (`MAX_DELAY_MS` = 29 days).
+The phone's clock doesn't matter: all timing is on the server. Android may delay a high-priority FCM message slightly under battery saving.
+
 ## 5. Authentication ✅
 
 - **Four Firebase Auth accounts**, email + password: two parents and one per tablet.
 - `functions/scripts/bootstrap.ts` runs on a parent's computer with Google admin credentials. It:
   - creates any missing accounts and prints each generated password once,
-  - sets **custom claims** `{ familyId, role: 'parent' }` or `{ familyId, role: 'child', childId }`,
+  - sets **custom claims** `{ familyId, role: 'parent' }` (Mom also `superAdmin: true`, from `"superAdmin": true` in `family.json`) or `{ familyId, role: 'child', childId }`,
   - writes `members`, `children`, `settings/config` and empty `summaries`. It never overwrites existing balances,
   - creates the default `tasks` only for a child who has no tasks at all (afterwards parents manage chores in the app).
 - `functions/scripts/split-naomi-chore.ts` (one-time, dry run unless `--apply`) ends Naomi's old combined chore today and creates the
@@ -306,7 +344,7 @@ once make exactly two days). A new week is a new document, so the Sunday reset n
 | `children/{childId}` | read | read **own** | ❌ |
 | `summaries/{childId}` | read | read **own** | ❌ |
 | `hearts/{id}` | read; **create** (validated); **update** only note-edit or one-time removal | read **own** (`childId` = claim) | ❌ |
-| `sadEvents/{id}` | read; create; note-edit; one-time removal; one-time resolve (stamped, D85) | ❌ **never** | ❌ |
+| `sadEvents/{id}` | read; create **with a reason** (D87); note-edit (never to empty); one-time removal; one-time resolve (stamped, D85) | ❌ **never** | ❌ |
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
 | `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
@@ -316,7 +354,9 @@ once make exactly two days). A new week is a new document, so the Sunday reset n
 | `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
 | `sadWeeks/{id}` | read | read her own (D83); ❌ never write | ❌ |
 | `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, or cancel a `due`/`scheduled` day, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |
-| delete anything | ❌ | ❌ | ❌ |
+| `parentTasks/{id}` | read; **create** for yourself (Super Admin: for any parent); **edit/soft-delete** if Super Admin or your own task (`createdBy == assigneeUid == you`); only the Super Admin changes `assigneeUid`; **tick/untick** if assignee or Super Admin (stamped `doneBy`/`doneAt`); never the server fields | ❌ **never** | ❌ |
+| `devices/{token}` | create/update/delete **your own** entry (`uid` = you, ID = token); ❌ read | ❌ | ❌ |
+| delete anything | ❌ (except your own `devices` entry) | ❌ | ❌ |
 
 Date checks in the rules turn `YYYY-MM-DD` into a timestamp (`timestamp.date`) and use `dayOfWeek()`. "Paid weeks are locked" compares
 the date with `summaries/{childId}.paidThrough`; ISO date strings compare correctly as text.
@@ -326,7 +366,7 @@ Create validation for hearts and 😢:
 - Only the allowed keys are present.
 - The child exists.
 - `localDate` has the format `YYYY-MM-DD`.
-- `note` is absent, null, or at most 280 characters.
+- `note` is absent, null, or at most 280 characters for hearts; for 😢 it is **required**: a string of 1–280 characters that isn't only spaces (D87).
 - `createdAt == request.time`.
 - `createdBy == auth.uid`.
 
@@ -334,7 +374,7 @@ A second create with the same ID counts as an update and is rejected.
 
 ## 7. Cloud Functions ✅
 
-Four `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
+Six `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
 transaction and uses server markers, so it is idempotent.
 
 ⚠️ **The Firestore database must be in `europe-west1`** (database ID `(default)`, Standard edition). 2nd-gen Firestore triggers must run in the
@@ -348,6 +388,8 @@ database's region; a database elsewhere makes the deploy fail (SETUP_GUIDE §7.1
 | `onMoneyEntryWritten` | `moneyEntries` | `applyMoneyEntry`: apply or reject; the wallet never goes below 0 (§4.4) |
 | `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: recalculate, credit once, lock the period (§4.4) |
 | `fridayPayouts` (scheduled) | Fridays 06:00 Israel time (Cloud Scheduler) | `runFridayPayouts`: request and apply every child's week, once (§4.4) |
+| `onParentTaskWritten` | `parentTasks` | `scheduleParentTaskReminder`: plan, move or cancel the task's notification (§4.6) |
+| `sendParentTaskReminder` (task queue) | Cloud Tasks, one task per notification | `deliverParentTaskReminder`: check, claim, send with FCM, stamp (§4.6). Retries 20 s → 2 min, 15 attempts within 30 min, 60 s timeout. |
 
 `applyHeart(db, familyId, heartId)` runs **one Firestore transaction**:
 1. Read the heart, `summaries/{childId}` and `settings/config`.
@@ -377,6 +419,7 @@ The trigger's own writes to the heart re-trigger the function, which then does n
   A purchase recorded offline can still be **rejected** later if the balance turns out to be too low.
 - ✅ Task reminders are **local scheduled notifications** on the tablet: a 28-day plan rebuilt whenever the child's app is open, so they don't need internet.
 - Weekly 😢 counts and "consequence due" records update only after the server processes a synced 😢, just like heart progress.
+- ✅ Parent tasks created, edited or ticked offline are queued too; their push notification is planned (or cancelled) once the change reaches the server.
 
 ## 9. Transactions, idempotency and duplicate protection
 
@@ -395,6 +438,10 @@ The trigger's own writes to the heart re-trigger the function, which then does n
 | 😢 counted twice / duplicate consequence | Server markers on each 😢; consequence ID = the 😢 that crossed the threshold; each day stores its three reminders; whole-week recalculation writes only differences (§4.5) |
 | Task marked twice | One `taskDone` document per child, day and task; correcting overwrites `done` |
 | Changing a paid week | Rules reject `taskDone` / `excusedDays` writes on or before `paidThrough` |
+| Parent-task notification enqueued twice | Cloud Task id derived from task, edit time and due time; "already exists" is ignored |
+| Old notification after an edit | The Cloud Task carries its `notify.id`; a different current id → it does nothing (and the old one is deleted) |
+| Two delivery attempts at once / a retried attempt | Claim in a transaction; a claim < 2 min old makes the other attempt retry later; `sentAtMs` stops any resend |
+| Attempt dies after sending | The claim expires after 2 min and a retry sends again (accepted duplicate, D90); same Android `tag` replaces the first |
 
 ## 10. Localisation and RTL
 
@@ -436,6 +483,11 @@ It doesn't depend on Hermes' `Intl` support or the device time zone. Tested for 
 | `functions/test/rules.test.ts` (Phase 1), `rules.phase2.test.ts` (Phase 2) | Vitest + `@firebase/rules-unit-testing` | Firestore emulator (Java 21+) |
 | `functions/test/hearts.test.ts` | Vitest + Admin SDK, calling `applyHeart` directly | Firestore emulator |
 | `functions/test/phase2.test.ts` | Vitest + Admin SDK, calling `applySadEvent`, `applyMoneyEntry`, `applyPayout`, `autoPayout`, `runFridayPayouts` and the chore-split migration directly | Firestore emulator |
+| `functions/test/unit/parentTaskLogic.test.ts` | Vitest: `planReminder`, `checkDelivery`, the message text | nothing |
+| `functions/test/rules.parentTasks.test.ts` | Vitest + rules testing: who may create, edit, tick, delete parent tasks; devices; the Super Admin claim | Firestore emulator |
+| `functions/test/parentTasks.test.ts` | Vitest + Admin SDK with a fake Cloud Tasks queue and fake FCM: scheduling, moving, cancelling, immediate send, relay, concurrent and retried delivery, crash → resend, invalid tokens | Firestore emulator |
+| `src/lib/parentTasks.test.ts`, `src/lib/reason.test.ts` | Jest | nothing |
+| `src/components/__tests__/*.test.tsx` | Jest + React Native Testing Library (Reanimated stubbed in `jest.setup.js`): the reason sheet and the to-do panel as Dad and as Mom | nothing |
 
 `npm test` in `functions/` builds and then runs everything under `firebase emulators:exec --only firestore --project demo-family-rewards`.
 The `demo-` prefix guarantees no real Firebase project is touched.
@@ -444,4 +496,5 @@ The `demo-` prefix guarantees no real Firebase project is touched.
 
 Expected **≈ $0 a month**. Family-scale usage is a tiny fraction of the free quotas for Firestore reads and writes, Functions invocations and Auth.
 The Friday job uses one Cloud Scheduler job (3 jobs per billing account are free).
+Parent-task notifications use **Cloud Tasks** (the first 1 million operations a month are free; a family uses a few hundred) and **FCM** (free). Nothing runs between notifications.
 The Blaze (pay-as-you-go) plan is required for Cloud Functions, so set a budget alert. EAS Build's free tier is enough for occasional APK builds.

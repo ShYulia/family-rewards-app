@@ -1,14 +1,26 @@
 import { initializeApp } from 'firebase-admin/app';
+import { getFunctions } from 'firebase-admin/functions';
+import { getMessaging } from 'firebase-admin/messaging';
 import { getFirestore } from 'firebase-admin/firestore';
 import { logger } from 'firebase-functions';
 import { setGlobalOptions } from 'firebase-functions/v2';
 import { onDocumentWritten } from 'firebase-functions/v2/firestore';
 import { onSchedule } from 'firebase-functions/v2/scheduler';
+import { onTaskDispatched } from 'firebase-functions/v2/tasks';
 import { applyHeart } from './applyHeart.js';
 import { applyMoneyEntry } from './applyMoneyEntry.js';
 import { applyPayout } from './applyPayout.js';
 import { applyConsequence, applySadEvent } from './applySadEvent.js';
 import { runFridayPayouts } from './fridayPayouts.js';
+import {
+  deliverParentTaskReminder,
+  PUSH_CHANNEL_ID,
+  RetryLater,
+  scheduleParentTaskReminder,
+  type PushSender,
+  type ReminderJob,
+  type ReminderQueue,
+} from './parentTaskReminders.js';
 
 initializeApp();
 
@@ -85,5 +97,95 @@ export const fridayPayouts = onSchedule(
     const results = await runFridayPayouts(getFirestore());
     const done = results.filter((r) => r.result !== 'noop' && r.result !== 'already-locked');
     logger.info('friday payouts', { processed: done.length, results: done });
+  },
+);
+
+// ---------- Parents' tasks: push reminder 30 minutes before the due time (D88–D90) ----------
+
+const REGION = 'europe-west1';
+const SEND_FUNCTION = 'sendParentTaskReminder';
+
+/** The Cloud Tasks queue that Firebase creates for `sendParentTaskReminder` on deploy. */
+const cloudTasksQueue: ReminderQueue = {
+  async enqueue(job, id, at) {
+    try {
+      await getFunctions().taskQueue<ReminderJob>(`locations/${REGION}/functions/${SEND_FUNCTION}`).enqueue(job, { id, scheduleTime: at });
+    } catch (err) {
+      // The same id means this exact notification is already planned (e.g. the trigger ran twice).
+      if ((err as { code?: string }).code !== 'functions/task-already-exists') throw err;
+    }
+  },
+  async remove(id) {
+    try {
+      await getFunctions().taskQueue(`locations/${REGION}/functions/${SEND_FUNCTION}`).delete(id);
+    } catch (err) {
+      logger.warn('could not remove a planned reminder (it will be ignored when it fires)', { id, err: String(err) });
+    }
+  },
+};
+
+const INVALID_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']);
+
+/** FCM, high priority, on the "parent-tasks" channel of the app. */
+const fcmSender: PushSender = {
+  async send(tokens, m) {
+    const res = await getMessaging().sendEachForMulticast({
+      tokens,
+      notification: { title: m.title, body: m.body },
+      data: m.data,
+      android: {
+        priority: 'high',
+        ttl: m.ttlMs,
+        collapseKey: m.tag,
+        notification: { channelId: PUSH_CHANNEL_ID, tag: m.tag, defaultSound: true },
+      },
+    });
+    const invalidTokens: string[] = [];
+    let transientFailures = 0;
+    res.responses.forEach((r, i) => {
+      if (r.success) return;
+      if (INVALID_TOKEN.has(r.error?.code ?? '')) invalidTokens.push(tokens[i]);
+      else transientFailures++;
+    });
+    return { delivered: res.successCount, invalidTokens, transientFailures };
+  },
+};
+
+/** A parent task was created, edited, done/undone or deleted → plan or cancel its notification. */
+export const onParentTaskWritten = onDocumentWritten(
+  { document: 'families/{familyId}/parentTasks/{taskId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, taskId } = event.params;
+    const result = await scheduleParentTaskReminder(getFirestore(), cloudTasksQueue, familyId, taskId);
+    if (result !== 'noop') logger.info('parent task reminder planned', { familyId, taskId, result });
+  },
+);
+
+/**
+ * One Cloud Task per planned notification. A thrown error makes Cloud Tasks retry with backoff,
+ * for up to 30 minutes (after that the due time has passed and a notification would be useless).
+ * The 60 s timeout is shorter than the 2-minute claim (LEASE_MS), so a running attempt is never overtaken.
+ */
+export const sendParentTaskReminder = onTaskDispatched<ReminderJob>(
+  {
+    retryConfig: { maxAttempts: 15, minBackoffSeconds: 20, maxBackoffSeconds: 120, maxDoublings: 3, maxRetrySeconds: 1800 },
+    rateLimits: { maxConcurrentDispatches: 5 },
+    timeoutSeconds: 60,
+  },
+  async (req) => {
+    const job = req.data;
+    if (!job || typeof job.familyId !== 'string' || typeof job.taskId !== 'string' || typeof job.notifyId !== 'string') {
+      logger.warn('ignored a malformed reminder job', { job });
+      return;
+    }
+    try {
+      const result = await deliverParentTaskReminder(getFirestore(), fcmSender, cloudTasksQueue, job);
+      logger.info('parent task reminder', { ...job, result });
+    } catch (err) {
+      if (err instanceof RetryLater) logger.info('parent task reminder will be retried', { ...job, reason: err.message });
+      else logger.error('parent task reminder failed; will be retried', { ...job, err: String(err) });
+      throw err;
+    }
   },
 );

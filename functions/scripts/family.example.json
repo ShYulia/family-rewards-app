@@ -3,7 +3,7 @@
   "heartThreshold": 20,
   "weeklyMaxIls": 20,
   "parents": [
-    { "email": "mom@example.com", "displayName": "אמא" },
+    { "email": "mom@example.com", "displayName": "אמא", "superAdmin": true },
     { "email": "dad@example.com", "displayName": "אבא" }
   ],
   "children": [

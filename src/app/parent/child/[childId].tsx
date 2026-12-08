@@ -9,6 +9,7 @@ import { TextSheet } from '@/components/TextSheet';
 import { WeekView } from '@/components/WeekView';
 import { Card, Loading, Screen, Txt } from '@/components/Ui';
 import { t } from '@/i18n';
+import { REASON_SUGGESTIONS } from '@/lib/reason';
 import {
   removeEvent,
   resolveReminder,
@@ -150,7 +151,19 @@ export default function ChildHistory() {
                       {e.kind === 'sad' ? <ReminderStatus event={e} day={e.consequenceId ? daysById.get(e.consequenceId) : undefined} who={(id) => members[id]?.displayName ?? ''} /> : null}
                     </View>
                   </View>
-                  {e.note ? <Txt style={e.removed && styles.struck}>{e.note}</Txt> : null}
+                  {e.kind === 'sad' ? (
+                    // The reason is always shown clearly for reminders (D87); older ones may have none.
+                    <View style={styles.reasonBox}>
+                      <Txt size={13} weight="medium" color={colors.textSoft}>{t('reasonLabel')}</Txt>
+                      {e.note ? (
+                        <Txt weight="medium" style={e.removed && styles.struck}>{e.note}</Txt>
+                      ) : (
+                        <Txt color={colors.textSoft}>{t('reasonMissing')}</Txt>
+                      )}
+                    </View>
+                  ) : e.note ? (
+                    <Txt style={e.removed && styles.struck}>{e.note}</Txt>
+                  ) : null}
                   {!e.removed ? (
                     <View style={styles.actions}>
                       <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
@@ -176,7 +189,10 @@ export default function ChildHistory() {
       <TextSheet
         visible={sheet?.mode === 'note'}
         title={sheet?.event.kind === 'sad' ? t('noteTitleSad') : t('noteTitleHeart', { name: child.name })}
-        placeholder={sheet?.event.kind === 'sad' ? t('notePlaceholderSad') : t('notePlaceholderHeart')}
+        placeholder={sheet?.event.kind === 'sad' ? t('reasonPlaceholder') : t('notePlaceholderHeart')}
+        label={sheet?.event.kind === 'sad' ? t('reasonLabel') : undefined}
+        required={sheet?.event.kind === 'sad'}
+        suggestions={sheet?.event.kind === 'sad' ? REASON_SUGGESTIONS : undefined}
         initialValue={sheet?.event.note ?? ''}
         onClose={() => setSheet(null)}
         onConfirm={(text) => {
@@ -285,5 +301,6 @@ const styles = StyleSheet.create({
   removed: { opacity: 0.55 },
   resolvedCard: { borderWidth: 1.5, borderColor: '#BFE3CF' },
   struck: { textDecorationLine: 'line-through' },
+  reasonBox: { gap: 2, backgroundColor: colors.sadSoft, borderRadius: radius.md, paddingVertical: 8, paddingHorizontal: 12 },
   actions: { flexDirection: 'row', gap: 20 },
 });

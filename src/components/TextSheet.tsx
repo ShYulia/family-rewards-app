@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
 import { Button, Txt } from './Ui';
@@ -12,11 +12,17 @@ interface TextSheetProps {
   confirmLabel?: string;
   confirmColor?: string;
   body?: string;
+  /** A label above the field (e.g. "סיבת התזכורת"). */
+  label?: string;
+  /** The field must contain real text (not only spaces); the confirm button stays disabled until it does. */
+  required?: boolean;
+  /** Tap-to-fill suggestions shown above the field; the text can still be edited. */
+  suggestions?: readonly string[];
   onConfirm: (value: string) => void;
   onClose: () => void;
 }
 
-/** Small bottom sheet with one text field — used for notes and removal reasons. */
+/** Small bottom sheet with one text field — used for notes, reasons and removal reasons. */
 export function TextSheet(props: TextSheetProps) {
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
@@ -33,10 +39,14 @@ function TextSheetBody({
   confirmLabel = t('save'),
   confirmColor = colors.heart,
   body,
+  label,
+  required = false,
+  suggestions,
   onConfirm,
   onClose,
 }: TextSheetProps) {
   const [value, setValue] = useState(initialValue);
+  const missing = required && value.trim().length === 0;
 
   return (
     <>
@@ -45,7 +55,28 @@ function TextSheetBody({
         <View style={styles.sheet}>
           <Txt weight="bold" size={19}>{title}</Txt>
           {body ? <Txt color={colors.textSoft}>{body}</Txt> : null}
+          {suggestions && suggestions.length > 0 ? (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
+              {suggestions.map((s) => (
+                <Pressable
+                  key={s}
+                  accessibilityRole="button"
+                  onPress={() => setValue(s)}
+                  style={({ pressed }) => [styles.chip, value === s && styles.chipActive, pressed && { opacity: 0.7 }]}
+                >
+                  <Txt size={15}>{s}</Txt>
+                </Pressable>
+              ))}
+            </ScrollView>
+          ) : null}
+          {label ? (
+            <Txt weight="medium" size={15}>
+              {label}
+              {required ? <Txt weight="bold" color={colors.sad}> *</Txt> : null}
+            </Txt>
+          ) : null}
           <TextInput
+            accessibilityLabel={label ?? title}
             value={value}
             onChangeText={setValue}
             placeholder={placeholder}
@@ -53,10 +84,11 @@ function TextSheetBody({
             maxLength={280}
             multiline
             autoFocus
-            style={styles.input}
+            style={[styles.input, missing && value.length > 0 && styles.inputInvalid]}
           />
+          {missing ? <Txt size={13} color={colors.textSoft}>{t('fieldRequired')}</Txt> : null}
           <View style={styles.row}>
-            <Button label={confirmLabel} color={confirmColor} onPress={() => onConfirm(value)} style={{ flex: 1 }} />
+            <Button label={confirmLabel} color={confirmColor} disabled={missing} onPress={() => { if (!missing) onConfirm(value); }} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
         </View>
@@ -86,5 +118,9 @@ const styles = StyleSheet.create({
     color: colors.text,
     textAlignVertical: 'top',
   },
+  inputInvalid: { borderWidth: 1.5, borderColor: colors.sad },
   row: { flexDirection: 'row', gap: 12 },
+  chips: { gap: 8 },
+  chip: { paddingVertical: 8, paddingHorizontal: 14, borderRadius: radius.pill, backgroundColor: colors.sadSoft },
+  chipActive: { borderWidth: 1.5, borderColor: colors.sad },
 });

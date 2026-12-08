@@ -3,7 +3,8 @@
 A private Android app for our family:
 - **Hearts:** parents tap ❤️ to recognise good moments. Each child sees her own heart garden on her tablet, and every 20 hearts earns the right to choose an activity for the whole family.
 - **Chores and pocket money:** household chores (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off). Each day is worth **4 ₪, split among that day's chores**, so every completed chore earns its share (up to **20 ₪ a week**); the tablet shows each chore's value, today's earnings, the week's earnings and the balance; the running weekly total is shown live, and it **moves to the balance automatically every Friday morning**. A weekly calendar shows each day. Parents add, edit, assign and delete chores and excuse holidays in the app. The tablets remind the girls at each chore's reminder time.
-- **Behaviour reminders — and putting things right:** parents add a reminder (תזכורת) with an optional short reason. **Three reminders in a week mean one tablet-free day.** Each girl sees her own calm **"תמיד אפשר לתקן 🌱"** section on her tablet ("כל יום הוא הזדמנות חדשה לבחור אחרת", three marks, "1 מתוך 3 תזכורות", her tablet-free day), without the reasons. **When she genuinely corrects her behaviour, a parent marks the reminder "תוקן 🌱":** it stops counting and her tablet says **"הצלחת לתקן! כל הכבוד על המאמץ!"**. A reminder given by mistake is removed separately. After a tablet-free day she gets a **fresh start**; a day already triggered is never cancelled automatically by a repair: parents decide. The count also restarts every Sunday. Reminders never affect hearts, the garden or money.
+- **Behaviour reminders — and putting things right:** parents add a reminder (תזכורת) with a **required reason** (quick picks such as "זרקה חפצים"; parents only). **Three reminders in a week mean one tablet-free day.** Each girl sees her own calm **"תמיד אפשר לתקן 🌱"** section on her tablet ("כל יום הוא הזדמנות חדשה לבחור אחרת", three marks, "1 מתוך 3 תזכורות", her tablet-free day), without the reasons. **When she genuinely corrects her behaviour, a parent marks the reminder "תוקן 🌱":** it stops counting and her tablet says **"הצלחת לתקן! כל הכבוד על המאמץ!"**. A reminder given by mistake is removed separately. After a tablet-free day she gets a **fresh start**; a day already triggered is never cancelled automatically by a repair: parents decide. The count also restarts every Sunday. Reminders never affect hearts, the garden or money.
+- **Parents' to-do list:** Mom (the family's **Super Admin**) gives Dad tasks, and Dad can add his own: a title, an optional description and an optional date and time. Tasks stay open until ticked, late ones are highlighted, done ones move to a history. **Dad's phone gets a push notification 30 minutes before** a dated task. Completely separate from the children.
 
 <p>
   <img src="docs/screenshots/parent-home.png" width="260" alt="Parent home" />
@@ -18,6 +19,16 @@ A private Android app for our family:
   <img src="docs/screenshots/parent-excuse-days.png" width="260" alt="Excusing several days for both girls" />
   <img src="docs/screenshots/parent-reminders.png" width="260" alt="Reminder history: resolved, given by mistake, cleared" />
 </p>
+<p>
+  <img src="docs/screenshots/reminder-reason.png" width="260" alt="Giving a reminder: required reason with quick picks" />
+  <img src="docs/screenshots/parent-reminder-reasons.png" width="260" alt="Reminder history with reasons and a legacy reminder" />
+  <img src="docs/screenshots/parent-todo-dad.png" width="260" alt="Dad's home: המשימות שלי with an overdue task" />
+</p>
+<p>
+  <img src="docs/screenshots/parent-todo-dad-history.png" width="260" alt="Dad's done tasks history" />
+  <img src="docs/screenshots/parent-todo-mom.png" width="260" alt="Mom's home: המשימות של אבא" />
+  <img src="docs/screenshots/parent-todo-editor.png" width="260" alt="Task editor with date and time" />
+</p>
 
 _The screenshots come from a temporary browser preview with sample data. The real app runs on Android only._
 
@@ -31,6 +42,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | — | **Improvements after first use (7 Dec):** 4 ₪ a day split among its chores, with live per-chore, daily and weekly earnings, automatic Friday transfer, chore management (add/edit/assign/delete), Naomi's two chores, a crawling snail in Naomi's garden | ✅ Code complete, tested locally (149 backend + 22 app tests, lint clean) · ⏳ **deploy + migration + new APK: [SETUP_GUIDE §15.1](SETUP_GUIDE.md#151-update-of-7-december-2026-daily-4--automatic-friday-transfer-chore-management-naomis-two-chores-snail)** |
 | — | **Behaviour warnings for the girls (7 Dec):** 😢 renamed to a calm "warning", a "התנהגות השבוע" section on each tablet, warning and tablet-free-day history for parents | ✅ Code complete, tested locally (149 backend + 22 app tests) · ⏳ deploy rules + indexes and a new APK ([SETUP_GUIDE §15.2](SETUP_GUIDE.md#152-behaviour-warnings-7-december-2026)) |
 | — | **Putting it right (8 Dec):** reminders (תזכורות) instead of warnings, "תמיד אפשר לתקן 🌱", parents resolve a reminder ("תוקן 🌱"; no longer counts; praise on the tablet), distinct from "given by mistake", fresh start after a tablet-free day, parents decide whether to cancel a triggered day | ✅ Code complete, tested locally (173 backend + 22 app tests, lint clean) · ⏳ deploy rules **and functions** and a new APK ([SETUP_GUIDE §15.3](SETUP_GUIDE.md#153-putting-it-right-8-december-2026)) |
+| — | **Reminder reason + parents' to-do list (8 Dec):** a required "סיבת התזכורת" with quick picks; Mom as Super Admin; Dad's "המשימות שלי" with a push notification 30 minutes before (Cloud Tasks + FCM) | ✅ Code complete, tested locally (230 backend + 43 app tests, lint clean) · ⛔ **not deployed — waits for the family's approval** ([SETUP_GUIDE §15.4](SETUP_GUIDE.md#154-reminder-reason-and-the-parents-to-do-list-8-december-2026---not-deployed-yet-deploy-only-when-you-decide-to)) |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
 > The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
@@ -40,6 +52,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 
 1. ~~Firebase setup and first APK~~ ✅ (SETUP_GUIDE Parts 5–13).
 2. **Deploy the 7 December update, split Naomi's chore, install the new APK:** SETUP_GUIDE §15.1.
+2a. **When the family approves:** deploy the reminder reason and the parents' to-do list: SETUP_GUIDE §15.4.
 3. **Real-device testing**: SETUP_GUIDE Part 14.
 4. **Phase 3**, only after the family explicitly approves Phase 2.
 
@@ -73,7 +86,7 @@ git pull
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 140 passed
+npm test                           # expect: 230 passed
 cd ..
 claude
 ```
@@ -101,13 +114,13 @@ No service-account keys are used anywhere. The setup script uses `gcloud auth ap
 ```powershell
 npm ci                         # install app dependencies (repo root)
 npx tsc --noEmit               # type check the app
-npm test                       # app unit tests (Jest) — 8
+npm test                       # app unit and component tests (Jest) — 43
 npm run lint                   # ESLint — no problems expected
 
 cd functions
 npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
-npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 140
+npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 230
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
 npm.cmd run bootstrap -- --project <id>  # create the four accounts and the first tasks (safe to re-run)
 
@@ -123,10 +136,12 @@ npx eas-cli@latest build --profile preview --platform android            # build
   - heart progress and the 20-heart reward,
   - the weekly 😢 count and consequences,
   - the wallet (never below zero),
-  - the Friday payment (recalculated on the server; the week is then locked).
+  - the Friday payment (recalculated on the server; the week is then locked),
+  - Dad's to-do notifications (Cloud Tasks wakes the server 30 minutes before; it checks the task is still open, then sends with FCM).
 - **Firestore security rules:**
   - children can only read their own data: their weekly reminder count and tablet-free days, but never the reminders themselves or their reasons;
-  - task edits can never change the past or a paid week.
+  - task edits can never change the past or a paid week;
+  - only Mom (Super Admin) can change or delete the tasks she gives Dad; a reminder can't be saved without a reason.
 - **Reminders** are local notifications that each tablet schedules for itself.
 
 Details are in [ARCHITECTURE.md](ARCHITECTURE.md).

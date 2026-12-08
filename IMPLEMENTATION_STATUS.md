@@ -1,6 +1,6 @@
 # Implementation Status
 
-_Last updated: 8 December 2026 (putting it right: reminders can be resolved, fresh start after a tablet-free day, parents decide on cancelling, D85–D86; **adds a server function: deploy rules and functions**, SETUP_GUIDE §15.3). 7 December 2026, third update (behaviour warnings for the girls, D83–D84); second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores; the dragonfly was then replaced by a snail) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
+_Last updated: 8 December 2026, second update (**reminder reason required**, D87; **parents' to-do list with Mom as Super Admin and a push notification to Dad 30 minutes before**, D88–D90; **implemented and tested, not deployed**: rules, functions and a new APK are needed, SETUP_GUIDE §15.4). First update the same day (putting it right: reminders can be resolved, fresh start after a tablet-free day, parents decide on cancelling, D85–D86; **adds a server function: deploy rules and functions**, SETUP_GUIDE §15.3). 7 December 2026, third update (behaviour warnings for the girls, D83–D84); second update (4 ₪ a day split among the chores; per-chore values and today's earnings on the tablet). First update the same day: daily 4 ₪ allowance with automatic Friday transfer, chore management, Naomi's two chores; the dragonfly was then replaced by a snail) · branch `claude/family-rewards-consultation-znixdz` · Phase 1 code `21028ff`, Phase 2 code `77ee0c0`, Phase 2 adjustments `2db807d`, EAS project link `08aff79`, Kotlin 2.4 build fix `903433f`, child garden redesign `0dbedad`, improvements after first device use (this update). **This update changes server code, adds a scheduled function and changes the security rules: deploy again (SETUP_GUIDE §15.1).**_
 
 ## Summary
 
@@ -11,6 +11,7 @@ _Last updated: 8 December 2026 (putting it right: reminders can be resolved, fre
 | **Improvements after first use** (7 Dec 2026) | **4 ₪ a day, split among its chores** (each done chore earns its share; D80–D81), live "this week" earnings shown separately from the balance, **automatic Friday 06:00 transfer** (once only), **chore management** (add, edit, assign to a child, delete — defaults included), Naomi's chore **split in two**, a crawling **snail** in Naomi's garden (D75–D82) | ✅ **Code complete and tested locally** · ⏳ **deploy, migration, new APK and device test pending** (SETUP_GUIDE §15.1) |
 | **Behaviour warnings** (7 Dec 2026) | 😢 renamed to a calm **warning** (אזהרה) with a neutral mark; a read-only **"התנהגות השבוע"** section on each tablet (three marks, "1 מתוך 3 אזהרות", the rule, her tablet-free day); warning and tablet-free-day history per child for parents. Rules opened for a child's own counts only (D83–D84) | ✅ **Code complete and tested locally** · ⏳ **deploy rules + index, new APK, device test** (SETUP_GUIDE §15.1/§15.2) |
 | **Putting it right** (8 Dec 2026) | **"תזכורת"** instead of "אזהרה"; tablet heading **"תמיד אפשר לתקן 🌱"** with "כל יום הוא הזדמנות חדשה לבחור אחרת"; parents mark a reminder **"תוקן 🌱"** (no longer counts; "הצלחת לתקן! כל הכבוד על המאמץ!" on the tablet), separate from **"ניתנה בטעות"**; distinct states in the parent history; **fresh start** after a completed day; resolving never cancels a triggered day, **parents can cancel it** (D85–D86) | ✅ **Code complete and tested locally** · ⏳ **deploy rules + functions, new APK, device test** (SETUP_GUIDE §15.3) |
+| **Reminder reason + parents' to-do list** (8 Dec 2026) | A required **"סיבת התזכורת"** with four quick picks for every new reminder, enforced by the app and the rules; legacy reminders still work (D87). **Mom = Super Admin**; a to-do list for Dad ("המשימות שלי" / "המשימות של אבא"): title, optional description and date/time, overdue highlight, done history; Dad edits only his own tasks; **push to Dad 30 minutes before** via Cloud Tasks + FCM, at-least-once (D88–D90) | ✅ **Code complete and tested locally** · ⛔ **not deployed — waiting for the family's approval** · ⏳ bootstrap re-run, deploy rules + functions, new APK, device test (SETUP_GUIDE §15.4) |
 | **Child redesign** | Two storybook gardens (Naomi: fairy garden, Arbel: sunny garden), heart-flowers that bloom once, flying butterflies, tap-to-play elements, two 20-heart celebrations. Brought forward from Phase 3 at the family's request (D72–D74) | ✅ **Code complete and tested locally** · ⏳ **real-device test pending** (SETUP_GUIDE §14.8) |
 | **3** | Family activity scheduling, Russian, remaining visual polish (icon, splash), testing and fixes | ⏳ **Not started — only after the family approves Phase 2 on real devices** (D71) |
 
@@ -100,6 +101,22 @@ _Last updated: 8 December 2026 (putting it right: reminders can be resolved, fre
       `onConsequenceWritten` (I51). Days created before this update link their reminders automatically; no migration.
 - [x] Everything else unchanged: hearts, gardens, chores, allowance, rewards, the Sunday reset, notifications (none on tablets).
 
+## Reminder reason and the parents' to-do list ✅ (8 December 2026, D87–D90) — not deployed
+
+- [x] **Reason required (D87):** "תזכורת" opens a sheet with **"סיבת התזכורת *"**, quick picks (זרקה חפצים · דיברה בצורה לא מכבדת ·
+      הרביצה לאחותה · לא הקשיבה לאחר מספר בקשות), and "לתת תזכורת" disabled until there is real text. Rules refuse a new reminder
+      without a reason and refuse emptying one. History shows a box "סיבת התזכורת" or "לא נרשמה סיבה (תזכורת ישנה)".
+      The "add note" option after a heart is unchanged; after a reminder it isn't offered (the reason was just entered).
+- [x] **Super Admin (D88):** `"superAdmin": true` on Mom in `family.json` → a custom claim (and `members.superAdmin`). At most one, never a child.
+- [x] **To-do list (D88, D89):** Dad's home "המשימות שלי" (after the banners), Mom's home "המשימות של אבא" (above chore management).
+      Counts "פתוחות: N · באיחור: N"; overdue rows pink with "באיחור"; who created it ("מאמא"); "התראה 30 דק׳ לפני" on dated rows;
+      a checkbox per row; "עריכה" only where allowed; a collapsible "הושלמו (N)" with who/when and "החזרה לפתוחות".
+      Editor: title (required), description, "בלי תאריך" / "תאריך ושעה" (today + 13 days, "HH:MM"), delete with confirmation.
+- [x] **Security (D88):** all permissions in `firestore.rules` (I54); children can't read the list; devices are write-own, read-none.
+- [x] **Notifications (D89, D90):** `onParentTaskWritten` + `sendParentTaskReminder` (Cloud Tasks), claim + retry design (I55);
+      device registration with `expo-notifications` (no new native library), removed on sign-out (I56). Channel "משימות ההורים".
+- [x] Nothing else changed: hearts, gardens, chores, allowance, rewards, the reminder counting, putting it right, the fresh start, the tablet-free day.
+
 ## Phase 2 — what the code does ✅
 
 ### Household tasks and weekly calendar
@@ -164,6 +181,14 @@ _Last updated: 8 December 2026 (putting it right: reminders can be resolved, fre
 
 | Check | Result |
 |---|---|
+| **Reminder reason + parents' to-do list (8 Dec, second update):** app TypeScript, lint (0 problems), app tests **43/43**, Android bundle (`expo export --platform android`) | ✅ |
+| — backend tests **230/230** (functions typecheck included). Rules: a reminder needs a reason (missing, empty, spaces only, not a string → refused; can't be emptied; legacy reminders can still be resolved, removed or given a reason; heart and resolve notes stay optional); parent tasks: create for self / Super Admin for any parent, Dad can't edit, move or delete Mom's task, either can tick (stamped), children can't read, no client writes server fields; devices write-own, read-none; a fake `superAdmin: 'yes'` claim gets nothing | ✅ |
+| — notification logic (unit): send at due − 30 min, immediately with the real minutes when closer, nothing when past or undated, relay beyond 29 days, ids change with edits, delivery checks (stale, closed, already sent, too late, busy claim, expired claim) | ✅ |
+| — notification pipeline on the emulator (fake Cloud Tasks and FCM): schedule, reschedule removes the old task, done/delete cancel, retried trigger enqueues once, immediate send, relay, **two deliveries at once → one send**, transient FCM failure → retry → one send, **crash after sending → resend after the 2-minute claim** (the accepted duplicate), past due → nothing, invalid tokens deleted, only the assignee's devices, children's collections untouched | ✅ |
+| — app component tests (React Native Testing Library): the reason sheet (required, quick picks, spaces refused, optional sheets unchanged); the to-do panel as Dad (overdue, history, tick, edit only his own, add with title and time → exact Israel time) and as Mom (edit all, create undated, "30 דקות לפני" text) | ✅ |
+| — mutation checks: weakening the reason check; Super Admin = any parent; assignee may manage Mom's task; anyone may tick; children may read; a device for someone else; (app) spaces accepted as a reason; edit shown on every task — **each made a test fail**; restored | ✅ |
+| — browser preview with sample data (mocks removed, `npm ci` afterwards): Dad's "המשימות שלי" with an overdue task and the done history, Mom's "המשימות של אבא", the editor with date and time, the reason sheet (empty and with a quick pick), History with reasons and a legacy reminder | ✅ |
+| — **not possible here:** a real Cloud Tasks queue, real FCM delivery, the notification on a phone (needs the deploy) | ❌ see "Not verified yet" |
 | **Putting it right (8 Dec):** app TypeScript, lint, app tests 22/22, Android bundle | ✅ |
 | — backend tests **173/173** (functions typecheck included). New `planWeek` unit tests (counting, resolve no longer counts, resolve keeps a triggered day, mistakes refill or auto-cancel, completion and parent cancel clear only their three, no "six" rule, legacy days, stability) and emulator tests (linking, Sunday reset, resolve then parent cancel, refill keeps the chosen date, completion fresh start, legacy linking, hearts/money untouched, six concurrent reminders → exactly two days); rules: resolve once, stamped, not on removed, not by a child, not on hearts; parent cancel of a due/scheduled day only, stamped; a child can't cancel | ✅ |
 | — rules mutation checks: dropping "only once" from resolve and dropping the status check from cancel each made a test fail (a second-parent resolve test was added for the first); rules restored | ✅ |
@@ -265,6 +290,9 @@ What the Phase 2 backend tests cover:
   All four `apply*` functions are tested directly; the triggers are thin wrappers around them.
 - ❌ **Triggers on the real project** haven't fired yet: nothing has been written from a device.
 - ❌ **Firebase MCP route** (SETUP_GUIDE Part 5A) is documented from the firebase-tools v15.37 source, not tried against a real project. The setup was done with the Firebase CLI instead.
+- ❌ **Dad's to-do notification end to end** (D89): the real Cloud Tasks queue, FCM delivery, the alert on a closed app, Android battery
+  behaviour, and the notification permission prompt on the parent phones. Tested only with fakes on the emulator (SETUP_GUIDE §14.9).
+- ❌ **The Super Admin claim on the real project** (needs the bootstrap re-run and sign-out/in, §15.4).
 - ❌ **Expo docs** couldn't be fetched from the container. APIs were checked against the installed package sources and types.
 
 ---
@@ -296,6 +324,12 @@ What the Phase 2 backend tests cover:
 | L31 | **New chores start tomorrow**, and weekday changes and moves too, so a chore added in the morning doesn't appear until the next day. Deleting is immediate. | By design: adding never takes away a day already earned. |
 | L32 | If the Friday job fails, last week's earnings stay pending until a retry or the 09:00 fallback; nothing is lost. | Fallback banner from 09:00. |
 | L33 | Changing `weeklyMaxAgorot` (L12) changes the day value (max ÷ 5, rounded down to whole agorot). | Fine at 20 ₪ (4 ₪ a day). |
+| L36 | Dad's notification is **at least once** (D90): if a send attempt dies after FCM accepted it, a retry 2+ minutes later sends again. | Family's choice. Android replaces the first with the second (same tag), so usually one shows. |
+| L37 | The notification needs Dad's phone to have signed in with the new app and allowed notifications. Without a registered device the server logs `no-device` and does not retry. | SETUP_GUIDE §15.4. Re-saving the task re-plans it. |
+| L38 | After the rules deploy, an **old APK can't record reminders** (no reason field). | Install the new APK the same day (§15.4). |
+| L39 | Cloud Tasks can wait at most 30 days; tasks further away use a relay (I55). FCM may be delayed a little by Android battery saving. | Fine for a family to-do list. |
+| L40 | The task editor offers today and the next 13 days. For a date further away, edit the task later. | Simple by design. |
+| L41 | Mom's phone also asks for notification permission (any parent phone registers), though only tasks assigned to her would notify her, and the app offers none. | Harmless. |
 | L18 | *(Resolved: tasks are now edited in the app, D70.)* | — |
 | L19 | The reminder uses the default notification sound, not a custom "gentle" sound file. | Could be added in Phase 3 polish. |
 | L20 | The tablet-free date can be picked from today to 6 days ahead. Completing it is offered once that date has arrived. | Simple by design (I26). |
@@ -317,7 +351,7 @@ Phase 2 counts as accepted only when the family has done this on the real device
 
 1. ☐ Every item of the **real-device test plan** in [SETUP_GUIDE.md Part 14](SETUP_GUIDE.md#part-14--real-device-test-plan-do-this-before-approving-phase-3) passes:
    hearts, sync, offline, security, tasks, excused days, task editing, money, Friday pay, sad faces and reminders.
-2. ☐ Any problem has been reported to Claude Code (exact text or a screenshot), fixed, the local tests re-run (140 backend + 22 app), and the item re-tested on the device.
+2. ☐ Any problem has been reported to Claude Code (exact text or a screenshot), fixed, the local tests re-run (230 backend + 43 app), and the item re-tested on the device.
 3. ☐ The family explicitly says "Phase 2 approved; start Phase 3."
 
 ## Next steps (in this order)
@@ -325,7 +359,8 @@ Phase 2 counts as accepted only when the family has done this on the real device
 1. ~~**Firebase setup** on the PC: SETUP_GUIDE Parts 5–10.~~ ✅ Done 28 November 2026.
 2. ~~**APK** with EAS and installation: SETUP_GUIDE Parts 11–13.~~ ✅ Done (first APK 28 November 2026).
 3. **Deploy the 7–8 December improvements:** SETUP_GUIDE §15.1 (now including the behaviour reminders, §15.2, and putting it right, §15.3) — deploy rules, indexes and functions (adds the Friday job), run the Naomi migration, build and install a new APK.
-4. **Real-device testing:** SETUP_GUIDE Part 14 and the requirements above.
+3a. **Only when the family approves the deployment:** the reminder reason and the parents' to-do list, SETUP_GUIDE §15.4 (bootstrap re-run for the Super Admin, deploy rules and functions, new APK, sign out and in).
+4. **Real-device testing:** SETUP_GUIDE Part 14 (including §14.9) and the requirements above.
 5. **Only then Phase 3**, after explicit approval. The open questions Q9–Q11 in [DECISIONS.md](DECISIONS.md#open-questions) must be answered first.
 
 ### Phase 3 scope (not started)

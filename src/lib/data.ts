@@ -13,6 +13,8 @@ import {
   type DocumentData,
   type DocumentSnapshot,
   type Query,
+  deleteDoc,
+  Timestamp as FirestoreTimestamp,
   type Timestamp,
 } from '@react-native-firebase/firestore';
 import { randomUUID } from 'expo-crypto';
@@ -30,6 +32,7 @@ import {
   type TaskSchedule,
 } from '@shared/week';
 import { israelDate } from './dates';
+import type { ParentTask } from './parentTasks';
 import { db } from './firebase';
 
 // ---------- Types ----------
@@ -87,6 +90,7 @@ export interface Member {
   uid: string;
   displayName: string;
   role: 'parent' | 'child';
+  superAdmin: boolean;
 }
 
 export const DEFAULT_HEART_THRESHOLD = 20;
@@ -219,7 +223,7 @@ export function useMembers(familyId: string): Record<string, Member> {
   const live = useLiveQuery(
     `members:${familyId}`,
     () => query(collection(db, `${familyPath(familyId)}/members`)),
-    (s) => ({ uid: s.id, displayName: s.data()?.displayName ?? '', role: s.data()?.role }) as Member,
+    (s) => ({ uid: s.id, displayName: s.data()?.displayName ?? '', role: s.data()?.role, superAdmin: s.data()?.superAdmin === true }) as Member,
   );
   return Object.fromEntries(live.data.map((m) => [m.uid, m]));
 }
@@ -267,13 +271,14 @@ export function newEventId(): string {
  * Records a heart or sad event. Resolves as soon as the write is queued locally, so it works
  * offline; the server applies it when the device reconnects.
  */
-export function recordEvent(familyId: string, kind: EventKind, childId: string, createdBy: string, id = newEventId()) {
+/** `note`: optional for a heart; a reminder's reason is required (D87) and must already be checked with `cleanReason`. */
+export function recordEvent(familyId: string, kind: EventKind, childId: string, createdBy: string, note: string | null = null, id = newEventId()) {
   const ref = doc(db, `${familyPath(familyId)}/${collectionFor[kind]}/${id}`);
   // Not awaited on purpose: with offline persistence the promise only resolves once the server
   // has the write, but the record already shows on screen from the local cache.
   setDoc(ref, {
     childId,
-    note: null,
+    note,
     localDate: israelDate(),
     createdAt: serverTimestamp(),
     createdBy,
@@ -283,6 +288,8 @@ export function recordEvent(familyId: string, kind: EventKind, childId: string, 
 
 export function setEventNote(familyId: string, kind: EventKind, id: string, note: string) {
   const trimmed = note.trim().slice(0, 280);
+  // A reminder's reason can be changed but never emptied (D87); the rules refuse it too.
+  if (kind === 'sad' && !trimmed) return;
   updateDoc(doc(db, `${familyPath(familyId)}/${collectionFor[kind]}/${id}`), {
     note: trimmed || null,
     noteUpdatedAt: serverTimestamp(),
@@ -824,4 +831,99 @@ export function useWeekEarnings(familyId: string, childId: string, paidThrough: 
   const maxAgorot = useWeeklyMaxAgorot(familyId);
   const result = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, start, end, maxAgorot });
   return { friday, start, end, result, maxAgorot, loading: tasks.loading || done.loading || excused.loading };
+}
+
+// ---------- Parents' tasks (D88, D89) — separate from everything about the children ----------
+
+function toParentTask(snap: DocumentSnapshot<DocumentData>): ParentTask {
+  const d = snap.data({ serverTimestamps: 'estimate' }) ?? {};
+  return {
+    id: snap.id,
+    assigneeUid: String(d.assigneeUid ?? ''),
+    title: String(d.title ?? ''),
+    description: typeof d.description === 'string' && d.description ? d.description : null,
+    dueAt: toDate(d.dueAt),
+    done: d.done === true,
+    doneBy: typeof d.doneBy === 'string' ? d.doneBy : null,
+    doneAt: toDate(d.doneAt),
+    createdBy: String(d.createdBy ?? ''),
+    createdAt: toDate(d.createdAt),
+    deleted: d.deletedAt != null,
+    notifiedAt: toDate(d.notifiedAt),
+    pending: snap.metadata.hasPendingWrites,
+  };
+}
+
+/** All tasks of one parent (open and done); deleted ones are hidden by `groupParentTasks`. */
+export function useParentTasks(familyId: string, assigneeUid: string | null): Live<ParentTask[]> {
+  return useLiveQuery(
+    assigneeUid ? `parentTasks:${familyId}:${assigneeUid}` : null,
+    () => query(collection(db, `${familyPath(familyId)}/parentTasks`), where('assigneeUid', '==', assigneeUid)),
+    toParentTask,
+  );
+}
+
+export interface ParentTaskFields {
+  title: string;
+  description: string;
+  dueAt: Date | null;
+}
+
+const taskFields = (f: ParentTaskFields) => ({
+  title: f.title.trim().slice(0, 80),
+  description: f.description.trim().slice(0, 500) || null,
+  dueAt: f.dueAt ? FirestoreTimestamp.fromDate(f.dueAt) : null,
+});
+
+export function createParentTask(familyId: string, assigneeUid: string, uid: string, fields: ParentTaskFields): string {
+  const id = newEventId();
+  setDoc(doc(db, `${familyPath(familyId)}/parentTasks/${id}`), {
+    assigneeUid,
+    ...taskFields(fields),
+    done: false,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('createParentTask failed', err));
+  return id;
+}
+
+export function updateParentTask(familyId: string, id: string, uid: string, fields: ParentTaskFields) {
+  updateDoc(doc(db, `${familyPath(familyId)}/parentTasks/${id}`), {
+    ...taskFields(fields),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('updateParentTask failed', err));
+}
+
+export function setParentTaskDone(familyId: string, id: string, uid: string, done: boolean) {
+  updateDoc(doc(db, `${familyPath(familyId)}/parentTasks/${id}`), {
+    done,
+    doneBy: done ? uid : null,
+    doneAt: done ? serverTimestamp() : null,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('setParentTaskDone failed', err));
+}
+
+/** Marked deleted (kept for the record); the server cancels its push reminder. */
+export function deleteParentTask(familyId: string, id: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/parentTasks/${id}`), {
+    deletedAt: serverTimestamp(),
+    deletedBy: uid,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('deleteParentTask failed', err));
+}
+
+// ---------- Push devices (D90) ----------
+
+/** Saves this phone's push address for the signed-in parent (only the server reads it). */
+export function saveDevice(familyId: string, uid: string, token: string, platform: 'android' | 'ios') {
+  return setDoc(doc(db, `${familyPath(familyId)}/devices/${token}`), { uid, token, platform, updatedAt: serverTimestamp() });
+}
+
+export function removeDevice(familyId: string, token: string) {
+  return deleteDoc(doc(db, `${familyPath(familyId)}/devices/${token}`));
 }

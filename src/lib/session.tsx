@@ -11,6 +11,8 @@ export interface Session {
   familyId: string;
   role: Role;
   childId?: string;
+  /** Mom: manages the other parent's tasks (D88). The rules check the same claim. */
+  superAdmin: boolean;
 }
 
 type SessionState =
@@ -25,7 +27,7 @@ async function readSession(user: User): Promise<SessionState> {
   // Prefer a fresh token so role changes made by the bootstrap script are picked up, but fall
   // back to the cached one so the app still opens without internet.
   const token = await getIdTokenResult(user, true).catch(() => getIdTokenResult(user, false));
-  const { familyId, role, childId } = token.claims as Record<string, unknown>;
+  const { familyId, role, childId, superAdmin } = token.claims as Record<string, unknown>;
   const valid =
     typeof familyId === 'string' &&
     (role === 'parent' || (role === 'child' && typeof childId === 'string'));
@@ -38,6 +40,7 @@ async function readSession(user: User): Promise<SessionState> {
       familyId: familyId as string,
       role: role as Role,
       childId: role === 'child' ? (childId as string) : undefined,
+      superAdmin: role === 'parent' && superAdmin === true,
     },
   };
 }
@@ -77,6 +80,8 @@ export function useSession(): Session {
   return state.session;
 }
 
-export function signOutEverywhere() {
+/** Signs out; a parent's phone first stops receiving their task reminders (D90). */
+export async function signOutEverywhere(beforeSignOut?: () => Promise<void>) {
+  await beforeSignOut?.().catch(() => undefined);
   return signOut(auth);
 }
