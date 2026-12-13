@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { addDays, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import {
@@ -281,7 +281,7 @@ function SheetBody({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 12, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>
             {task ? t('parentTaskEdit') : forSelf ? t('parentTaskNewMine') : t('parentTaskNewFor', { name: assigneeName })}

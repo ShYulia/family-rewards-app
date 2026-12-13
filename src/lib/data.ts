@@ -18,6 +18,8 @@ import {
   type Timestamp,
 } from '@react-native-firebase/firestore';
 import { randomUUID } from 'expo-crypto';
+import { Alert } from 'react-native';
+import { t } from '@/i18n';
 import { useEffect, useState } from 'react';
 import {
   addDays,
@@ -901,6 +903,14 @@ export interface OneTimeTaskFields {
   reminderTime: string | null;
 }
 
+/** A refused one-time task write is shown, not only logged, so a task never silently goes missing. */
+function oneTimeFailed(what: string) {
+  return (err: unknown) => {
+    console.warn(`${what} failed`, err);
+    Alert.alert(t('saveFailedTitle'), t('saveFailedBody', { error: String((err as Error)?.message ?? err) }));
+  };
+}
+
 const oneTimeFields = (f: OneTimeTaskFields) => ({
   title: f.title.trim().slice(0, 80),
   date: f.date,
@@ -918,7 +928,7 @@ export function createOneTimeTask(familyId: string, childId: string, uid: string
     createdAt: serverTimestamp(),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
-  }).catch((err) => console.warn('createOneTimeTask failed', err));
+  }).catch(oneTimeFailed('createOneTimeTask'));
   return id;
 }
 
@@ -927,7 +937,7 @@ export function updateOneTimeTask(familyId: string, id: string, uid: string, fie
     ...oneTimeFields(fields),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
-  }).catch((err) => console.warn('updateOneTimeTask failed', err));
+  }).catch(oneTimeFailed('updateOneTimeTask'));
 }
 
 /** Done on `day` (the day it was actually done), or not done again. */
@@ -939,7 +949,7 @@ export function setOneTimeTaskDone(familyId: string, id: string, uid: string, do
     doneDate: done ? day : null,
     updatedBy: uid,
     updatedAt: serverTimestamp(),
-  }).catch((err) => console.warn('setOneTimeTaskDone failed', err));
+  }).catch(oneTimeFailed('setOneTimeTaskDone'));
 }
 
 /** Removed by a parent, done or not (D94). Stays in history; its reminders stop. */
@@ -949,7 +959,7 @@ export function removeOneTimeTask(familyId: string, id: string, uid: string) {
     deletedBy: uid,
     updatedBy: uid,
     updatedAt: serverTimestamp(),
-  }).catch((err) => console.warn('removeOneTimeTask failed', err));
+  }).catch(oneTimeFailed('removeOneTimeTask'));
 }
 
 export function useParentTasks(familyId: string, assigneeUid: string | null): Live<ParentTask[]> {

@@ -9,13 +9,15 @@ const config: ExpoConfig = {
   name: 'Family Rewards',
   slug: 'family-rewards',
   scheme: 'familyrewards',
-  version: '0.1.0',
+  // Raise both with every APK handed to the family, so each phone shows which build it runs.
+  version: '0.2.0',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   backgroundColor: '#FFF8F3',
   android: {
     package: 'app.familyrewards.home',
+    versionCode: 2,
     googleServicesFile,
     adaptiveIcon: {
       backgroundColor: '#FDE4EC',
@@ -44,6 +46,8 @@ const config: ExpoConfig = {
     typedRoutes: true,
   },
   extra: {
+    // The exact code the APK was built from, shown on the parent home screen (EAS sets this while building).
+    buildCommit: process.env.EAS_BUILD_GIT_COMMIT_HASH?.slice(0, 7) ?? 'dev',
     eas: {
       projectId: '00481992-0f17-44de-b7b8-718d5c0144d9',
     },

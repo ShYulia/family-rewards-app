@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
 import { formatIls, parseIls } from '@/lib/money';
 import { cleanReason, MAX_TEXT } from '@/lib/reason';
@@ -50,7 +50,7 @@ function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, on
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <View style={styles.sheet}>
           <Txt weight="bold" size={19}>{childName}</Txt>
           <Tabs

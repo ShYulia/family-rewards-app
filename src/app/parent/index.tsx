@@ -1,3 +1,4 @@
+import Constants from 'expo-constants';
 import { useCallback, useState } from 'react';
 import { router } from 'expo-router';
 import { Alert, Pressable, StyleSheet, View } from 'react-native';
@@ -144,6 +145,10 @@ export default function ParentHome() {
             <Txt weight="bold" color={colors.textSoft}>‹</Txt>
           </Card>
         </Pressable>
+        {/* Which APK this phone runs, so problems can be matched to the right build. */}
+        <Txt size={12} color={colors.textSoft} style={{ textAlign: 'center' }}>
+          {t('appVersion', { version: Constants.expoConfig?.version ?? '', build: String(Constants.expoConfig?.extra?.buildCommit ?? 'dev') })}
+        </Txt>
       </Screen>
 
       {last ? (

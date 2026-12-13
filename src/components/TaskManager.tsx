@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { isTimeStr, TASK_WEEKDAYS } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import {
@@ -327,7 +327,7 @@ function TaskEditor({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <View style={styles.sheet}>
           <Txt weight="bold" size={19}>{replacing ? t('replaceTaskTitle', { title: replacing.title }) : task ? t('editTask') : t('addTask')}</Txt>
           {header}

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { addDays, isTimeStr, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import type { Child, OneTimeTask, OneTimeTaskFields } from '@/lib/data';
@@ -60,7 +60,7 @@ export function OneTimeTaskForm({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 12, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{task ? t('editOneTime') : t('addTask')}</Txt>
           {header}

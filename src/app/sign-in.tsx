@@ -37,7 +37,7 @@ export default function SignIn() {
 
   return (
     <Screen contentStyle={styles.content}>
-      <KeyboardAvoidingView style={styles.inner}>
+      <KeyboardAvoidingView behavior="padding" style={styles.inner}>
         <View style={styles.art}>
           <Flower size={44} petal={colors.mint} />
           <Heart size={84} />

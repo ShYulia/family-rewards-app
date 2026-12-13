@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
 import { Button, Txt } from './Ui';
@@ -51,7 +51,7 @@ function TextSheetBody({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap}>
+      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
         <View style={styles.sheet}>
           <Txt weight="bold" size={19}>{title}</Txt>
           {body ? <Txt color={colors.textSoft}>{body}</Txt> : null}
