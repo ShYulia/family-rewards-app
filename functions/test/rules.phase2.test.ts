@@ -248,8 +248,27 @@ describe('money entries', () => {
   it('a parent records purchases, bonuses and corrections', async () => {
     const db = as('mom');
     await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/purchase-0001`), money('purchase', 1290)));
-    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/bonus-00001`), money('bonus', 500, null)));
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/bonus-00001`), money('bonus', 500, 'עזרה בגינה')));
     await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/correct-0001`), money('correction', -200, 'נרשם פעמיים')));
+  });
+
+  it('a parent adds or deducts any amount up to 10,000 ₪ with a Hebrew description (D91)', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/manual-add-01`), money('bonus', 10000, 'מתנה מסבא וסבתא')));
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/manual-sub-01`), money('purchase', 5000, 'קניית צעצוע')));
+    await assertSucceeds(setDoc(doc(db, `${F}/moneyEntries/manual-add-02`), money('bonus', 1000000, 'מתנת בר מצווה')));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/manual-add-03`), money('bonus', 1000001, 'יותר מדי')));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/manual-sub-02`), money('purchase', 1000001, 'יותר מדי')));
+  });
+
+  it('every manual entry needs a real description, including additions (D91)', async () => {
+    const db = as('mom');
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/no-note-0001`), money('bonus', 500, null)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/no-note-0002`), money('bonus', 500, '   ')));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/no-note-0003`), money('purchase', 500, ' \n ')));
+    const { note: _omitted, ...withoutNote } = money('bonus', 500);
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/no-note-0004`), withoutNote));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/no-note-0005`), money('bonus', 500, 'א'.repeat(281))));
   });
 
   it('requires a description for purchases and corrections, and sane amounts', async () => {
@@ -258,7 +277,7 @@ describe('money entries', () => {
     await assertFails(setDoc(doc(db, `${F}/moneyEntries/purchase-0003`), money('purchase', -100)));
     await assertFails(setDoc(doc(db, `${F}/moneyEntries/purchase-0004`), money('purchase', 12.5)));
     await assertFails(setDoc(doc(db, `${F}/moneyEntries/correct-0002`), money('correction', 0, 'x')));
-    await assertFails(setDoc(doc(db, `${F}/moneyEntries/bonus-00002`), money('bonus', 200000)));
+    await assertFails(setDoc(doc(db, `${F}/moneyEntries/bonus-00002`), money('bonus', 2000000)));
   });
 
   it('parents cannot create weekly pay or set a status, and nobody edits or deletes entries', async () => {

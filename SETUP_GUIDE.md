@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 230 passed
+npm test                           # expect: 233 passed
 cd ..
 claude
 ```
@@ -151,12 +151,12 @@ This takes a few minutes. Warnings are normal. Don't run `npm audit fix --force`
 ```powershell
 cd C:\dev\family-rewards-app
 npx tsc --noEmit        # app type check — prints nothing when OK
-npm test                # app unit tests — expect 43 passed
+npm test                # app unit tests — expect 49 passed
 npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 230 passed
+npm test                # downloads the Firestore emulator the first time, then: 233 passed
 cd ..
 ```
 
@@ -164,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **230 passed**, your PC is ready for development.
+If you get **233 passed**, your PC is ready for development.
 
 ---
 
@@ -331,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 230 passed
+npm test                               # optional but recommended: 233 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -483,7 +483,7 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
    - **Home tab** → "המשימות שלי היום" ("my tasks today"): tap each chore, including a long press. Nothing changes; it still reads "בוצע! 🌟" ("done!") or "עוד לא" ("not yet").
    - **שבוע (Week) tab** → open today and a past weekday: tap each chore. Nothing changes, and there's no "excuse this day" link.
    - On a parent phone, the same chores still show the status the parent set. Then a parent taps a chore to undo it (**לא בוצע**, not done) → the tablet follows within seconds. The tablet can't tick it back.
-   - **הכסף שלי (My money) tab**: no purchase, bonus or correction buttons. The garden has no way to add a flower or heart; tapping flowers, butterflies and extras only plays animations, and the "X of 20" sign doesn't change.
+   - **הכסף שלי (My money) tab**: no "הוספת כסף" or "הורדת כסף" buttons. The garden has no way to add a flower or heart; tapping flowers, butterflies and extras only plays animations, and the "X of 20" sign doesn't change.
 9. ☐ *(Optional, deeper check)* Firebase console → Firestore → **Rules → Rules Playground**. For each check, turn **Authenticated** on, provider "custom", with token claims `{"familyId":"our-family","role":"child","childId":"naomi"}`. Every result must be **denied**:
    - a **get** of a `families/our-family/sadEvents/…` document;
    - a **get** of `families/our-family/summaries/arbel` (her sister's);
@@ -510,8 +510,9 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 21. ☐ On a tablet, there is no way to edit or tick chores (read-only).
 
 ### 14.5 Pocket money and Friday pay
-22. ☐ Money tab: bonus 10, then purchase 4 with a description → the balance goes up by 10 and down by 4 on the phone and on the tablet's **הכסף שלי** (My money).
-23. ☐ A purchase bigger than the balance → kept but marked **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change; the tablet doesn't show it.
+22. ☐ Money tab: **"+ הוספת כסף"** 100 with "מתנה מסבא וסבתא", then **"− הורדת כסף"** 50 with "קניית צעצוע" → the balance goes up by 100 and down by 50 on both phones and on the tablet's **הכסף שלי** (My money). The history shows "+100 ₪ מתנה מסבא וסבתא · הוספה" and "−50 ₪ קניית צעצוע · הורדה" on the phones and the tablet.
+22a. ☐ Try to save without a description, or with only spaces → "נא לכתוב תיאור קצר", nothing is saved. An amount above 1,000 ₪ (for example 2,500) is accepted; above 10,000 ₪ is refused.
+23. ☐ A deduction bigger than the balance → the sheet says "אין מספיק כסף ביתרה" and saves nothing. If two phones deduct at the same moment and together go below zero, the server keeps the later entry but marks it **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change, and the tablet doesn't show it.
 24. ☐ **Per-chore earnings:** each chore shows its value (Naomi with two chores: 2 ₪ each). Tick one of Naomi's chores → **immediately** on her tablet the chore turns green with "+2 ₪", "הרווחת היום: 2 ₪ מתוך 4 ₪" fills halfway with a small "+2 ₪", and "הרווחת השבוע" goes up by 2 ₪; the same on both phones. Tick the second → 4 ₪ for the day and a ✓ on that day's box. The balance ("יש לך") does **not** change during the week.
 24a. ☐ Add a third chore for one girl (it starts tomorrow): that day shows 1.34 / 1.33 / 1.33 ₪, and all three done = exactly 4 ₪.
 25. ☐ **Friday morning (after 06:00):** without pressing anything, each girl's balance went up by exactly the week's earnings shown on Thursday evening; the history shows "Weekly pay" with "X/Y משימות" and the dates; "this week" starts again at 0. Open the app a few times: it's never added twice.
@@ -584,7 +585,7 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 230 passed
+   npm test                               # expect: 233 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
@@ -616,7 +617,7 @@ parents get a warning and tablet-free-day history per child. The counting rules 
 gardens, chores or money changed.
 
 - **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 230 passed),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 233 passed),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration is needed. (Since §15.3 a functions deploy is needed as well.)
 - **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
@@ -631,7 +632,7 @@ mistake" is separate; after a tablet-free day the count starts from zero; parent
 hearts, gardens, chores or money changed. **This update adds a server function, so functions must be deployed too.**
 
 - **If you haven't done §15.1 yet:** just do §15.1. It deploys everything and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **230 passed**),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **233 passed**),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration: tablet-free days created earlier are linked to their reminders automatically the next time anything changes
   for that child that week.
@@ -650,10 +651,10 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
    cd C:\dev\family-rewards-app
    git pull
    npm ci
-   npm test                               # app: expect 43 passed
+   npm test                               # app: expect 49 passed
    cd functions
    npm ci
-   npm test                               # expect: 230 passed
+   npm test                               # expect: 233 passed
    ```
 2. **Make Mom the Super Admin.** In `functions\scripts\family.local.json` add `"superAdmin": true` to Mom's line (see `family.example.json`), then
    re-run the setup script (§10.2–10.3; it never touches balances, tasks or passwords):
@@ -680,6 +681,18 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
 - If the logs of `onParentTaskWritten` show **PERMISSION_DENIED** for Cloud Tasks: in the Google Cloud console → IAM, give the service account
   named "Default compute service account" the roles **Cloud Tasks Enqueuer** and **Service Account User**, then save the task again.
   (Usually not needed: that account normally has these permissions already.)
+
+### 15.5 Adding or deducting money by hand (13 December 2026)
+
+What changes: the money tab has **"+ הוספת כסף"** and **"− הורדת כסף"** instead of purchase / bonus / correction; every entry needs a
+description; up to 10,000 ₪ per entry (D91). The **rules and the app** change; the functions don't.
+
+- **It travels with whatever you deploy next:** §15.1 (or §15.3/§15.4) deploys these rules too, and the next APK includes the new sheet.
+- **On its own:** `git pull`, `npm ci`, `npm test` (app: expect 49 passed), then in `functions`: `npm ci`, `npm test` (expect **233 passed**),
+  `npx firebase deploy --only firestore:rules`, and build and install a new APK on the parent phones (Part 12, step 4).
+- **Do the deploy and the new APK on the same day:** the new rules refuse an addition without a description, so on the **old** app
+  a bonus with an empty reason would be refused (the app only logs it). Until the new APK is installed, always type a reason.
+- Check with §14.5 items 22–23.
 
 ---
 
@@ -710,7 +723,7 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
 | Dad gets no to-do notification | §15.4, "If Dad's notification never arrives". Undated tasks never notify. |
 | Mom has no "עריכה" on Dad's tasks / can't add for Dad | `"superAdmin": true` missing for Mom, or she hasn't signed out and in since the setup script ran (§15.4 steps 2 and 5). |
 | No weekly-pay banner | It appears from Friday for weeks with scheduled tasks that aren't paid yet. Check the child's tasks (Tasks tab). |
-| "השבוע הזה כבר שולם" ("this week was already paid") | That week is paid and locked. Use a bonus or correction in the Money tab. |
+| "השבוע הזה כבר שולם" ("this week was already paid") | That week is paid and locked. Use "+ הוספת כסף" or "− הורדת כסף" in the Money tab. |
 | Can't change a task's weekdays for today | By design, weekday changes start tomorrow so the past never changes. |
 | APK won't install over an older one | It was signed with a different key. Always build from the same Expo account and project. |
 

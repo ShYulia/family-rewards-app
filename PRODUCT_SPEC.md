@@ -351,8 +351,10 @@ the two new chores start the next day). These are only defaults: parents can cha
   - If the automatic transfer hasn't happened by **Friday 09:00** (for example, a server problem), parents see a
     "transfer now" banner as a fallback. A missed run is also caught up automatically the next Friday.
   - After the transfer, that week's chore checkmarks and excused days are **locked**.
-- Parents can record **purchases**, **bonuses** and **corrections**.
-- **The wallet balance can never become negative.** A purchase larger than the balance is rejected (kept in history, marked rejected).
+- **Parents can add or deduct any amount by hand (D91)**, independently of the allowance: **"+ הוספת כסף"** and **"− הורדת כסף"**,
+  up to 10,000 ₪ per entry, each with a **required description** in Hebrew, for example "+100 ₪ מתנה מסבא וסבתא" or "−50 ₪ קניית צעצוע".
+  Every entry appears in the history (parents and the child) as "הוספה" or "הורדה" with its description and time.
+- **The wallet balance can never become negative.** A deduction larger than the balance is refused by the app, and rejected by the server if it still arrives (kept in history, marked rejected).
 - A **complete financial history** is kept. Nothing is deleted; corrections are separate entries.
 - **Only parents** can change balances.
 - **Children see (Q6):** this week's earnings, their balance and a simple history ("Weekly pay +16 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
@@ -413,7 +415,7 @@ Goal: as few taps as possible.
 | This week's earnings per child (live, separate from the balance) | ✅ |
 | Automatic Friday transfer; "transfer now" fallback banner after 09:00 | ✅ |
 | Per-child screen with four tabs: week (calendar), money, tasks, history | ✅ |
-| Purchases, bonuses, corrections | ✅ |
+| Manual additions and deductions with a description (D91) | ✅ |
 | Excusing a day or a date range, for one child or both | ✅ |
 | Chore management: add, edit, assign/move to a child, delete (all chores, both children, one screen) | ✅ |
 | "Last 😢: who, when" hint on each child's card | ✅ (§3.4) |

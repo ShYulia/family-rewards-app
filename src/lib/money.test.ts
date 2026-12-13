@@ -25,5 +25,10 @@ describe('money formatting', () => {
     expect(parseIls('-3')).toBeNull();
     expect(parseIls('abc')).toBeNull();
     expect(parseIls('1.234')).toBeNull();
+    expect(parseIls('100')).toBe(10000);
+    expect(parseIls('2500')).toBe(250000);
+    expect(parseIls('10000')).toBe(1000000);
+    expect(parseIls('10000.01')).toBeNull();
+    expect(parseIls('25000')).toBeNull();
   });
 });

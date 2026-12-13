@@ -43,6 +43,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | — | **Behaviour warnings for the girls (7 Dec):** 😢 renamed to a calm "warning", a "התנהגות השבוע" section on each tablet, warning and tablet-free-day history for parents | ✅ Code complete, tested locally (149 backend + 22 app tests) · ⏳ deploy rules + indexes and a new APK ([SETUP_GUIDE §15.2](SETUP_GUIDE.md#152-behaviour-warnings-7-december-2026)) |
 | — | **Putting it right (8 Dec):** reminders (תזכורות) instead of warnings, "תמיד אפשר לתקן 🌱", parents resolve a reminder ("תוקן 🌱"; no longer counts; praise on the tablet), distinct from "given by mistake", fresh start after a tablet-free day, parents decide whether to cancel a triggered day | ✅ Code complete, tested locally (173 backend + 22 app tests, lint clean) · ⏳ deploy rules **and functions** and a new APK ([SETUP_GUIDE §15.3](SETUP_GUIDE.md#153-putting-it-right-8-december-2026)) |
 | — | **Reminder reason + parents' to-do list (8 Dec):** a required "סיבת התזכורת" with quick picks; Mom as Super Admin; Dad's "המשימות שלי" with a push notification 30 minutes before (Cloud Tasks + FCM) | ✅ Code complete, tested locally (230 backend + 43 app tests, lint clean) · ⛔ **not deployed — waits for the family's approval** ([SETUP_GUIDE §15.4](SETUP_GUIDE.md#154-reminder-reason-and-the-parents-to-do-list-8-december-2026---not-deployed-yet-deploy-only-when-you-decide-to)) |
+| — | **Adding or deducting money by hand (13 Dec):** "+ הוספת כסף" / "− הורדת כסף", any amount up to 10,000 ₪, a required Hebrew description, shown in the history as "הוספה" / "הורדה" (D91) | ✅ Code complete, tested locally (233 backend + 49 app tests, lint clean) · ⏳ deploy rules + new APK ([SETUP_GUIDE §15.5](SETUP_GUIDE.md#155-adding-or-deducting-money-by-hand-13-december-2026)) |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
 > The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
@@ -86,7 +87,7 @@ git pull
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 230 passed
+npm test                           # expect: 233 passed
 cd ..
 claude
 ```
@@ -120,7 +121,7 @@ npm run lint                   # ESLint — no problems expected
 cd functions
 npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
-npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 230
+npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 233
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
 npm.cmd run bootstrap -- --project <id>  # create the four accounts and the first tasks (safe to re-run)
 

@@ -7,7 +7,7 @@ import { dayAndTime } from '@/lib/format';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Coin, Flower } from './Art';
-import { MoneyEntrySheet, type MoneyKind } from './MoneyEntrySheet';
+import { MoneyEntrySheet, type MoneyDirection } from './MoneyEntrySheet';
 import { Card, Txt } from './Ui';
 import { WeekEarnings } from './WeekEarnings';
 
@@ -29,7 +29,7 @@ export function MoneyPanel({
 }) {
   const { data: summary } = useSummary(familyId, childId);
   const entries = useMoneyEntries(familyId, childId).data.filter((e) => parent || e.status === 'applied');
-  const [sheet, setSheet] = useState<MoneyKind | null>(null);
+  const [sheet, setSheet] = useState<MoneyDirection | null>(null);
   const earnings = useWeekEarnings(familyId, childId, summary.paidThrough);
 
   return (
@@ -45,9 +45,14 @@ export function MoneyPanel({
 
       {parent && uid ? (
         <View style={styles.actions}>
-          {(['purchase', 'bonus', 'correction'] as const).map((kind) => (
-            <Pressable key={kind} onPress={() => setSheet(kind)} style={({ pressed }) => [styles.action, pressed && { opacity: 0.8 }]}>
-              <Txt weight="bold">{t(kind)}</Txt>
+          {(['add', 'subtract'] as const).map((direction) => (
+            <Pressable
+              key={direction}
+              accessibilityRole="button"
+              onPress={() => setSheet(direction)}
+              style={({ pressed }) => [styles.action, direction === 'add' ? styles.actionAdd : styles.actionSubtract, pressed && { opacity: 0.8 }]}
+            >
+              <Txt weight="bold">{direction === 'add' ? t('moneyAddAction') : t('moneySubtractAction')}</Txt>
             </Pressable>
           ))}
         </View>
@@ -67,10 +72,11 @@ export function MoneyPanel({
         <MoneyEntrySheet
           visible={sheet != null}
           childName={childName}
-          initialKind={sheet ?? 'purchase'}
+          initialDirection={sheet ?? 'add'}
+          balanceAgorot={summary.moneyAgorot}
           onClose={() => setSheet(null)}
-          onSave={(kind, signedAgorot, note) => {
-            addMoneyEntry(familyId, childId, kind, signedAgorot, note, uid);
+          onSave={(direction, agorot, description) => {
+            addMoneyEntry(familyId, childId, direction === 'add' ? 'bonus' : 'purchase', agorot, description, uid);
             setSheet(null);
           }}
         />
@@ -84,10 +90,24 @@ function entryDelta(entry: MoneyEntry): number {
   return entry.type === 'purchase' ? -entry.amount : entry.amount;
 }
 
+/** Manual entries read as "הוספה" (added) or "הורדה" (deducted); older corrections keep "תיקון". */
+export function entryTypeLabel(type: MoneyEntry['type']): string {
+  switch (type) {
+    case 'weekly':
+      return t('weeklyPay');
+    case 'bonus':
+      return t('moneyAdd');
+    case 'purchase':
+      return t('moneySubtract');
+    default:
+      return t('correction');
+  }
+}
+
 function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean; large: boolean }) {
   const delta = entryDelta(entry);
   const rejected = entry.status === 'rejected';
-  const typeLabel = entry.type === 'weekly' ? t('weeklyPay') : t(entry.type);
+  const typeLabel = entryTypeLabel(entry.type);
   const title = entry.type === 'weekly' ? typeLabel : entry.note ?? typeLabel;
   // Every subtitle starts with Hebrew words so RTL alignment never depends on a leading number.
   const subtitle =
@@ -121,7 +141,9 @@ function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean
 const styles = StyleSheet.create({
   balanceCard: { flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: '#FFF8E1' },
   actions: { flexDirection: 'row', gap: 10 },
-  action: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.butter },
+  action: { flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: radius.pill, backgroundColor: colors.card, borderWidth: 2 },
+  actionAdd: { borderColor: colors.mint },
+  actionSubtract: { borderColor: colors.sadSoft },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
   struck: { textDecorationLine: 'line-through' },

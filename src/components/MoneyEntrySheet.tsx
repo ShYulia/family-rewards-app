@@ -1,22 +1,26 @@
 import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
-import { parseIls } from '@/lib/money';
+import { formatIls, parseIls } from '@/lib/money';
+import { cleanReason, MAX_TEXT } from '@/lib/reason';
 import { colors, fonts, radius } from '@/theme';
 import { Tabs } from './Tabs';
 import { Button, Txt } from './Ui';
 
-export type MoneyKind = 'purchase' | 'bonus' | 'correction';
+/** Add money to the balance, or deduct it (D91). Stored as a 'bonus' or a 'purchase' entry. */
+export type MoneyDirection = 'add' | 'subtract';
 
 interface MoneyEntrySheetProps {
   visible: boolean;
   childName: string;
-  initialKind?: MoneyKind;
-  onSave: (kind: MoneyKind, signedAgorot: number, note: string) => void;
+  initialDirection?: MoneyDirection;
+  /** The current balance in agorot: a deduction can't be larger (the server checks it too). */
+  balanceAgorot: number;
+  onSave: (direction: MoneyDirection, agorot: number, description: string) => void;
   onClose: () => void;
 }
 
-/** Parent sheet for a purchase, bonus or correction. Amount in shekels; sent in agorot. */
+/** Parent sheet to add or deduct any amount, with a required description. Amount in shekels; sent in agorot. */
 export function MoneyEntrySheet(props: MoneyEntrySheetProps) {
   return (
     <Modal visible={props.visible} transparent animationType="slide" onRequestClose={props.onClose}>
@@ -26,22 +30,22 @@ export function MoneyEntrySheet(props: MoneyEntrySheetProps) {
   );
 }
 
-function MoneyEntryForm({ childName, initialKind = 'purchase', onSave, onClose }: MoneyEntrySheetProps) {
-  const [kind, setKind] = useState<MoneyKind>(initialKind);
-  const [direction, setDirection] = useState<'add' | 'subtract'>('subtract');
+function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, onSave, onClose }: MoneyEntrySheetProps) {
+  const [direction, setDirection] = useState<MoneyDirection>(initialDirection);
   const [amount, setAmount] = useState('');
-  const [note, setNote] = useState('');
+  const [description, setDescription] = useState('');
   const [error, setError] = useState<string | null>(null);
 
-  function save() {
-    const agorot = parseIls(amount);
-    if (agorot == null) return setError(t('invalidAmount'));
-    if ((kind === 'purchase' || kind === 'correction') && !note.trim()) return setError(t('noteRequired'));
-    const signed = kind === 'correction' && direction === 'subtract' ? -agorot : agorot;
-    onSave(kind, signed, note);
-  }
+  const agorot = parseIls(amount);
+  const adding = direction === 'add';
 
-  const notePlaceholder = kind === 'purchase' ? t('purchaseNote') : kind === 'bonus' ? t('bonusNote') : t('correctionNote');
+  function save() {
+    if (agorot == null) return setError(t('invalidAmount'));
+    const text = cleanReason(description);
+    if (text == null) return setError(t('noteRequired'));
+    if (!adding && agorot > balanceAgorot) return setError(t('notEnoughBalance', { balance: formatIls(balanceAgorot) }));
+    onSave(direction, agorot, text);
+  }
 
   return (
     <>
@@ -51,28 +55,20 @@ function MoneyEntryForm({ childName, initialKind = 'purchase', onSave, onClose }
           <Txt weight="bold" size={19}>{childName}</Txt>
           <Tabs
             tabs={[
-              { key: 'purchase', label: t('purchase') },
-              { key: 'bonus', label: t('bonus') },
-              { key: 'correction', label: t('correction') },
+              { key: 'add', label: t('moneyAddAction') },
+              { key: 'subtract', label: t('moneySubtractAction') },
             ]}
-            value={kind}
-            onChange={(k) => {
-              setKind(k);
+            value={direction}
+            onChange={(d) => {
+              setDirection(d);
               setError(null);
             }}
+            accent={adding ? colors.mint : colors.sadSoft}
           />
-          {kind === 'correction' ? (
-            <Tabs
-              tabs={[
-                { key: 'subtract', label: t('moneySubtract') },
-                { key: 'add', label: t('moneyAdd') },
-              ]}
-              value={direction}
-              onChange={setDirection}
-              accent={colors.sadSoft}
-            />
-          ) : null}
+
+          <Txt weight="medium" size={15}>{t('amountLabel')}</Txt>
           <TextInput
+            accessibilityLabel={t('amountLabel')}
             value={amount}
             onChangeText={(v) => {
               setAmount(v);
@@ -83,17 +79,30 @@ function MoneyEntryForm({ childName, initialKind = 'purchase', onSave, onClose }
             keyboardType="decimal-pad"
             style={[styles.input, styles.amount]}
           />
+
+          <Txt weight="medium" size={15}>
+            {t('descriptionLabel')}
+            <Txt weight="bold" color={colors.sad}> *</Txt>
+          </Txt>
           <TextInput
-            value={note}
+            accessibilityLabel={t('descriptionLabel')}
+            value={description}
             onChangeText={(v) => {
-              setNote(v);
+              setDescription(v);
               setError(null);
             }}
-            placeholder={notePlaceholder}
+            placeholder={adding ? t('addNotePlaceholder') : t('subtractNotePlaceholder')}
             placeholderTextColor={colors.textSoft}
-            maxLength={280}
+            maxLength={MAX_TEXT}
             style={styles.input}
           />
+
+          {agorot != null ? (
+            <Txt color={colors.textSoft}>
+              {adding ? t('willAdd') : t('willSubtract')}{' '}
+              <Txt weight="bold" color={adding ? colors.success : colors.text}>{formatIls(adding ? agorot : -agorot, true)}</Txt>
+            </Txt>
+          ) : null}
           {error ? <Txt color={colors.heart}>{error}</Txt> : null}
           <View style={styles.row}>
             <Button label={t('save')} onPress={save} style={{ flex: 1 }} />
@@ -108,7 +117,7 @@ function MoneyEntryForm({ childName, initialKind = 'purchase', onSave, onClose }
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 32, gap: 14 },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 32, gap: 10 },
   input: {
     height: 54,
     borderRadius: radius.md,
@@ -119,5 +128,5 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   amount: { fontFamily: fonts.bold, fontSize: 22, writingDirection: 'ltr' },
-  row: { flexDirection: 'row', gap: 12 },
+  row: { flexDirection: 'row', gap: 12, marginTop: 4 },
 });

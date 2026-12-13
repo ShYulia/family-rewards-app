@@ -103,7 +103,7 @@ family-rewards-app/
 │   │   ├── ExcuseSheet.tsx    excuse or un-excuse a date range for one child or both
 │   │   ├── WeekView.tsx       Sunday–Saturday calendar with week navigation and day details
 │   │   ├── MoneyPanel.tsx     balance, this week's earnings, history; parent entry buttons
-│   │   ├── MoneyEntrySheet.tsx  purchase / bonus / correction form
+│   │   ├── MoneyEntrySheet.tsx  add / deduct money form (description required)
 │   │   ├── ParentBanners.tsx  consequence banner (date chips, Completed) and weekly-pay fallback banner (after Friday 09:00)
 │   │   ├── Tabs.tsx           segmented tabs
 │   │   ├── Toast.tsx          Undo / Add-note bar
@@ -242,7 +242,8 @@ These are enforced by the rules and tested.
 5. From then on, the rules reject any `taskDone` or `excusedDays` write on or before `paidThrough`. The week is locked.
 
 **Money flow** (`applyMoneyEntry`, one transaction):
-1. A parent creates an entry: a purchase (amount > 0, needs a note), a bonus (> 0) or a correction (≠ 0, needs a note).
+1. A parent creates an entry: "+ הוספת כסף" writes a `bonus`, "− הורדת כסף" a `purchase` (amount > 0, at most 1,000,000 agorot = 10,000 ₪);
+   older apps could also write a `correction` (≠ 0). **Every entry needs a non-blank note** (D91).
 2. The server computes the signed delta.
 3. If the balance would drop below 0, the entry is marked `rejected` (`insufficient`). Otherwise it is `applied` with `balanceAfter`.
 4. Entries are never edited or deleted.
@@ -350,7 +351,7 @@ The phone's clock doesn't matter: all timing is on the server. Android may delay
 | `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
 | `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, Sunday–Thursday only, a weekday the task is scheduled, not before its start date, ID must match the fields | read **own** | ❌ |
 | `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
-| `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, sane limits, note rules); never `weekly`, never a status | read **own** | ❌ |
+| `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, at most 10,000 ₪, a non-blank note required); never `weekly`, never a status | read **own** | ❌ |
 | `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
 | `sadWeeks/{id}` | read | read her own (D83); ❌ never write | ❌ |
 | `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, or cancel a `due`/`scheduled` day, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |

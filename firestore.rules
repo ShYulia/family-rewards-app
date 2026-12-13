@@ -224,18 +224,20 @@ service cloud.firestore {
     }
 
     // Purchases, bonuses and corrections in agorot (integers). 'weekly' is server-only.
+    // A manual entry from a parent (D91): 'bonus' adds money, 'purchase' deducts it ('correction'
+    // is the older signed form). Every entry needs a real description; at most 10,000 ₪ (in agorot).
     function validMoneyEntry(familyId, entryId) {
       let data = request.resource.data;
-      let hasNote = 'note' in data && data.note is string && data.note.size() > 0 && data.note.size() <= 280;
       return validId(entryId)
         && data.keys().hasOnly(['childId', 'type', 'amount', 'note', 'localDate', 'createdAt', 'createdBy'])
-        && data.keys().hasAll(['childId', 'type', 'amount', 'localDate', 'createdAt', 'createdBy'])
+        && data.keys().hasAll(['childId', 'type', 'amount', 'note', 'localDate', 'createdAt', 'createdBy'])
         && childExists(familyId, data.childId)
         && data.amount is int
+        && requiredText(data, 'note')
         && (
-          (data.type == 'purchase' && data.amount > 0 && data.amount <= 100000 && hasNote)
-          || (data.type == 'bonus' && data.amount > 0 && data.amount <= 100000 && validOptionalText(data, 'note'))
-          || (data.type == 'correction' && data.amount != 0 && data.amount >= -100000 && data.amount <= 100000 && hasNote)
+          (data.type == 'purchase' && data.amount > 0 && data.amount <= 1000000)
+          || (data.type == 'bonus' && data.amount > 0 && data.amount <= 1000000)
+          || (data.type == 'correction' && data.amount != 0 && data.amount >= -1000000 && data.amount <= 1000000)
         )
         && validLocalDate(data.localDate)
         && stamped(data, 'createdBy', 'createdAt');
