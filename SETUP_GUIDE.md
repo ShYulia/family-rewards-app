@@ -670,6 +670,7 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
    - Answer **Yes** if asked to enable the **Cloud Tasks API**. Check Firebase console → **Functions**: eight functions, including `onParentTaskWritten` and `sendParentTaskReminder`.
    - If a deploy asks about functions "with a failure policy", answer **Yes** (they retry on purpose).
 4. **Build and install the new APK** (Part 12, step 4) on **both parent phones** (and the tablets, to keep one version everywhere).
+   *A phone updated a few days later is safe (D93):* the old app can't corrupt data, but on it a 😢 without a reason or a bonus without a description is refused, so give reminders from an updated phone and always type a description.
    **Do steps 3 and 4 on the same day:** the new rules refuse a reminder without a reason, so the **old** app could no longer give reminders.
    Hearts and everything else keep working on the old app.
 5. **Sign out and in on both parent phones** (Mom's phone needs her new Super Admin permission; both phones then register for notifications).
