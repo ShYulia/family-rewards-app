@@ -137,3 +137,64 @@ describe('Mom (Super Admin): Dad’s tasks', () => {
     expect(screen.getByText(/התראה תישלח לטלפון של אבא 30 דקות לפני/)).toBeTruthy();
   });
 });
+
+describe('Mom (Super Admin): her own "המשימות שלי" (D92)', () => {
+  const momTasks = () => {
+    mockTasks.length = 0;
+    mockTasks.push(
+      task('להתקשר לגננת', { assigneeUid: 'mom', createdBy: 'mom', dueAt: new Date('2026-12-10T07:00:00Z') }),
+      task('לשלם חשבון חשמל', { assigneeUid: 'mom', createdBy: 'mom' }),
+      task('לקנות מתנה', { assigneeUid: 'mom', createdBy: 'mom', done: true, doneBy: 'mom', doneAt: new Date('2026-12-09T09:00:00Z') }),
+    );
+  };
+  const renderMine = async () => {
+    momTasks();
+    await render(
+      <ParentTasksPanel familyId="f" uid="mom" superAdmin assigneeUid="mom" heading="המשימות שלי" members={members} now={NOW} />,
+    );
+  };
+
+  it('lists her open tasks with the 30-minute reminder note, and her done history', async () => {
+    await renderMine();
+    expect(screen.getByText('המשימות שלי')).toBeTruthy();
+    expect(screen.getByText('פתוחות: 2')).toBeTruthy();
+    expect(screen.getByText(/התראה 30 דק׳ לפני/)).toBeTruthy();
+    expect(screen.queryByText(/^מאמא/)).toBeNull(); // her own tasks don't say who gave them
+    await fireEvent.press(screen.getByText(/הושלמו \(1\)/));
+    expect(screen.getByText('לקנות מתנה')).toBeTruthy();
+  });
+
+  it('adds a task for herself with a date and time; the editor says her own phone is notified', async () => {
+    await renderMine();
+    await fireEvent.press(screen.getByRole('button', { name: '+ משימה' }));
+    expect(screen.getByText('משימה חדשה שלי')).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('מה צריך לעשות'), 'לאסוף את הילדות מהחוג');
+    await fireEvent.press(screen.getByText('תאריך ושעה'));
+    expect(screen.getByText(/התראה תישלח לטלפון שלך 30 דקות לפני/)).toBeTruthy();
+    await fireEvent.changeText(screen.getByLabelText('שעה, למשל 16:00'), '17:45');
+    await fireEvent.press(screen.getByRole('button', { name: 'שמירה' }));
+    expect(mockCreate).toHaveBeenCalledWith('f', 'mom', 'mom', {
+      title: 'לאסוף את הילדות מהחוג',
+      description: '',
+      dueAt: new Date('2026-12-09T15:45:00Z'),
+    });
+  });
+
+  it('adds one without a date (no notification)', async () => {
+    await renderMine();
+    await fireEvent.press(screen.getByRole('button', { name: '+ משימה' }));
+    await fireEvent.changeText(screen.getByLabelText('מה צריך לעשות'), 'לחדש דרכון');
+    await fireEvent.press(screen.getByRole('button', { name: 'שמירה' }));
+    expect(mockCreate).toHaveBeenCalledWith('f', 'mom', 'mom', { title: 'לחדש דרכון', description: '', dueAt: null });
+  });
+
+  it('marks her task done, reopens a done one, and can edit each of them', async () => {
+    await renderMine();
+    expect(screen.getAllByRole('button', { name: 'עריכת משימה' })).toHaveLength(2);
+    await fireEvent.press(screen.getByLabelText('סימון שבוצעה: להתקשר לגננת'));
+    expect(mockSetDone).toHaveBeenCalledWith('f', 'להתקשר לגננת', 'mom', true);
+    await fireEvent.press(screen.getByText(/הושלמו \(1\)/));
+    await fireEvent.press(screen.getByText('החזרה לפתוחות'));
+    expect(mockSetDone).toHaveBeenCalledWith('f', 'לקנות מתנה', 'mom', false);
+  });
+});

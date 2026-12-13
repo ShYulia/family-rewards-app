@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 233 passed
+npm test                           # expect: 236 passed
 cd ..
 claude
 ```
@@ -151,12 +151,12 @@ This takes a few minutes. Warnings are normal. Don't run `npm audit fix --force`
 ```powershell
 cd C:\dev\family-rewards-app
 npx tsc --noEmit        # app type check — prints nothing when OK
-npm test                # app unit tests — expect 49 passed
+npm test                # app unit tests — expect 53 passed
 npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 233 passed
+npm test                # downloads the Firestore emulator the first time, then: 236 passed
 cd ..
 ```
 
@@ -164,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **233 passed**, your PC is ready for development.
+If you get **236 passed**, your PC is ready for development.
 
 ---
 
@@ -331,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 233 passed
+npm test                               # optional but recommended: 236 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -548,8 +548,8 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 41. ☐ At 20 hearts: the celebration ("וואו, {name}! הגינה … שלך פרחה!") appears **once**, then the garden starts again with buds.
 42. ☐ The screen feels calm, nothing stutters, and text is easy to read. *(Optional)* With Settings → Accessibility → **Remove animations** on, the garden is still.
 
-### 14.9 Parents' to-do list and Dad's notification (D88–D90)
-43. ☐ **Dad's phone:** the home screen shows **"המשימות שלי"** after the banners. **Mom's phone:** it shows **"המשימות של אבא"** above "ניהול משימות הבית". Tablets show nothing new.
+### 14.9 Parents' to-do list and the 30-minute notifications (D88–D90, D92)
+43. ☐ **Dad's phone:** the home screen shows **"המשימות שלי"** after the banners. **Mom's phone:** it shows **"המשימות שלי"** (her own) after the banners and **"המשימות של אבא"** above "ניהול משימות הבית". Tablets show nothing new.
 44. ☐ **Mom** adds a task for Dad **without a date** ("בלי תאריך") → it appears on both phones within seconds, marked "מאמא". No notification ever.
 45. ☐ **Mom** adds a task **dated today, 40 minutes from now** → the row says "התראה 30 דק׳ לפני". About 10 minutes later, **with the app closed** on Dad's phone, the notification "תזכורת: בעוד 30 דקות — …" arrives. Mom's phone gets nothing.
 46. ☐ A task **15 minutes from now** → Dad's notification arrives **at once**, saying about 15 minutes.
@@ -558,6 +558,8 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 49. ☐ **Dad** ticks a task → it moves to **"הושלמו (N)"** with "סומן על ידי אבא"; "החזרה לפתוחות" brings it back. Mom can tick and untick too.
 50. ☐ **Dad** adds his own task → he sees "עריכה" on it and can edit and delete it. On tasks **from Mom** he has **no** "עריכה". Mom can edit and delete both kinds.
 51. ☐ Sign out on Dad's phone, then add a dated task → no notification reaches that phone. Sign in again → new tasks notify again.
+52. ☐ **Mom's own tasks (D92):** in **her** "המשימות שלי", Mom adds a task **dated today, 40 minutes from now** → the editor says "התראה תישלח לטלפון שלך"; about 10 minutes later, **with the app closed** on her phone, "תזכורת: בעוד 30 דקות — …" arrives on **Mom's** phone, and **Dad's phone gets nothing**.
+53. ☐ Mom adds one **without a date** (no notification), edits it, ticks it → it moves to her "הושלמו (N)" with "סומן על ידי אמא"; "החזרה לפתוחות" brings it back. Dad's home screen never shows Mom's list.
 
 **Reset test data before real use** (optional): Firebase console → Firestore → `families/our-family` → delete the documents in
 `hearts`, `sadEvents`, `familyChoices`, `taskDone`, `excusedDays`, `moneyEntries`, `weeklyPayouts`, `sadWeeks`, `consequences`, `parentTasks`.
@@ -585,7 +587,7 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 233 passed
+   npm test                               # expect: 236 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
@@ -617,7 +619,7 @@ parents get a warning and tablet-free-day history per child. The counting rules 
 gardens, chores or money changed.
 
 - **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 233 passed),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 236 passed),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration is needed. (Since §15.3 a functions deploy is needed as well.)
 - **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
@@ -632,7 +634,7 @@ mistake" is separate; after a tablet-free day the count starts from zero; parent
 hearts, gardens, chores or money changed. **This update adds a server function, so functions must be deployed too.**
 
 - **If you haven't done §15.1 yet:** just do §15.1. It deploys everything and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **233 passed**),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **236 passed**),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration: tablet-free days created earlier are linked to their reminders automatically the next time anything changes
   for that child that week.
@@ -640,7 +642,7 @@ hearts, gardens, chores or money changed. **This update adds a server function, 
   would be refused (the app only logs it).
 - Check with §14.6.
 
-### 15.4 Reminder reason and the parents' to-do list (8 December 2026) — ⚠️ not deployed yet; deploy only when you decide to
+### 15.4 Reminder reason and the parents' to-do list (8 December 2026; Mom's own list 13 December) — ✅ approved by the family (13 December), ready to deploy
 
 What changes: every new **תזכורת** needs a reason (D87); a to-do list for the parents with **Mom as Super Admin** and a
 **push notification on Dad's phone 30 minutes before** a dated task (D88–D90). The rules, the functions **and** the app change.
@@ -651,10 +653,10 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
    cd C:\dev\family-rewards-app
    git pull
    npm ci
-   npm test                               # app: expect 49 passed
+   npm test                               # app: expect 53 passed
    cd functions
    npm ci
-   npm test                               # expect: 233 passed
+   npm test                               # expect: 236 passed
    ```
 2. **Make Mom the Super Admin.** In `functions\scripts\family.local.json` add `"superAdmin": true` to Mom's line (see `family.example.json`), then
    re-run the setup script (§10.2–10.3; it never touches balances, tasks or passwords):
@@ -670,8 +672,8 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
 4. **Build and install the new APK** (Part 12, step 4) on **both parent phones** (and the tablets, to keep one version everywhere).
    **Do steps 3 and 4 on the same day:** the new rules refuse a reminder without a reason, so the **old** app could no longer give reminders.
    Hearts and everything else keep working on the old app.
-5. **Sign out and in on both parent phones** (Mom's phone needs her new Super Admin permission; Dad's phone then registers for notifications).
-   Dad: **allow notifications** when asked.
+5. **Sign out and in on both parent phones** (Mom's phone needs her new Super Admin permission; both phones then register for notifications).
+   **Mom and Dad: allow notifications** when asked (Mom gets reminders for her own tasks, D92).
 6. **Check** with §14.6 item 28a and §14.9.
 
 **If Dad's notification never arrives:**
@@ -688,7 +690,7 @@ What changes: the money tab has **"+ הוספת כסף"** and **"− הורדת 
 description; up to 10,000 ₪ per entry (D91). The **rules and the app** change; the functions don't.
 
 - **It travels with whatever you deploy next:** §15.1 (or §15.3/§15.4) deploys these rules too, and the next APK includes the new sheet.
-- **On its own:** `git pull`, `npm ci`, `npm test` (app: expect 49 passed), then in `functions`: `npm ci`, `npm test` (expect **233 passed**),
+- **On its own:** `git pull`, `npm ci`, `npm test` (app: expect 53 passed), then in `functions`: `npm ci`, `npm test` (expect **236 passed**),
   `npx firebase deploy --only firestore:rules`, and build and install a new APK on the parent phones (Part 12, step 4).
 - **Do the deploy and the new APK on the same day:** the new rules refuse an addition without a description, so on the **old** app
   a bonus with an empty reason would be refused (the app only logs it). Until the new APK is installed, always type a reason.

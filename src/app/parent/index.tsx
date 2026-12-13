@@ -96,10 +96,9 @@ export default function ParentHome() {
 
         <ConsequenceBanner familyId={familyId} uid={uid} kids={children.data} />
 
-        {/* A parent's own to-do list (D88). Mom, the Super Admin, manages the other parent's below. */}
-        {!session.superAdmin ? (
-          <ParentTasksPanel familyId={familyId} uid={uid} superAdmin={false} assigneeUid={uid} heading={t('parentTasksMine')} members={members} />
-        ) : null}
+        {/* Every parent's own to-do list (D88), Mom's too (D92). Mom, the Super Admin, also manages the other parent's below. */}
+        <ParentTasksPanel familyId={familyId} uid={uid} superAdmin={session.superAdmin} assigneeUid={uid} heading={t('parentTasksMine')} members={members} />
+
         {children.data.map((child) => (
           <PayoutBanner key={child.id} familyId={familyId} uid={uid} child={child} />
         ))}

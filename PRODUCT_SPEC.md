@@ -31,7 +31,7 @@ Family Rewards is a **private Android app for one family**. The main goal is **b
 
 | Device | User | Access |
 |---|---|---|
-| Mother's Android phone | Parent · **Super Admin** | Full administration, plus managing Dad's to-do list (§9.1, D88) |
+| Mother's Android phone | Parent · **Super Admin** | Full administration, her own to-do list, plus managing Dad's to-do list (§9.1, D88, D92) |
 | Father's Android phone | Parent | Full administration; his own to-do list (§9.1) |
 | Arbel's Android tablet | Child | Read-only, own data only |
 | Naomi's Android tablet | Child | Read-only, own data only |
@@ -422,11 +422,11 @@ Goal: as few taps as possible.
 | Each child's 😢 count for the current week (parents only) | ✅ (§3.4) |
 | In-app "consequence due" banner on both parent phones | ✅ (§3.4) |
 | Pending consequences: select the tablet-free date, mark Completed | ✅ (§3.4) |
-| Parents' to-do list: "המשימות שלי" on Dad's home screen, "המשימות של אבא" on Mom's | ✅ (§9.1) |
+| Parents' to-do list: "המשימות שלי" on both parents' home screens, plus "המשימות של אבא" on Mom's | ✅ (§9.1, D92) |
 
 The parent interface may be simpler and more practical than the children's.
 
-### 9.1 Parents' to-do list — ✅ Implemented (8 December 2026, D88–D90) · not deployed yet
+### 9.1 Parents' to-do list — ✅ Implemented (8 December 2026, D88–D90; Mom's own list 13 December, D92) · approved, not deployed yet
 
 A simple shared to-do list for the parents. **Completely separate from the children**: no allowance, hearts, gardens, reminders, rewards,
 and nothing on the tablets.
@@ -447,16 +447,17 @@ and nothing on the tablets.
 | Edit or delete a task Mom created | ✅ | ❌ | ❌ |
 | Edit or delete a task Dad created for himself | ✅ | ✅ | ❌ |
 | Mark done / undo | ✅ | ✅ | ❌ |
+| **Her own tasks (D92):** create for herself, edit, delete, mark done / undo | ✅ | ❌ (can't change or tick them) | ❌ |
 
-Mom keeps every other parent permission, and so does Dad.
+Mom keeps every other parent permission, and so does Dad. **Mom's home screen shows "המשימות שלי" (her own tasks) above "המשימות של אבא"** (D92).
 
 **Push notification (D89, D90)**
-- A dated task sends **one notification to Dad's phone 30 minutes before**, e.g. "תזכורת: בעוד 30 דקות — לאסוף את הילדות".
+- A dated task sends **one notification to its assignee's phone 30 minutes before** (Dad's for his tasks, Mom's for her own), e.g. "תזכורת: בעוד 30 דקות — לאסוף את הילדות".
 - It arrives with the app closed. It is **cancelled** when the task is done or deleted and **moves** when the time changes.
 - A task saved less than 30 minutes before its time notifies **right away** with the real minutes left; a time already past notifies nothing.
-- **Undated tasks never notify.** Only the assignee's (Dad's) phones receive it.
+- **Undated tasks never notify.** Only the assignee's phones receive it.
 - Reliability first (the family's choice): a notification may, rarely, arrive twice, but is not lost; a duplicate replaces the first one on the phone.
-- Dad must allow notifications for the app once (Android asks on first launch after the update).
+- Each parent must allow notifications for the app once (Android asks on first launch after the update).
 
 ---
 

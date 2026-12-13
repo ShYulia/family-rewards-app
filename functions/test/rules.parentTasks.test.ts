@@ -201,6 +201,34 @@ describe('parents’ tasks: done / not done (Dad or Mom)', () => {
   });
 });
 
+describe('Mom’s own tasks (D92)', () => {
+  it('Mom creates a task for herself, with or without a due time', async () => {
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/parentTasks/mom-own-00001`), newTask('mom', 'mom')));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/parentTasks/mom-own-00002`), newTask('mom', 'mom', { dueAt: null })));
+  });
+
+  it('Mom edits, re-times, ticks, reopens and deletes her own task', async () => {
+    const db = as('mom');
+    await assertSucceeds(setDoc(doc(db, `${F}/parentTasks/mom-own-00003`), newTask('mom', 'mom')));
+    const ref = doc(db, `${F}/parentTasks/mom-own-00003`);
+    await assertSucceeds(updateDoc(ref, { title: 'להתקשר לגננת', dueAt: Timestamp.fromDate(new Date('2026-12-10T07:00:00Z')), ...stamp('mom') }));
+    await assertSucceeds(updateDoc(ref, { done: true, doneBy: 'mom', doneAt: serverTimestamp(), ...stamp('mom') }));
+    await assertSucceeds(updateDoc(ref, { done: false, doneBy: null, doneAt: null, ...stamp('mom') }));
+    await assertSucceeds(updateDoc(ref, { deletedAt: serverTimestamp(), deletedBy: 'mom', ...stamp('mom') }));
+  });
+
+  it('Dad cannot edit, tick, reassign or delete a task Mom made for herself', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(`${F}/parentTasks/mom-own-00004`).set({ ...newTask('mom', 'mom'), createdAt: new Date(), updatedAt: new Date() });
+    });
+    const ref = doc(as('dad'), `${F}/parentTasks/mom-own-00004`);
+    await assertFails(updateDoc(ref, { title: 'x', ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { done: true, doneBy: 'dad', doneAt: serverTimestamp(), ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { assigneeUid: 'dad', ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { deletedAt: serverTimestamp(), deletedBy: 'dad', ...stamp('dad') }));
+  });
+});
+
 describe('push devices (D90)', () => {
   const token = 'fcm:APA91b-token_1';
   const device = (uid: string, extra: Record<string, unknown> = {}) => ({ uid, token, platform: 'android', updatedAt: serverTimestamp(), ...extra });
