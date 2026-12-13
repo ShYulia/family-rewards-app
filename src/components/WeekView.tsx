@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { addDays, datesBetween, doneKey, isTaskDue, isTaskWeekday, oneTimeForDay, sundayOf, weekdayOf } from '@shared/week';
+import { addDays, datesBetween, dayChoreValues, dayValue, doneKey, isTaskDue, isTaskWeekday, oneTimeForDay, sundayOf, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
 import {
   setExcused,
@@ -18,28 +18,15 @@ import {
   type Member,
 } from '@/lib/data';
 import { israelDate, israelTime, shortDate } from '@/lib/dates';
+import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Butterfly, Flower, Heart, Sprout, WarningMark } from './Art';
+import { Icon } from './KidBadge';
 import { TaskList } from './TaskList';
 import { ExcuseSheet } from './ExcuseSheet';
 import { Card, Txt } from './Ui';
 
-/**
- * Weekly calendar (Sunday–Saturday) with week navigation and details for the selected day.
- * `parent` mode adds task toggles, excused days and warnings with their reasons; the child's calendar
- * never loads warning records (she sees only her weekly count, on the home tab).
- */
-export function WeekView({
-  familyId,
-  childId,
-  parent,
-  uid,
-  paidThrough = '',
-  members,
-  large = false,
-  child,
-  allChildren = [],
-}: {
+type WeekViewProps = {
   familyId: string;
   childId: string;
   parent: boolean;
@@ -50,7 +37,31 @@ export function WeekView({
   /** parent mode: the child shown and all children, for excusing several days / both children */
   child?: Child;
   allChildren?: Child[];
-}) {
+  /** parent mode: the girl's own colour (selected day) */
+  accent?: string;
+};
+
+/** The week tab: the calm parent version, or the child's own calendar (unchanged on the tablet). */
+export function WeekView(props: WeekViewProps) {
+  return props.parent ? <ParentWeek {...props} /> : <ChildWeek {...props} />;
+}
+
+/**
+ * Weekly calendar (Sunday–Saturday) with week navigation and details for the selected day.
+ * `parent` mode adds task toggles, excused days and warnings with their reasons; the child's calendar
+ * never loads warning records (she sees only her weekly count, on the home tab).
+ */
+function ChildWeek({
+  familyId,
+  childId,
+  parent,
+  uid,
+  paidThrough = '',
+  members,
+  large = false,
+  child,
+  allChildren = [],
+}: WeekViewProps) {
   const [excuseOpen, setExcuseOpen] = useState(false);
   const today = israelDate();
   const [weekStart, setWeekStart] = useState(sundayOf(today));
@@ -179,12 +190,12 @@ export function WeekView({
             {parent && uid && !locked && isTaskWeekday(selected) ? (
               <View style={styles.excuseRow}>
                 {tasks.some((task) => isTaskDue(task, selected)) ? (
-                  <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={8}>
+                  <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={12}>
                     <Txt weight="medium" color={colors.sad}>{excused.has(selected) ? t('unexcuseDay') : t('excuseDay')}</Txt>
                   </Pressable>
                 ) : null}
                 {child ? (
-                  <Pressable onPress={() => setExcuseOpen(true)} hitSlop={8}>
+                  <Pressable onPress={() => setExcuseOpen(true)} hitSlop={12}>
                     <Txt weight="medium" color={colors.sad}>{t('excuseRange')}</Txt>
                   </Pressable>
                 ) : null}
@@ -211,6 +222,151 @@ export function WeekView({
       </Animated.View>
 
       {parent && uid && child ? (
+        <ExcuseSheet
+          visible={excuseOpen}
+          familyId={familyId}
+          uid={uid}
+          child={child}
+          allChildren={allChildren.length ? allChildren : [child]}
+          from={selected}
+          onClose={() => setExcuseOpen(false)}
+        />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * The parent's week (details screen): a quiet row of dates (the selected one in the girl's colour,
+ * a small dot when something happened), the week's earnings in one line, then the selected day:
+ * its tasks (tick on the circle only), its earnings, and hearts / reminders only when there are any.
+ */
+function ParentWeek({ familyId, childId, uid, paidThrough = '', members, child, allChildren = [], accent = colors.text }: WeekViewProps) {
+  const [excuseOpen, setExcuseOpen] = useState(false);
+  const today = israelDate();
+  const [weekStart, setWeekStart] = useState(sundayOf(today));
+  const [selected, setSelected] = useState(today);
+  const end = addDays(weekStart, 6);
+
+  const tasks = useTasks(familyId, childId).data;
+  const oneTimeAll = useOneTimeTasks(familyId, childId).data;
+  const maxAgorot = useWeeklyMaxAgorot(familyId);
+  const done = useDoneRange(familyId, childId, weekStart, end).data;
+  const excused = useExcusedRange(familyId, childId, weekStart, end).data;
+  const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
+  const sad = useEventsRange(familyId, childId, 'sad', weekStart, end, true).data.filter((e) => !e.removed);
+  const sadCounting = sad.filter((e) => !e.resolved && !e.cleared);
+
+  function goWeek(delta: number) {
+    const next = addDays(weekStart, 7 * delta);
+    setWeekStart(next);
+    setSelected(next <= today && today <= addDays(next, 6) ? today : next);
+  }
+
+  const dayHearts = hearts.filter((h) => h.localDate === selected);
+  const daySad = sad.filter((s) => s.localDate === selected);
+  const locked = selected <= paidThrough;
+  const weekEarned = datesBetween(weekStart, end).reduce((sum, date) => {
+    const due = tasks.filter((task) => isTaskDue(task, date));
+    if (due.length === 0) return sum;
+    if (excused.has(date)) return sum + dayValue(maxAgorot);
+    const shares = dayChoreValues(due, date, maxAgorot);
+    return sum + due.reduce((s, task) => s + (done.has(doneKey(date, task.id)) ? shares[task.id] ?? 0 : 0), 0);
+  }, 0);
+
+  return (
+    <View style={{ gap: 14 }}>
+      <View style={styles.pNav}>
+        <Pressable onPress={() => goWeek(-1)} accessibilityRole="button" accessibilityLabel={t('prevWeek')} style={styles.pNavButton}>
+          <Icon name="chevronStart" size={20} color={colors.text} />
+        </Pressable>
+        <Txt weight="medium" size={16}>{`\u2066${shortDate(weekStart)}–${shortDate(end)}\u2069`}</Txt>
+        <Pressable onPress={() => goWeek(1)} accessibilityRole="button" accessibilityLabel={t('nextWeek')} style={styles.pNavButton}>
+          <Icon name="chevronEnd" size={20} color={colors.text} />
+        </Pressable>
+      </View>
+
+      <View style={styles.pWeek}>
+        {datesBetween(weekStart, end).map((date) => {
+          const wd = weekdayOf(date);
+          const due = tasks.filter((task) => isTaskDue(task, date));
+          const allDone = due.length > 0 && due.every((task) => done.has(doneKey(date, task.id)));
+          const hasHeart = hearts.some((h) => h.localDate === date);
+          const hasSad = sadCounting.some((s) => s.localDate === date);
+          const isSelected = date === selected;
+          const marks: string[] = [];
+          if (allDone || excused.has(date)) marks.push(colors.done);
+          if (hasHeart) marks.push(colors.heart);
+          if (hasSad) marks.push(colors.link);
+          return (
+            <Pressable
+              key={date}
+              onPress={() => setSelected(date)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: isSelected }}
+              accessibilityLabel={`${WEEKDAY_LONG[wd]} ${shortDate(date)}`}
+              style={styles.pDay}
+            >
+              <Txt size={13} color={colors.textSoft}>{WEEKDAY_SHORT[wd]}</Txt>
+              <View style={[styles.pNum, isSelected && { backgroundColor: accent }, date === today && !isSelected && styles.pToday]}>
+                <Txt size={15} weight={isSelected ? 'medium' : 'regular'} color={isSelected ? '#FFFFFF' : colors.text}>{String(Number(date.slice(8)))}</Txt>
+              </View>
+              <View style={styles.pMarks}>
+                {marks.map((c, i) => (
+                  <View key={i} style={[styles.pMark, { backgroundColor: c }]} />
+                ))}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Txt size={14} color={colors.textSoft}>{t('weekLine', { amount: formatIls(weekEarned), max: formatIls(maxAgorot) })}</Txt>
+
+      <Animated.View key={selected} entering={FadeIn.duration(250)} style={{ gap: 6, marginTop: 8 }}>
+        <Txt weight="medium" size={18}>{`${t('dayLabel', { weekday: WEEKDAY_LONG[weekdayOf(selected)], date: '' }).trim()}`}</Txt>
+        <TaskList
+          tasks={tasks}
+          date={selected}
+          done={done}
+          excused={excused.has(selected)}
+          editable
+          locked={locked || selected > today}
+          lockNote={locked ? t('weekLocked') : undefined}
+          maxAgorot={maxAgorot}
+          showTotal={isTaskWeekday(selected)}
+          onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
+          oneTime={oneTimeForDay(oneTimeAll, selected, today)}
+          oneTimeLocked={selected > today}
+          onToggleOneTime={(task, next) => uid && setOneTimeTaskDone(familyId, task.id, uid, next, selected)}
+        />
+
+        {dayHearts.length === 0 && daySad.length === 0 ? (
+          <Txt size={14} color={colors.textSoft}>{t('noEventsDay')}</Txt>
+        ) : (
+          <View style={{ gap: 8, marginTop: 6 }}>
+            {dayHearts.map((h) => <EventLine key={h.id} event={h} members={members} />)}
+            {daySad.map((s) => <EventLine key={s.id} event={s} members={members} />)}
+          </View>
+        )}
+
+        {uid && !locked && isTaskWeekday(selected) ? (
+          <View style={styles.excuseRow}>
+            {tasks.some((task) => isTaskDue(task, selected)) ? (
+              <Pressable onPress={() => setExcused(familyId, childId, selected, !excused.has(selected), uid)} hitSlop={12} accessibilityRole="button" style={styles.textAction}>
+                <Txt weight="medium" color={colors.link}>{excused.has(selected) ? t('unexcuseDay') : t('excuseDay')}</Txt>
+              </Pressable>
+            ) : null}
+            {child ? (
+              <Pressable onPress={() => setExcuseOpen(true)} hitSlop={12} accessibilityRole="button" style={styles.textAction}>
+                <Txt weight="medium" color={colors.link}>{t('excuseRange')}</Txt>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+      </Animated.View>
+
+      {uid && child ? (
         <ExcuseSheet
           visible={excuseOpen}
           familyId={familyId}
@@ -269,4 +425,13 @@ const styles = StyleSheet.create({
   dotDone: { backgroundColor: colors.success },
   event: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   excuseRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 20 },
+  pNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginHorizontal: -12 },
+  pNavButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  pWeek: { flexDirection: 'row' },
+  pDay: { flex: 1, alignItems: 'center', gap: 4, minHeight: 72, paddingVertical: 2 },
+  pNum: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
+  pToday: { borderWidth: 1.5, borderColor: colors.ring },
+  pMarks: { flexDirection: 'row', gap: 3, height: 6 },
+  pMark: { width: 6, height: 6, borderRadius: 3 },
+  textAction: { minHeight: 40, justifyContent: 'center' },
 });

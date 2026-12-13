@@ -3,7 +3,7 @@ export const colors = {
   background: '#FFF8F3', // warm cream
   card: '#FFFFFF',
   text: '#4A3B52', // deep plum, softer than black
-  textSoft: '#8C7C96',
+  textSoft: '#5C4F66', // secondary text: 7.6:1 on white (was #8C7C96, 3.9:1)
   line: '#F1E6EC',
 
   heart: '#F36B9A',
@@ -21,6 +21,16 @@ export const colors = {
   rose: '#F9C6D6',
 
   success: '#5DBB93',
+  done: '#2F7D5B', // done ticks and earned amounts: 5:1 on white
+
+  // Parent screens (the redesign): white, quiet, one accent per child.
+  surface: '#FFFFFF',
+  ring: '#8E7F98', // unchecked task circle: 3.7:1 on white
+  divider: '#E8E1E5',
+  link: '#5F58A0',
+  linkSoft: '#EEEDF8',
+  overdue: '#B0353F',
+  neutralSoft: '#F1ECEF',
   shadow: '#C9A3B6',
 } as const;
 
@@ -42,7 +52,7 @@ export const gardenThemes = {
   fairy: {
     background: '#FAF2FF',
     text: '#4A3B52',
-    textSoft: '#5E4B6C',
+    textSoft: '#4E3C5E',
     tab: '#F9D3E6',
     highlight: '#6A3FB8',
     soft: '#FFF4FA',
@@ -55,11 +65,12 @@ export const gardenThemes = {
     signAccent: '#6A3FB8',
     signSoft: '#5E4B6C',
     bubbleTitle: '#C23E78',
+    ring: '#9C79B8',
   },
   sunny: {
     background: '#FFF8E7',
     text: '#4A2E22',
-    textSoft: '#6B4A36',
+    textSoft: '#5C3E2C',
     tab: '#FFD54A',
     highlight: '#B8322A',
     soft: '#FFF6DA',
@@ -69,13 +80,23 @@ export const gardenThemes = {
     signBg: '#94592F',
     signBorder: '#7A4626',
     signText: '#FFF6E0',
-    signAccent: '#FFE08A',
+    signAccent: '#FFF1C2', // 5:1 on the wooden sign (was #FFE08A, 4.4:1)
     signSoft: '#F6E2C4',
     bubbleTitle: '#B8322A',
+    ring: '#A97F4B',
   },
 } as const;
 
 export type GardenTheme = (typeof gardenThemes)[keyof typeof gardenThemes];
+
+/**
+ * Each girl's identity on the parent screens, taken from her own garden: its flower, its colour for
+ * her name, its heart colour. Arbel = sunny, Naomi = fairy (see gardenKindFor).
+ */
+export const kidIdentity = {
+  sunny: { name: '#A8521C', heart: '#D93B30', heartSoft: '#FDECE6', flower: 'sunflower' },
+  fairy: { name: '#6A3FB8', heart: '#D81B60', heartSoft: '#FCE6EF', flower: 'daisy' },
+} as const;
 
 export const fonts = {
   regular: 'Rubik_400Regular',

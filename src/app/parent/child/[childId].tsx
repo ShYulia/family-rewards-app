@@ -1,13 +1,15 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { Flower, Heart, Sprout, WarningMark } from '@/components/Art';
+import { Heart, Sprout, WarningMark } from '@/components/Art';
+import { Icon, KidFlower } from '@/components/KidBadge';
 import { MoneyPanel } from '@/components/MoneyPanel';
-import { Tabs } from '@/components/Tabs';
 import { TaskManager } from '@/components/TaskManager';
 import { TextSheet } from '@/components/TextSheet';
 import { WeekView } from '@/components/WeekView';
 import { Card, Loading, Screen, Txt } from '@/components/Ui';
+import { gardenKindFor } from '@/lib/garden';
+import { formatIls } from '@/lib/money';
 import { t } from '@/i18n';
 import { REASON_SUGGESTIONS } from '@/lib/reason';
 import {
@@ -21,14 +23,16 @@ import {
   useHeartThreshold,
   useMembers,
   useSummary,
+  useWarningWeek,
   type BehaviorEvent,
   type Consequence,
   type EventKind,
 } from '@/lib/data';
 import { dayAndTime, dayLabel } from '@/lib/format';
 import { israelDate, shortDate } from '@/lib/dates';
+import { sundayOf } from '@shared/week';
 import { useSession } from '@/lib/session';
-import { accentFor, colors, radius } from '@/theme';
+import { colors, kidIdentity, radius } from '@/theme';
 
 type Sheet = { mode: 'note' | 'remove' | 'resolve'; event: BehaviorEvent } | null;
 
@@ -48,35 +52,64 @@ export default function ChildHistory() {
   const daysById = new Map(consequences.data.map((c) => [c.id, c]));
   const [sheet, setSheet] = useState<Sheet>(null);
   const [section, setSection] = useState<'week' | 'money' | 'tasks' | 'history'>('week');
+  const warnings = useWarningWeek(familyId, childId, sundayOf(israelDate())).data;
 
   const child = children.data.find((c) => c.id === childId);
   if (children.loading) return <Loading />;
   if (!child) return null;
-  const accent = accentFor(child.order);
+  const kind = gardenKindFor(child.id, child.order);
+  const identity = kidIdentity[kind];
+  const accent = { deep: identity.name };
+  const reminders = warnings.count;
 
   return (
-    <View style={{ flex: 1 }}>
-      <Screen>
-        <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back}>
-          <Txt weight="medium" color={accent.deep}>{t('back')}</Txt>
-        </Pressable>
-
-        <View style={styles.header}>
-          <Flower size={44} petal={accent.main} />
-          <Txt weight="bold" size={28}>{child.name}</Txt>
+    <View style={{ flex: 1, backgroundColor: colors.surface }}>
+      <Screen decor={false} background={colors.surface} contentStyle={styles.content}>
+        <View style={{ gap: 2 }}>
+          <View style={styles.header}>
+            <Pressable onPress={() => router.back()} accessibilityRole="button" accessibilityLabel={t('back')} style={({ pressed }) => [styles.back, pressed && { opacity: 0.6 }]}>
+              <Icon name="chevronStart" size={22} color={colors.textSoft} />
+            </Pressable>
+            <KidFlower kind={kind} size={36} />
+            <Txt weight="medium" size={28} color={identity.name} style={{ lineHeight: 36, flexShrink: 1 }}>{child.name}</Txt>
+          </View>
+          <View style={styles.stats}>
+            <Heart size={15} color={identity.heart} shine={false} />
+            <Txt size={16} weight="medium">{`\u2066${summary.heartProgress}/${threshold}\u2069`}</Txt>
+            <Txt size={16} color={colors.textSoft}>·</Txt>
+            <Txt size={16} weight="medium">{formatIls(summary.moneyAgorot)}</Txt>
+            {reminders > 0 ? (
+              <>
+                <Txt size={16} color={colors.textSoft}>·</Txt>
+                <Txt size={15} color={colors.link}>{reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })}</Txt>
+              </>
+            ) : null}
+          </View>
         </View>
 
-        <Tabs
-          tabs={[
-            { key: 'week', label: t('tabWeek') },
-            { key: 'money', label: t('tabMoney') },
-            { key: 'tasks', label: t('tabTasks') },
-            { key: 'history', label: t('tabHistory') },
-          ]}
-          value={section}
-          onChange={setSection}
-          accent={accent.soft}
-        />
+        <View style={styles.tabs} accessibilityRole="tablist">
+          {(
+            [
+              { key: 'week', label: t('tabWeek') },
+              { key: 'money', label: t('tabMoney') },
+              { key: 'tasks', label: t('tabTasks') },
+              { key: 'history', label: t('tabHistory') },
+            ] as const
+          ).map((tab) => {
+            const on = tab.key === section;
+            return (
+              <Pressable
+                key={tab.key}
+                onPress={() => setSection(tab.key)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                style={[styles.tab, on && { borderBottomColor: identity.name }]}
+              >
+                <Txt size={16} weight={on ? 'medium' : 'regular'} color={on ? identity.name : colors.textSoft}>{tab.label}</Txt>
+              </Pressable>
+            );
+          })}
+        </View>
 
         {section === 'week' ? (
           <WeekView
@@ -88,35 +121,32 @@ export default function ChildHistory() {
             members={members}
             child={child}
             allChildren={children.data}
+            accent={identity.name}
           />
         ) : null}
 
-        {section === 'money' ? <MoneyPanel familyId={familyId} childId={child.id} childName={child.name} parent uid={uid} /> : null}
+        {section === 'money' ? <MoneyPanel familyId={familyId} childId={child.id} childName={child.name} parent uid={uid} accent={identity.name} /> : null}
 
         {section === 'tasks' ? <TaskManager familyId={familyId} childId={child.id} childName={child.name} uid={uid} kids={children.data} /> : null}
 
         {section === 'history' ? (
           <>
-            <Card style={{ gap: 6 }}>
-              <View style={styles.row}>
-                <Heart size={22} />
-                <Txt weight="bold">{t('progressNow', { count: summary.heartProgress, total: threshold })}</Txt>
-              </View>
+            <View style={{ gap: 4 }}>
               <Txt color={colors.textSoft}>{t('lifetimeHearts', { count: summary.heartsLifetime })}</Txt>
               <Txt color={colors.textSoft}>{t('choicesEarnedCount', { count: summary.choicesEarned })}</Txt>
               {choices.data
                 .filter((c) => c.status === 'waiting')
                 .map((c) => (
-                  <Txt key={c.id} weight="medium" color={colors.heart}>{t('choiceWaitingFor', { name: child.name })}</Txt>
+                  <Txt key={c.id} weight="medium" color={identity.name}>{t('choiceWaitingFor', { name: child.name })}</Txt>
                 ))}
-            </Card>
+            </View>
 
-            <View style={styles.tabs}>
+            <View style={styles.kindTabs}>
               {(['heart', 'sad'] as const).map((k) => (
                 <Pressable
                   key={k}
                   onPress={() => setTab(k)}
-                  style={[styles.tab, tab === k && { backgroundColor: k === 'heart' ? colors.heartSoft : colors.sadSoft }]}
+                  style={[styles.kindTab, tab === k && { backgroundColor: k === 'heart' ? colors.heartSoft : colors.sadSoft }]}
                 >
                   <Txt weight={tab === k ? 'bold' : 'regular'}>{k === 'heart' ? t('heartsTab') : t('sadTab')}</Txt>
                 </Pressable>
@@ -132,7 +162,7 @@ export default function ChildHistory() {
               <Txt color={colors.textSoft} style={{ textAlign: 'center' }}>{t('emptyHistory')}</Txt>
             ) : (
               events.data.map((e) => (
-                <Card key={e.id} style={[styles.event, e.removed && styles.removed, e.kind === 'sad' && e.resolved && !e.removed && styles.resolvedCard]}>
+                <View key={e.id} style={[styles.event, e.removed && styles.removed]}>
                   <View style={styles.row}>
                     {e.kind === 'heart' ? (
                       <Heart size={24} color={e.removed ? colors.heartEmpty : colors.heart} />
@@ -166,20 +196,20 @@ export default function ChildHistory() {
                   ) : null}
                   {!e.removed ? (
                     <View style={styles.actions}>
-                      <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={8}>
+                      <Pressable onPress={() => setSheet({ mode: 'note', event: e })} hitSlop={12}>
                         <Txt weight="medium" color={accent.deep}>{e.kind === 'sad' ? t('editReason') : t('editNote')}</Txt>
                       </Pressable>
                       {e.kind === 'sad' && !e.resolved && !e.cleared ? (
-                        <Pressable onPress={() => setSheet({ mode: 'resolve', event: e })} hitSlop={8}>
+                        <Pressable onPress={() => setSheet({ mode: 'resolve', event: e })} hitSlop={12}>
                           <Txt weight="bold" color={REPAIR}>{t('resolveAction')}</Txt>
                         </Pressable>
                       ) : null}
-                      <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={8}>
+                      <Pressable onPress={() => setSheet({ mode: 'remove', event: e })} hitSlop={12}>
                         <Txt weight="medium" color={colors.textSoft}>{e.kind === 'sad' ? t('removeMistake') : t('remove')}</Txt>
                       </Pressable>
                     </View>
                   ) : null}
-                </Card>
+                </View>
               ))
             )}
           </>
@@ -292,14 +322,17 @@ function consequenceStatus(c: Consequence, today: string): string {
 }
 
 const styles = StyleSheet.create({
-  back: { alignSelf: 'flex-start', paddingVertical: 4 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  content: { paddingHorizontal: 20, paddingTop: 8, gap: 18 },
+  back: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center', marginStart: -12 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  tabs: { flexDirection: 'row', gap: 22, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  tab: { minHeight: 44, justifyContent: 'center', borderBottomWidth: 2, borderBottomColor: 'transparent', marginBottom: -1 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  tabs: { flexDirection: 'row', gap: 8, backgroundColor: colors.card, borderRadius: radius.pill, padding: 6 },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.pill },
-  event: { gap: 8, padding: 14 },
+  kindTabs: { flexDirection: 'row', gap: 8, backgroundColor: colors.neutralSoft, borderRadius: radius.pill, padding: 4 },
+  kindTab: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: radius.pill },
+  event: { gap: 6, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.divider },
   removed: { opacity: 0.55 },
-  resolvedCard: { borderWidth: 1.5, borderColor: '#BFE3CF' },
   struck: { textDecorationLine: 'line-through' },
   reasonBox: { gap: 2, backgroundColor: colors.sadSoft, borderRadius: radius.md, paddingVertical: 8, paddingHorizontal: 12 },
   actions: { flexDirection: 'row', gap: 20 },

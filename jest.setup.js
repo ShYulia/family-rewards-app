@@ -4,7 +4,7 @@
 jest.mock('react-native-reanimated', () => {
   const RN = require('react-native');
   const identity = (v) => v;
-  const entering = { duration: () => entering, delay: () => entering, springify: () => entering };
+  const entering = { duration: () => entering, delay: () => entering, springify: () => entering, damping: () => entering };
   const Animated = {
     View: RN.View,
     Text: RN.Text,

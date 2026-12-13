@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { isTaskWeekday, oneTimeForDay, reminderMarks, sundayOf } from '@shared/week';
+import { oneTimeForDay, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   removeOneTimeTask,
@@ -10,7 +10,6 @@ import {
   setTaskDone,
   updateOneTimeTask,
   useDoneRange,
-  useEvents,
   useExcusedRange,
   useOneTimeTasks,
   useSummary,
@@ -19,46 +18,45 @@ import {
   useWeekEarnings,
   type Child,
   type EventKind,
-  type Member,
   type OneTimeTask,
 } from '@/lib/data';
 import { israelDate } from '@/lib/dates';
-import { relativeTime } from '@/lib/format';
+import { gardenKindFor } from '@/lib/garden';
 import { formatIls } from '@/lib/money';
-import { accentFor, colors, radius } from '@/theme';
-import { Coin, Flower, Heart, WarningMark } from './Art';
-import { WarningMarks } from './Behavior';
-import { HeartBar } from './HeartGarden';
+import { colors, kidIdentity } from '@/theme';
+import { Heart } from './Art';
+import { Icon, KidFlower } from './KidBadge';
 import { OneTimeTaskForm } from './OneTimeTasks';
 import { TaskList } from './TaskList';
 import { NewTaskSheet } from './TaskManager';
-import { WeekEarnings } from './WeekEarnings';
-import { Card, Txt } from './Ui';
+import { Txt } from './Ui';
 
 /** Ignore a second tap on the same button within this window (accidental double tap). */
 const DOUBLE_TAP_MS = 1200;
 
+/**
+ * One girl on the parent home screen: her flower and name in her garden's colour, one summary line
+ * (hearts · savings, reminders only when there are any), today's tasks, and one quiet action row
+ * (task, heart, reminder). The week, money and history are one tap away on her details screen.
+ */
 export function ChildCard({
   familyId,
   child,
   threshold,
-  members,
   uid,
   onRecord,
 }: {
   familyId: string;
   child: Child;
   threshold: number;
-  members: Record<string, Member>;
   uid: string;
   onRecord: (kind: EventKind, child: Child) => void;
 }) {
-  const accent = accentFor(child.order);
+  const kind = gardenKindFor(child.id, child.order);
+  const identity = kidIdentity[kind];
   const today = israelDate();
   const { data: summary } = useSummary(familyId, child.id);
   const earnings = useWeekEarnings(familyId, child.id, summary.paidThrough);
-  const { data: recent } = useEvents(familyId, child.id, 'heart', 5);
-  const { data: recentSad } = useEvents(familyId, child.id, 'sad', 5);
   const warnings = useWarningWeek(familyId, child.id, sundayOf(today)).data;
   const tasks = useTasks(familyId, child.id).data;
   const doneToday = useDoneRange(familyId, child.id, today, today).data;
@@ -67,8 +65,6 @@ export function ChildCard({
   const oneTimeToday = oneTimeForDay(useOneTimeTasks(familyId, child.id).data, today, today);
   const [adding, setAdding] = useState(false);
   const [editingOnce, setEditingOnce] = useState<OneTimeTask | null>(null);
-  const last = recent.find((e) => !e.removed);
-  const lastSad = recentSad.find((e) => !e.removed);
   const lastTap = useRef<Record<EventKind, number>>({ heart: 0, sad: 0 });
   const [bursts, setBursts] = useState(0);
 
@@ -80,56 +76,47 @@ export function ChildCard({
     onRecord(kind, child);
   }
 
+  const reminders = warnings.count;
+  // "2/20" kept together left-to-right inside the Hebrew line.
+  const hearts = `⁦${summary.heartProgress}/${threshold}⁩`;
+
   return (
-    <Card style={[styles.card, { borderColor: accent.main }]}>
-      <Pressable onPress={() => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } })} style={styles.header}>
-        <Flower size={34} petal={accent.main} />
-        <Txt weight="bold" size={24} style={{ flex: 1 }}>{child.name}</Txt>
-        <Txt weight="medium" color={accent.deep}>{t('childDetails')}</Txt>
+    <View style={styles.section}>
+      <Pressable
+        onPress={() => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } })}
+        accessibilityRole="button"
+        accessibilityLabel={t('kidOpenDetails', { name: child.name })}
+        style={({ pressed }) => [styles.head, pressed && { opacity: 0.7 }]}
+      >
+        <KidFlower kind={kind} size={34} />
+        <Txt weight="medium" size={24} color={identity.name} style={styles.name} numberOfLines={1}>{child.name}</Txt>
+        <Icon name="chevronEnd" size={20} color={colors.textSoft} />
       </Pressable>
 
-      <View style={styles.progressRow}>
-        <Heart size={22} />
-        <Txt weight="bold" size={18}>{t('heartsProgress', { count: summary.heartProgress, total: threshold })}</Txt>
+      <View
+        style={styles.stats}
+        accessible
+        accessibilityLabel={[
+          t('heartsShortA11y', { count: summary.heartProgress, total: threshold }),
+          t('balanceShortA11y', { amount: formatIls(summary.moneyAgorot) }),
+          reminders > 0 ? (reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })) : null,
+        ]
+          .filter(Boolean)
+          .join(', ')}
+      >
+        <Heart size={15} color={identity.heart} shine={false} />
+        <Txt size={16} weight="medium">{hearts}</Txt>
+        <Txt size={16} color={colors.textSoft}>·</Txt>
+        <Txt size={16} weight="medium">{formatIls(summary.moneyAgorot)}</Txt>
+        {reminders > 0 ? (
+          <>
+            <Txt size={16} color={colors.textSoft}>·</Txt>
+            <Txt size={15} color={colors.link}>{reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })}</Txt>
+          </>
+        ) : null}
       </View>
-      <HeartBar filled={summary.heartProgress} total={threshold} />
-      <Txt size={14} color={colors.textSoft}>
-        {last
-          ? t('lastHeart', { who: members[last.createdBy]?.displayName ?? '', when: relativeTime(last.createdAt) })
-          : t('noHeartsYet')}
-      </Txt>
 
-      <View style={styles.infoRow}>
-        <View style={styles.info}>
-          <Coin size={22} />
-          <Txt color={colors.textSoft}>{t('balance')}:</Txt>
-          <Txt weight="bold">{formatIls(summary.moneyAgorot)}</Txt>
-        </View>
-        <View style={styles.info} accessible accessibilityLabel={t('sadThisWeek', { count: warnings.count })}>
-          <WarningMarks filled={reminderMarks(warnings)} size={18} />
-          <Txt weight="medium" color={colors.sad}>{t('sadThisWeek', { count: warnings.count })}</Txt>
-        </View>
-      </View>
-      <WeekEarnings earnings={earnings} compact />
-      {lastSad ? (
-        <Txt size={14} color={colors.textSoft}>
-          {t('lastSad', { who: members[lastSad.createdBy]?.displayName ?? '', when: relativeTime(lastSad.createdAt) })}
-        </Txt>
-      ) : null}
-
-      <View style={{ gap: 6 }}>
-        <View style={styles.tasksHeader}>
-          <Txt weight="bold" color={colors.textSoft} style={{ flex: 1 }}>{t('todayTasks')}</Txt>
-          <Pressable
-            onPress={() => setAdding(true)}
-            hitSlop={8}
-            accessibilityRole="button"
-            accessibilityLabel={`${t('addTask')} – ${child.name}`}
-            style={({ pressed }) => [styles.addTask, { borderColor: accent.main }, pressed && { opacity: 0.7 }]}
-          >
-            <Txt weight="bold" size={14} color={accent.deep}>{t('addTaskShort')}</Txt>
-          </Pressable>
-        </View>
+      <View style={styles.tasks}>
         <TaskList
           tasks={tasks}
           date={today}
@@ -139,12 +126,26 @@ export function ChildCard({
           locked={today <= summary.paidThrough}
           lockNote={t('weekLocked')}
           maxAgorot={earnings.maxAgorot}
-          showTotal={isTaskWeekday(today)}
           onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
           oneTime={oneTimeToday}
           onToggleOneTime={(task, next) => setOneTimeTaskDone(familyId, task.id, uid, next, today)}
           onEditOneTime={setEditingOnce}
         />
+      </View>
+
+      <View style={styles.actions}>
+        <Action label={t('actionTask')} a11y={t('actionTaskA11y', { name: child.name })} tint={colors.neutralSoft} onPress={() => setAdding(true)}>
+          <Icon name="plus" size={16} color={colors.text} />
+        </Action>
+        <Action label={t('giveHeart')} a11y={t('actionHeartA11y', { name: child.name })} tint={identity.heartSoft} onPress={() => tap('heart')}>
+          <Icon name="heart" size={16} color={identity.heart} />
+          {Array.from({ length: Math.min(bursts, 3) }, (_, i) => (
+            <FloatUpHeart key={bursts - i} color={identity.heart} />
+          ))}
+        </Action>
+        <Action label={t('recordSad')} a11y={t('actionReminderA11y', { name: child.name })} tint={colors.linkSoft} onPress={() => tap('sad')}>
+          <Icon name="reminder" size={17} color={colors.link} />
+        </Action>
       </View>
 
       <NewTaskSheet visible={adding} familyId={familyId} childId={child.id} kids={[child]} uid={uid} onClose={() => setAdding(false)} />
@@ -167,69 +168,45 @@ export function ChildCard({
           />
         ) : null}
       </Modal>
-
-      <View style={styles.buttons}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('giveHeart')} ${child.name}`}
-          onPress={() => tap('heart')}
-          style={({ pressed }) => [styles.bigButton, styles.heartButton, pressed && styles.pressed]}
-        >
-          <Heart size={40} color="#FFFFFF" shine={false} />
-          <Txt weight="bold" size={18} color="#FFFFFF">{t('giveHeart')}</Txt>
-          {Array.from({ length: Math.min(bursts, 3) }, (_, i) => (
-            <FloatUpHeart key={bursts - i} />
-          ))}
-        </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`${t('recordSad')} ${child.name}`}
-          onPress={() => tap('sad')}
-          style={({ pressed }) => [styles.bigButton, styles.sadButton, pressed && styles.pressed]}
-        >
-          <WarningMark size={32} />
-          <Txt weight="bold" size={16} color={colors.sad}>{t('recordSad')}</Txt>
-        </Pressable>
-      </View>
-    </Card>
+    </View>
   );
 }
 
-/** A small heart that rises and fades out of the button after a tap. */
-function FloatUpHeart() {
+/** One of the three equal actions: a small soft circle with the icon, and its word. 48 points tall. */
+function Action({ label, a11y, tint, onPress, children }: { label: string; a11y: string; tint: string; onPress: () => void; children: ReactNode }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
+      <View style={[styles.actionIcon, { backgroundColor: tint }]}>{children}</View>
+      <Txt weight="medium" size={15}>{label}</Txt>
+    </Pressable>
+  );
+}
+
+/** A small heart that rises and fades out of the heart action after a tap. */
+function FloatUpHeart({ color }: { color: string }) {
   const progress = useSharedValue(0);
   useEffect(() => {
     progress.value = withTiming(1, { duration: 900, easing: Easing.out(Easing.quad) });
   }, [progress]);
   const style = useAnimatedStyle(() => ({
     opacity: 1 - progress.value,
-    transform: [{ translateY: -70 * progress.value }, { scale: 0.8 + 0.6 * progress.value }],
+    transform: [{ translateY: -60 * progress.value }, { scale: 0.8 + 0.6 * progress.value }],
   }));
   return (
     <Animated.View pointerEvents="none" style={[styles.burst, style]}>
-      <Heart size={30} />
+      <Heart size={24} color={color} />
     </Animated.View>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 10, borderWidth: 2 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  info: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  buttons: { flexDirection: 'row', gap: 12, marginTop: 6 },
-  tasksHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  addTask: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1.5, backgroundColor: colors.card },
-  bigButton: {
-    height: 84,
-    borderRadius: radius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2,
-  },
-  heartButton: { flex: 2, backgroundColor: colors.heart, flexDirection: 'row', gap: 10 },
-  sadButton: { flex: 1, backgroundColor: colors.sadSoft },
-  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
-  burst: { position: 'absolute', top: 6 },
+  section: {},
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  name: { flex: 1, lineHeight: 32 },
+  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  tasks: { paddingTop: 8 },
+  actions: { flexDirection: 'row', marginTop: 6 },
+  action: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
+  actionIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  burst: { position: 'absolute', top: 4 },
 });

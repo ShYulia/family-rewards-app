@@ -19,7 +19,7 @@ export default function Chores() {
 
   return (
     <Screen>
-      <Pressable onPress={() => router.back()} hitSlop={10} style={styles.back} accessibilityRole="button">
+      <Pressable onPress={() => router.back()} hitSlop={12} style={styles.back} accessibilityRole="button">
         <Txt weight="medium" color={colors.heart}>{t('back')}</Txt>
       </Pressable>
       <View style={styles.header}>

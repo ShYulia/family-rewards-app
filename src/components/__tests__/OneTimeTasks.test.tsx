@@ -85,7 +85,7 @@ const once = (id: string, extra: Partial<OneTimeTask> = {}): OneTimeTask => ({
 });
 
 describe("today's list: chores keep their value, one-time tasks have none", () => {
-  it('shows one-time tasks with the "חד-פעמית" label, "מ-…" when carried forward, and no ₪ amount', async () => {
+  it('shows one-time tasks labelled "חד-פעמית", "מאז …" when carried forward, and no ₪ amount', async () => {
     const onToggleOneTime = jest.fn();
     await render(
       <TaskList
@@ -102,16 +102,54 @@ describe("today's list: chores keep their value, one-time tasks have none", () =
     );
     expect(screen.getAllByText('2 ₪', { exact: false })).toHaveLength(2); // the two chores split 4 ₪
     expect(screen.getAllByText('חד-פעמית')).toHaveLength(2);
-    expect(screen.getByText('מ-14.12')).toBeTruthy();
+    expect(screen.getByText(/מאז 14.12/)).toBeTruthy();
     expect(screen.getByText(/מתוך/)).toBeTruthy(); // the chores' day total is still shown
+    expect(screen.queryByText('לא בוצע')).toBeNull(); // the empty circle already says it
     await fireEvent.press(screen.getByRole('checkbox', { name: 'להחזיר ספר' }));
     expect(onToggleOneTime).toHaveBeenCalledWith(expect.objectContaining({ id: 'להחזיר ספר' }), true);
+  });
+
+  it('only the circle ticks a task: tapping the title does nothing', async () => {
+    const onToggle = jest.fn();
+    await render(<TaskList tasks={[chore('room', 'לסדר את החדר')]} date={TODAY} done={new Set()} excused={false} editable maxAgorot={2000} onToggle={onToggle} />);
+    await fireEvent.press(screen.getByText('לסדר את החדר'));
+    expect(onToggle).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByRole('checkbox', { name: 'לסדר את החדר' }));
+    expect(onToggle).toHaveBeenCalledWith(expect.objectContaining({ id: 'room' }), true);
+  });
+
+  it('a one-time task has a visible ⋮ button that opens edit / remove', async () => {
+    const onEditOneTime = jest.fn();
+    await render(<TaskList tasks={[]} date={TODAY} done={new Set()} excused={false} editable oneTime={[once('להכין תיק')]} onEditOneTime={onEditOneTime} />);
+    await fireEvent.press(screen.getByRole('button', { name: 'אפשרויות: להכין תיק' }));
+    expect(onEditOneTime).toHaveBeenCalledWith(expect.objectContaining({ id: 'להכין תיק' }));
+  });
+
+  it('shows the time once when the reminder is at the same time', async () => {
+    const withTime = { ...chore('play', 'לסדר את חדר המשחקים'), time: '19:30', reminderTime: '19:30' };
+    await render(<TaskList tasks={[withTime]} date={TODAY} done={new Set()} excused={false} editable maxAgorot={2000} />);
+    expect(screen.getAllByText('19:30')).toHaveLength(1);
+  });
+
+  it('on the tablet, too, the time appears once', async () => {
+    const withTime = { ...chore('play', 'לסדר את חדר המשחקים'), time: '19:30', reminderTime: '19:30' };
+    await render(<TaskList tasks={[withTime]} date={TODAY} done={new Set()} excused={false} editable={false} large maxAgorot={2000} />);
+    expect(screen.getByText('תזכורת ב-19:30')).toBeTruthy();
+    expect(screen.queryByText('19:30')).toBeNull();
+  });
+
+  it('long task names are shown in full, never cut', async () => {
+    const long = 'להכין את התיק לטיול השנתי: בקבוק מים, כובע, כריך ומעיל קל למקרה שיהיה קר';
+    await render(<TaskList tasks={[]} date={TODAY} done={new Set()} excused={false} editable oneTime={[once('t1', { title: long })]} />);
+    const title = screen.getByText(long);
+    expect(title.props.numberOfLines).toBeUndefined();
   });
 
   it('on a day without chores (e.g. Friday) one-time tasks still show, without a day total', async () => {
     await render(<TaskList tasks={[]} date="2026-12-18" done={new Set()} excused={false} editable={false} maxAgorot={2000} showTotal oneTime={[once('לארוז לשבת', { date: '2026-12-18' })]} />);
     expect(screen.getByText('לארוז לשבת')).toBeTruthy();
-    expect(screen.getByText('עוד לא')).toBeTruthy();
+    expect(screen.getByText('משימה מיוחדת להיום')).toBeTruthy();
+    expect(screen.queryByText('עוד לא')).toBeNull(); // children see the empty circle, not "not yet"
     expect(screen.queryByText(/מתוך/)).toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull(); // the tablet only shows the status
   });

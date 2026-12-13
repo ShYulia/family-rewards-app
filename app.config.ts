@@ -10,14 +10,14 @@ const config: ExpoConfig = {
   slug: 'family-rewards',
   scheme: 'familyrewards',
   // Raise both with every APK handed to the family, so each phone shows which build it runs.
-  version: '0.2.0',
+  version: '0.3.0',
   orientation: 'default',
   icon: './assets/icon.png',
   userInterfaceStyle: 'light',
   backgroundColor: '#FFF8F3',
   android: {
     package: 'app.familyrewards.home',
-    versionCode: 2,
+    versionCode: 3,
     googleServicesFile,
     adaptiveIcon: {
       backgroundColor: '#FDE4EC',

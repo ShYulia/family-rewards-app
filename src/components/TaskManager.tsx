@@ -391,12 +391,12 @@ function TaskEditor({
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
           {onReplace ? (
-            <Pressable onPress={onReplace} hitSlop={8} style={{ alignSelf: 'center' }} accessibilityRole="button">
+            <Pressable onPress={onReplace} hitSlop={12} style={{ alignSelf: 'center' }} accessibilityRole="button">
               <Txt weight="medium" color={colors.heart}>{t('replaceTask')}</Txt>
             </Pressable>
           ) : null}
           {onRemove ? (
-            <Pressable onPress={onRemove} hitSlop={8} style={{ alignSelf: 'center' }} accessibilityRole="button">
+            <Pressable onPress={onRemove} hitSlop={12} style={{ alignSelf: 'center' }} accessibilityRole="button">
               <Txt weight="medium" color={colors.sad}>{t('removeTask')}</Txt>
             </Pressable>
           ) : null}

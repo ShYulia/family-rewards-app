@@ -7,21 +7,32 @@ import { t } from '@/i18n';
 import type { OneTimeTask, Task } from '@/lib/data';
 import { shortDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
-import { colors, radius } from '@/theme';
+import { colors } from '@/theme';
 import { Flower } from './Art';
+import { Icon } from './KidBadge';
 import { Txt } from './Ui';
 
-function Check({ done, size }: { done: boolean; size: number }) {
+/** Colours of the surface the list sits on: parent screens (default) or a child's garden theme. */
+export interface TaskTone {
+  text: string;
+  soft: string;
+  ring: string;
+  track: string;
+}
+
+const PARENT_TONE: TaskTone = { text: colors.text, soft: colors.textSoft, ring: colors.ring, track: colors.divider };
+
+function Check({ done, size, ring }: { done: boolean; size: number; ring: string }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24">
-      <Circle cx={12} cy={12} r={11} fill={done ? colors.success : colors.card} stroke={done ? colors.success : colors.line} strokeWidth={2} />
+      <Circle cx={12} cy={12} r={10.6} fill={done ? colors.done : 'transparent'} stroke={done ? colors.done : ring} strokeWidth={done ? 1.6 : 1.9} />
       {done ? <Path d="M7 12.5l3.2 3.2L17 9" stroke="#FFFFFF" strokeWidth={2.6} fill="none" strokeLinecap="round" strokeLinejoin="round" /> : null}
     </Svg>
   );
 }
 
 /** The check mark bounces when a task becomes done. */
-function AnimatedCheck({ done, size }: { done: boolean; size: number }) {
+function AnimatedCheck({ done, size, ring }: { done: boolean; size: number; ring: string }) {
   const scale = useSharedValue(1);
   const previous = useRef(done);
   useEffect(() => {
@@ -33,16 +44,16 @@ function AnimatedCheck({ done, size }: { done: boolean; size: number }) {
   const style = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
   return (
     <Animated.View style={style}>
-      <Check done={done} size={size} />
+      <Check done={done} size={size} ring={ring} />
     </Animated.View>
   );
 }
 
 /**
- * What the day has earned so far ("today: 2 ₪ of 4 ₪") with a filling bar. When the amount goes up
- * (a parent just ticked a chore), a small "+2 ₪" floats up so the child sees it right away.
+ * What the day has earned so far ("היום: 2 ₪ מתוך 4 ₪"). Children also get a filling bar and a small
+ * "+2 ₪" that floats up when a parent ticks a chore; parents see the line alone.
  */
-function DayTotal({ earned, max, child, large }: { earned: number; max: number; child: boolean; large: boolean }) {
+function DayTotal({ earned, max, child, large, tone }: { earned: number; max: number; child: boolean; large: boolean; tone: TaskTone }) {
   const motion = !useReducedMotion();
   const fill = useSharedValue(max > 0 ? earned / max : 0);
   const pop = useSharedValue(0);
@@ -66,27 +77,60 @@ function DayTotal({ earned, max, child, large }: { earned: number; max: number; 
   return (
     <View style={{ gap: 6 }}>
       <View style={styles.totalRow}>
-        <Txt weight="bold" size={large ? 19 : 15}>
-          {t(child ? 'todayEarnedChild' : 'todayEarned', { amount: formatIls(earned), max: formatIls(max) })}
+        <Txt size={large ? 18 : 14} color={child ? tone.text : tone.soft}>
+          {t(child ? 'todayEarnedChild' : 'dayLine', { amount: formatIls(earned), max: formatIls(max) })}
         </Txt>
-        {gain > 0 ? (
+        {gain > 0 && child ? (
           <Animated.View pointerEvents="none" style={[styles.pop, popStyle]}>
-            <Txt weight="bold" size={large ? 18 : 14} color={colors.success}>{formatIls(gain, true)}</Txt>
+            <Txt weight="bold" size={large ? 18 : 14} color={colors.done}>{formatIls(gain, true)}</Txt>
           </Animated.View>
         ) : null}
       </View>
-      <View style={[styles.bar, large && { height: 12 }]}>
-        <Animated.View style={[styles.barFill, barStyle]} />
-      </View>
+      {child ? (
+        <View style={[styles.bar, { backgroundColor: tone.track }, large && { height: 10 }]}>
+          <Animated.View style={[styles.barFill, barStyle]} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
+/** "19:30" once when the reminder is at the task's time; otherwise "time · 🔔 reminder". */
+function Meta({ parts, large, color }: { parts: (string | { bell: string } | null | undefined | false)[]; large: boolean; color: string }) {
+  const items = parts.filter(Boolean) as (string | { bell: string })[];
+  if (items.length === 0) return null;
+  const size = large ? 16 : 13;
+  return (
+    <View style={styles.meta}>
+      {items.map((p, i) => (
+        <View key={i} style={styles.metaItem}>
+          {i > 0 ? <Txt size={size} color={color}>·</Txt> : null}
+          {typeof p === 'string' ? (
+            <Txt size={size} color={color}>{p}</Txt>
+          ) : (
+            <>
+              <Icon name="bell" size={size} color={color} />
+              <Txt size={size} color={color}>{p.bell}</Txt>
+            </>
+          )}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function choreMeta(task: Task, child: boolean): (string | { bell: string } | null)[] {
+  const sameTime = !!task.time && !!task.reminderTime && task.time.trim() === task.reminderTime;
+  if (child) return [sameTime ? null : task.time, task.reminderTime ? t('reminderAtChild', { time: task.reminderTime }) : null];
+  if (sameTime) return [{ bell: task.reminderTime! }];
+  return [task.time, task.reminderTime ? { bell: task.reminderTime } : null];
+}
+
 /**
- * The tasks due on one date, each strictly Done / Not done, with what each chore is worth
- * (that day's 4 ₪ split among its chores) and, optionally, what the day has earned so far.
- * The day's one-time tasks (D94) follow, labelled "חד-פעמית", with no value: they are never paid.
- * Parents get toggle buttons (unless the week is paid); children only see the status.
+ * The tasks due on one date. Parents tick a task only on its circle (never on the rest of the row);
+ * the circle is small but has a 44-point touch area. Chores show what they are worth (that day's
+ * 4 ₪ split among its chores); one-time tasks (D94) are labelled "חד-פעמית", have no value, and a
+ * visible ⋮ for edit / remove. Children see the same list read-only, larger and warmer.
  */
 export function TaskList({
   tasks,
@@ -104,6 +148,7 @@ export function TaskList({
   oneTimeLocked = false,
   onToggleOneTime,
   onEditOneTime,
+  tone = PARENT_TONE,
 }: {
   tasks: Task[];
   date: string;
@@ -125,128 +170,153 @@ export function TaskList({
   oneTimeLocked?: boolean;
   onToggleOneTime?: (task: OneTimeTask, nextDone: boolean) => void;
   onEditOneTime?: (task: OneTimeTask) => void;
+  tone?: TaskTone;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
   const shares = maxAgorot != null ? dayChoreValues(due, date, maxAgorot) : null;
   const value = maxAgorot != null ? dayValue(maxAgorot) : 0;
   const earned = excused ? value : due.reduce((sum, task) => sum + (done.has(doneKey(date, task.id)) ? (shares?.[task.id] ?? 0) : 0), 0);
   const isWeekend = !isTaskWeekday(date); // Friday and Saturday are days off
+  const child = !editable;
+  const check = large ? 34 : 22;
+  const slop = Math.max(0, (44 - check) / 2) + 2;
+  const titleSize = large ? 21 : 16;
 
   if (due.length === 0 && oneTime.length === 0) {
     return (
       <View style={styles.empty}>
-        <Flower size={large ? 30 : 24} petal={colors.mint} />
-        <Txt size={large ? 18 : 15} color={colors.textSoft}>{isWeekend ? t('noTasksWeekend') : t('noTasksDay')}</Txt>
+        <Flower size={large ? 30 : 22} petal={colors.mint} />
+        <Txt size={large ? 18 : 15} color={tone.soft}>{isWeekend ? t('noTasksWeekend') : t('noTasksDay')}</Txt>
       </View>
     );
   }
 
   return (
-    <View style={{ gap: 8 }}>
-      {excused && due.length > 0 ? <Txt weight="medium" color={colors.textSoft}>{t('dayExcused')}</Txt> : null}
+    <View>
+      {excused && due.length > 0 ? <Txt weight="medium" color={tone.soft} style={{ marginBottom: 4 }}>{t('dayExcused')}</Txt> : null}
       {due.map((task) => {
         const isDone = done.has(doneKey(date, task.id));
         const canToggle = editable && !locked;
+        const share = shares?.[task.id];
         return (
-          <Pressable
-            key={task.id}
-            disabled={!canToggle}
-            onPress={() => onToggle?.(task, !isDone)}
-            accessibilityRole={canToggle ? 'checkbox' : undefined}
-            accessibilityState={{ checked: isDone, disabled: !canToggle }}
-            style={({ pressed }) => [
-              styles.row,
-              large && styles.rowLarge,
-              isDone && styles.rowDone,
-              excused && styles.rowExcused,
-              pressed && { opacity: 0.8 },
-            ]}
-          >
-            <AnimatedCheck done={isDone} size={large ? 34 : 28} />
-            <View style={{ flex: 1 }}>
-              <Txt weight="medium" size={large ? 19 : 16}>{task.title}</Txt>
-              {task.time || task.reminderTime ? (
-                <Txt size={large ? 15 : 13} color={colors.textSoft}>
-                  {[task.time, task.reminderTime ? t('reminderAt', { time: task.reminderTime }) : null].filter(Boolean).join(' · ')}
-                </Txt>
-              ) : null}
-            </View>
-            {shares && !excused ? (
-              <View style={[styles.value, isDone && styles.valueDone]} accessibilityLabel={t('choreWorth', { amount: formatIls(shares[task.id]) })}>
-                <Txt weight="bold" size={large ? 16 : 13} color={isDone ? colors.success : colors.textSoft}>
-                  {isDone ? formatIls(shares[task.id], true) : formatIls(shares[task.id])}
-                </Txt>
+          <View key={task.id} style={[styles.row, large && styles.rowLarge, excused && styles.rowExcused]}>
+            {editable ? (
+              <Pressable
+                disabled={!canToggle}
+                onPress={() => onToggle?.(task, !isDone)}
+                hitSlop={slop}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: isDone, disabled: !canToggle }}
+                accessibilityLabel={task.title}
+                accessibilityValue={share != null && !excused ? { text: formatIls(share) } : undefined}
+                style={({ pressed }) => [styles.check, pressed && { opacity: 0.6 }]}
+              >
+                <AnimatedCheck done={isDone} size={check} ring={tone.ring} />
+              </Pressable>
+            ) : (
+              <View style={styles.check} accessible accessibilityLabel={isDone ? t('taskDoneChild') : t('taskWaitingChild')}>
+                <AnimatedCheck done={isDone} size={check} ring={tone.ring} />
               </View>
+            )}
+            <View style={styles.body}>
+              <Txt size={titleSize} color={isDone && !child ? tone.soft : tone.text}>{task.title}</Txt>
+              {child && isDone ? (
+                <Txt size={16} weight="medium" color={colors.done}>{t('taskDoneChild')}</Txt>
+              ) : (
+                <Meta parts={choreMeta(task, child)} large={large} color={tone.soft} />
+              )}
+            </View>
+            {share != null && !excused ? (
+              <Txt
+                size={large ? 19 : 14}
+                weight={isDone ? 'medium' : 'regular'}
+                color={isDone ? colors.done : tone.soft}
+                style={[styles.value, large && { lineHeight: 28 }]}
+                accessibilityLabel={t('choreWorth', { amount: formatIls(share) })}
+              >
+                {isDone ? formatIls(share, true) : formatIls(share)}
+              </Txt>
             ) : null}
-            <Txt weight="bold" size={large ? 16 : 14} color={isDone ? colors.success : colors.textSoft}>
-              {editable ? (isDone ? t('taskDone') : t('taskNotDone')) : isDone ? t('taskDoneChild') : t('taskWaitingChild')}
-            </Txt>
-          </Pressable>
+          </View>
         );
       })}
-      {showTotal && maxAgorot != null && due.length > 0 ? <DayTotal earned={earned} max={value} child={!editable} large={large} /> : null}
+      {showTotal && maxAgorot != null && due.length > 0 ? (
+        <View style={{ marginTop: large ? 10 : 6 }}>
+          <DayTotal earned={earned} max={value} child={child} large={large} tone={tone} />
+        </View>
+      ) : null}
       {oneTime.map((task) => {
         const canToggle = editable && !oneTimeLocked;
         const carried = isCarriedForward(task, date);
         return (
-          <View key={task.id} style={[styles.row, large && styles.rowLarge, styles.rowOnce, task.done && styles.rowDone]}>
-            <Pressable
-              disabled={!canToggle}
-              onPress={() => onToggleOneTime?.(task, !task.done)}
-              accessibilityRole={canToggle ? 'checkbox' : undefined}
-              accessibilityState={{ checked: task.done, disabled: !canToggle }}
-              accessibilityLabel={task.title}
-              style={({ pressed }) => [styles.onceMain, pressed && { opacity: 0.8 }]}
-            >
-              <AnimatedCheck done={task.done} size={large ? 34 : 28} />
-              <View style={{ flex: 1 }}>
-                <Txt weight="medium" size={large ? 19 : 16}>{task.title}</Txt>
-                <View style={styles.onceMeta}>
-                  <View style={styles.badge}>
-                    <Txt size={large ? 13 : 11} weight="bold" color="#8A6D1F">{t('oneTimeBadge')}</Txt>
-                  </View>
-                  {carried ? <Txt size={large ? 15 : 13} color={colors.heart}>{t('carriedFrom', { date: shortDate(task.date) })}</Txt> : null}
-                  {task.reminderTime ? <Txt size={large ? 15 : 13} color={colors.textSoft}>{t('reminderAt', { time: task.reminderTime })}</Txt> : null}
-                </View>
+          <View key={task.id} style={[styles.row, large && styles.rowLarge]}>
+            {editable ? (
+              <Pressable
+                disabled={!canToggle}
+                onPress={() => onToggleOneTime?.(task, !task.done)}
+                hitSlop={slop}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: task.done, disabled: !canToggle }}
+                accessibilityLabel={task.title}
+                style={({ pressed }) => [styles.check, pressed && { opacity: 0.6 }]}
+              >
+                <AnimatedCheck done={task.done} size={check} ring={tone.ring} />
+              </Pressable>
+            ) : (
+              <View style={styles.check} accessible accessibilityLabel={task.done ? t('taskDoneChild') : t('taskWaitingChild')}>
+                <AnimatedCheck done={task.done} size={check} ring={tone.ring} />
               </View>
-              <Txt weight="bold" size={large ? 16 : 14} color={task.done ? colors.success : colors.textSoft}>
-                {editable ? (task.done ? t('taskDone') : t('taskNotDone')) : task.done ? t('taskDoneChild') : t('taskWaitingChild')}
-              </Txt>
-            </Pressable>
+            )}
+            <View style={styles.body}>
+              <Txt size={titleSize} color={task.done && !child ? tone.soft : tone.text}>{task.title}</Txt>
+              {child ? (
+                task.done ? (
+                  <Txt size={16} weight="medium" color={colors.done}>{t('taskDoneChild')}</Txt>
+                ) : (
+                  <Meta parts={[t('oneTimeChild'), task.reminderTime ? t('reminderAtChild', { time: task.reminderTime }) : null]} large={large} color={tone.soft} />
+                )
+              ) : (
+                <View style={styles.meta}>
+                  <Txt size={13} color={tone.soft}>{t('oneTimeBadge')}</Txt>
+                  {carried ? (
+                    <Txt size={13} weight="medium" color={tone.text}>· {t('carriedFrom', { date: shortDate(task.date) })}</Txt>
+                  ) : null}
+                  {task.reminderTime ? <Meta parts={[{ bell: task.reminderTime }]} large={false} color={tone.soft} /> : null}
+                </View>
+              )}
+            </View>
             {editable && onEditOneTime ? (
-              <Pressable onPress={() => onEditOneTime(task)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${t('editOneTime')}: ${task.title}`}>
-                <Txt weight="medium" color={colors.heart}>{t('edit')}</Txt>
+              <Pressable
+                onPress={() => onEditOneTime(task)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={t('oneTimeOptions', { title: task.title })}
+                style={({ pressed }) => [styles.more, pressed && { opacity: 0.6 }]}
+              >
+                <Icon name="more" size={20} color={tone.soft} />
               </Pressable>
             ) : null}
           </View>
         );
       })}
-      {editable && locked && lockNote ? <Txt size={13} color={colors.textSoft}>{lockNote}</Txt> : null}
+      {editable && locked && lockNote ? <Txt size={13} color={tone.soft} style={{ marginTop: 4 }}>{lockNote}</Txt> : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   empty: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6 },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-    padding: 12,
-    borderRadius: radius.md,
-    backgroundColor: colors.background,
-  },
-  rowLarge: { padding: 16 },
-  rowDone: { backgroundColor: '#EAF7F0' },
-  rowOnce: { borderWidth: 1, borderColor: '#F3E3B5', borderStyle: 'dashed' },
-  onceMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  onceMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 },
-  badge: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: '#FFF4D6' },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 7 },
+  rowLarge: { gap: 16, paddingVertical: 12 },
   rowExcused: { opacity: 0.55 },
-  value: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: '#FFF4D6' },
-  valueDone: { backgroundColor: '#D9F2E6' },
-  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
-  pop: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: radius.pill, backgroundColor: '#D9F2E6' },
-  bar: { height: 8, borderRadius: radius.pill, backgroundColor: '#F1ECEF', overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: radius.pill, backgroundColor: colors.success },
+  check: { marginTop: 1 },
+  body: { flex: 1, minWidth: 0, gap: 1 },
+  meta: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', columnGap: 4 },
+  metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  value: { lineHeight: 24 },
+  more: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  pop: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#D9F2E6' },
+  bar: { height: 8, borderRadius: 999, overflow: 'hidden' },
+  barFill: { height: '100%', borderRadius: 999, backgroundColor: colors.done },
 });

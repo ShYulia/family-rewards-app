@@ -19,6 +19,7 @@ export function MoneyPanel({
   parent,
   uid,
   large = false,
+  accent,
 }: {
   familyId: string;
   childId: string;
@@ -26,11 +27,54 @@ export function MoneyPanel({
   parent: boolean;
   uid?: string;
   large?: boolean;
+  /** parent details screen: the girl's colour (not used on the tablet) */
+  accent?: string;
 }) {
   const { data: summary } = useSummary(familyId, childId);
   const entries = useMoneyEntries(familyId, childId).data.filter((e) => parent || e.status === 'applied');
   const [sheet, setSheet] = useState<MoneyDirection | null>(null);
   const earnings = useWeekEarnings(familyId, childId, summary.paidThrough);
+
+  const sheet_ = parent && uid ? (
+    <MoneyEntrySheet
+      visible={sheet != null}
+      childName={childName}
+      initialDirection={sheet ?? 'add'}
+      balanceAgorot={summary.moneyAgorot}
+      onClose={() => setSheet(null)}
+      onSave={(direction, agorot, description) => {
+        addMoneyEntry(familyId, childId, direction === 'add' ? 'bonus' : 'purchase', agorot, description, uid);
+        setSheet(null);
+      }}
+    />
+  ) : null;
+
+  // Parents: a calm balance, two text actions and a clean history list (no cards).
+  if (parent) {
+    return (
+      <View style={{ gap: 4 }}>
+        <Txt size={14} color={colors.textSoft}>{t('inTheBank')}</Txt>
+        <Txt weight="medium" size={40} style={{ lineHeight: 48 }}>{formatIls(summary.moneyAgorot)}</Txt>
+        <Txt size={14} color={colors.textSoft}>{t('weekLine', { amount: formatIls(earnings.result.amountAgorot), max: formatIls(earnings.maxAgorot) })}</Txt>
+        {uid ? (
+          <View style={styles.links}>
+            {(['add', 'subtract'] as const).map((direction) => (
+              <Pressable key={direction} accessibilityRole="button" onPress={() => setSheet(direction)} hitSlop={8} style={({ pressed }) => [styles.link, pressed && { opacity: 0.6 }]}>
+                <Txt weight="medium" color={accent ?? colors.link}>{direction === 'add' ? t('moneyAddAction') : t('moneySubtractAction')}</Txt>
+              </Pressable>
+            ))}
+          </View>
+        ) : null}
+        <Txt weight="medium" size={18} style={{ marginTop: 18 }}>{t('moneyHistory')}</Txt>
+        {entries.length === 0 ? (
+          <Txt color={colors.textSoft}>{t('moneyEmpty')}</Txt>
+        ) : (
+          entries.map((entry) => <EntryRow key={entry.id} entry={entry} parent large={false} plain />)
+        )}
+        {sheet_}
+      </View>
+    );
+  }
 
   return (
     <View style={{ gap: 14 }}>
@@ -104,7 +148,7 @@ export function entryTypeLabel(type: MoneyEntry['type']): string {
   }
 }
 
-function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean; large: boolean }) {
+function EntryRow({ entry, parent, large, plain = false }: { entry: MoneyEntry; parent: boolean; large: boolean; plain?: boolean }) {
   const delta = entryDelta(entry);
   const rejected = entry.status === 'rejected';
   const typeLabel = entryTypeLabel(entry.type);
@@ -121,8 +165,9 @@ function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean
             ? ` · ${entry.completed}/${entry.expected}`
             : '')
       : `${typeLabel} · ${dayAndTime(entry.localDate, entry.createdAt)}`;
+  const Box = plain ? View : Card;
   return (
-    <Card style={[styles.entry, rejected && { opacity: 0.55 }]}>
+    <Box style={[plain ? styles.plainEntry : styles.entry, rejected && { opacity: 0.55 }]}>
       <View style={{ flex: 1, gap: 2 }}>
         <Txt weight="medium" size={large ? 18 : 15} style={rejected && styles.struck}>{title}</Txt>
         <Txt size={large ? 14 : 12} color={colors.textSoft}>
@@ -131,10 +176,10 @@ function EntryRow({ entry, parent, large }: { entry: MoneyEntry; parent: boolean
           {!rejected && entry.pending ? ` · ${t('processing')}` : ''}
         </Txt>
       </View>
-      <Txt weight="bold" size={large ? 20 : 17} color={rejected ? colors.textSoft : delta >= 0 ? colors.success : colors.text}>
+      <Txt weight={plain ? 'medium' : 'bold'} size={large ? 20 : plain ? 15 : 17} color={rejected ? colors.textSoft : delta > 0 ? (plain ? colors.done : colors.success) : colors.text}>
         {formatIls(delta, true)}
       </Txt>
-    </Card>
+    </Box>
   );
 }
 
@@ -146,5 +191,8 @@ const styles = StyleSheet.create({
   actionSubtract: { borderColor: colors.sadSoft },
   emptyCard: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   entry: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14 },
+  plainEntry: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 10 },
+  links: { flexDirection: 'row', gap: 24, marginTop: 6 },
+  link: { minHeight: 44, justifyContent: 'center' },
   struck: { textDecorationLine: 'line-through' },
 });

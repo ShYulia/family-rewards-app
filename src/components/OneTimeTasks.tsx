@@ -139,7 +139,7 @@ export function OneTimeTaskForm({
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
           {onRemove && task ? (
-            <Pressable onPress={confirmRemove} hitSlop={8} style={{ alignSelf: 'center' }} accessibilityRole="button">
+            <Pressable onPress={confirmRemove} hitSlop={12} style={{ alignSelf: 'center' }} accessibilityRole="button">
               <Txt weight="medium" color={colors.sad}>{t('removeOneTime')}</Txt>
             </Pressable>
           ) : null}

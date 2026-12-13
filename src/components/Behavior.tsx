@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { reminderMarks, SAD_THRESHOLD, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
@@ -78,6 +78,7 @@ export function BehaviorPanel({
   textColor = colors.text,
   softColor = colors.textSoft,
   shadowColor,
+  linkColor = colors.link,
 }: {
   familyId: string;
   childId: string;
@@ -86,6 +87,8 @@ export function BehaviorPanel({
   textColor?: string;
   softColor?: string;
   shadowColor?: string;
+  /** the "איך זה עובד?" link: neutral or purple, never red */
+  linkColor?: string;
 }) {
   const week = useWarningWeek(familyId, childId, sundayOf(today));
   const open = useChildConsequences(familyId, childId, true);
@@ -93,49 +96,62 @@ export function BehaviorPanel({
   const filled = reminderMarks(w);
   const status = filled === 0 ? t('warningsNone') : t('warningsOf', { count: filled, total: SAD_THRESHOLD });
   const freshStart = filled === 0 && w.cleared > 0 && open.data.length === 0;
+  const [rules, setRules] = useState(false);
 
   return (
-    <View accessible accessibilityLabel={[t('behaviorTitle'), t('newChance'), status, w.resolved > 0 ? t('repaired') : '', t('warningsRule')].filter(Boolean).join('. ')}>
-      <Card style={[styles.card, shadowColor ? { shadowColor } : null]}>
-        <View style={{ gap: 2 }}>
-          <Txt weight="bold" size={large ? 24 : 21} color={textColor}>{t('behaviorTitle')}</Txt>
-          <Txt size={large ? 17 : 16} color={softColor}>{t('newChance')}</Txt>
+    <Card style={[styles.card, shadowColor ? { shadowColor } : null]}>
+      <View accessible accessibilityLabel={[t('behaviorTitle'), t('newChance'), status, w.resolved > 0 ? t('repaired') : ''].filter(Boolean).join('. ')} style={{ gap: 2 }}>
+        <Txt weight="bold" size={large ? 22 : 20} color={textColor}>{t('behaviorTitle')}</Txt>
+        <Txt size={large ? 17 : 16} color={softColor}>{t('newChance')}</Txt>
+      </View>
+      {week.loading ? (
+        <View style={{ height: 36 }} />
+      ) : (
+        <View style={styles.row}>
+          <WarningMarks filled={filled} size={large ? 30 : 28} />
+          <View style={{ flex: 1, gap: 2 }}>
+            <Txt weight="medium" size={large ? 18 : 17} color={textColor}>{status}</Txt>
+            {w.count > SAD_THRESHOLD ? <Txt size={15} color={softColor}>{t('warningsWeekTotal', { count: w.count })}</Txt> : null}
+          </View>
         </View>
-        {week.loading ? (
-          <View style={{ height: large ? 52 : 44 }} />
-        ) : (
-          <View style={styles.row}>
-            <WarningMarks filled={filled} size={large ? 46 : 40} />
-            <View style={{ flex: 1, gap: 2 }}>
-              <Txt weight="bold" size={large ? 22 : 19} color={textColor}>{status}</Txt>
-              {w.count > SAD_THRESHOLD ? <Txt size={15} color={softColor}>{t('warningsWeekTotal', { count: w.count })}</Txt> : null}
-            </View>
-          </View>
-        )}
-        {w.resolved > 0 ? <Repaired count={w.resolved} large={large} /> : null}
-        {freshStart ? (
-          <View style={styles.fresh}>
-            <Sprout size={24} />
-            <Txt weight="medium" size={large ? 17 : 16} color={REPAIR_TEXT} style={{ flex: 1 }}>{t('freshStart')}</Txt>
-          </View>
-        ) : null}
-        <Txt size={large ? 17 : 16} color={softColor}>{t('warningsRule')}</Txt>
-        {open.data.map((c) => (
-          <View key={c.id} style={styles.day}>
-            <WarningMark size={22} />
-            <Txt weight="medium" size={large ? 17 : 16} color={textColor} style={{ flex: 1 }}>
-              {c.status === 'scheduled' && c.scheduledDate ? t('tabletFreeDay', { day: dayLabel(c.scheduledDate) }) : t('tabletFreeDayPending')}
-            </Txt>
-          </View>
-        ))}
-        <Txt size={14} color={softColor}>{t('warningsReset')}</Txt>
-      </Card>
-    </View>
+      )}
+      {w.resolved > 0 ? <Repaired count={w.resolved} large={large} /> : null}
+      {freshStart ? (
+        <View style={styles.fresh}>
+          <Sprout size={24} />
+          <Txt weight="medium" size={large ? 17 : 16} color={REPAIR_TEXT} style={{ flex: 1 }}>{t('freshStart')}</Txt>
+        </View>
+      ) : null}
+      {open.data.map((c) => (
+        <View key={c.id} style={styles.day}>
+          <WarningMark size={22} />
+          <Txt weight="medium" size={large ? 17 : 16} color={textColor} style={{ flex: 1 }}>
+            {c.status === 'scheduled' && c.scheduledDate ? t('tabletFreeDay', { day: dayLabel(c.scheduledDate) }) : t('tabletFreeDayPending')}
+          </Txt>
+        </View>
+      ))}
+      <Pressable
+        onPress={() => setRules((v) => !v)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: rules }}
+        hitSlop={8}
+        style={({ pressed }) => [styles.how, pressed && { opacity: 0.6 }]}
+      >
+        <Txt weight="medium" size={16} color={linkColor}>{t('howItWorks')}</Txt>
+      </Pressable>
+      {rules ? (
+        <View style={{ gap: 4 }}>
+          <Txt size={large ? 17 : 16} color={softColor}>{t('warningsRule')}</Txt>
+          <Txt size={15} color={softColor}>{t('warningsReset')}</Txt>
+        </View>
+      ) : null}
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 10 },
+  card: { gap: 8 },
+  how: { minHeight: 40, justifyContent: 'center', alignSelf: 'flex-start' },
   marks: { flexDirection: 'row', alignItems: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   repaired: {

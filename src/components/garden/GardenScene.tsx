@@ -4,7 +4,8 @@ import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, w
 import { Txt } from '@/components/Ui';
 import { gardenExtras, GARDEN_HEIGHT, GARDEN_WIDTH, layoutGarden, type FlowerSpot, type GardenKind } from '@/lib/garden';
 import { gardenThemes } from '@/theme';
-import { GardenFlower, type WingColors } from './art';
+import Svg, { Path } from 'react-native-svg';
+import { GardenFlower, HEART_PATH, type WingColors } from './art';
 import { FlyingButterfly, type FlightStop } from './Butterflies';
 import { Snail } from './Snail';
 import { FairyBackdrop, FairyForeground, FairyLife } from './FairyScene';
@@ -148,7 +149,7 @@ export function GardenScene({
   /** Flowers with rank in [bloomFrom, heartProgress) play their bloom animation. */
   bloomFrom: number;
   width: number;
-  sign: { count: string; toGo: string; lifetime: string };
+  sign: { count: string; toGo: string };
   note: { title: string; text?: string } | null;
   accessibilityLabel: string;
 }) {
@@ -196,13 +197,22 @@ export function GardenScene({
           />
         ))}
 
-        <View
-          pointerEvents="none"
-          style={[styles.sign, { backgroundColor: theme.signBg, borderColor: theme.signBorder, borderWidth: kind === 'sunny' ? 4 : 0, shadowColor: theme.shadow }]}
-        >
-          <Txt weight="bold" size={32} color={theme.signText} style={{ lineHeight: 38 }}>{sign.count}</Txt>
+        {/* The heart counter as part of the garden: a wooden signpost (sunny) or a plaque on ribbons (fairy). */}
+        {kind === 'sunny' ? <View pointerEvents="none" style={styles.post} /> : null}
+        {kind === 'fairy' ? (
+          <>
+            <View pointerEvents="none" style={[styles.ribbon, { left: 892 }]} />
+            <View pointerEvents="none" style={[styles.ribbon, { left: 1052 }]} />
+          </>
+        ) : null}
+        <View pointerEvents="none" style={[styles.sign, kind === 'sunny' ? styles.signSunny : styles.signFairy, { backgroundColor: theme.signBg, shadowColor: theme.shadow }]}>
+          <View style={styles.signRow}>
+            <Svg width={28} height={28} viewBox="0 0 24 24">
+              <Path d={HEART_PATH} fill={kind === 'sunny' ? '#F0533E' : theme.heart} stroke={kind === 'sunny' ? theme.signText : 'none'} strokeWidth={1.6} />
+            </Svg>
+            <Txt weight="bold" size={32} color={theme.signText} style={{ lineHeight: 38 }}>{sign.count}</Txt>
+          </View>
           <Txt weight="medium" size={17} color={theme.signAccent}>{sign.toGo}</Txt>
-          <Txt size={14} color={theme.signSoft}>{sign.lifetime}</Txt>
         </View>
 
         {note ? <NoteBubble kind={kind} title={note.title} text={note.text} visible={blooming} /> : null}
@@ -225,12 +235,9 @@ const styles = StyleSheet.create({
   canvas: { position: 'absolute', width: GARDEN_WIDTH, height: GARDEN_HEIGHT, direction: 'ltr' },
   sign: {
     position: 'absolute',
-    left: GARDEN_WIDTH - 18 - 280,
-    top: 16,
-    width: 280,
-    paddingVertical: 12,
-    paddingHorizontal: 18,
-    borderRadius: 20,
+    top: 26,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
     gap: 2,
     direction: 'rtl',
     shadowOpacity: 0.2,
@@ -238,6 +245,11 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 3,
   },
+  signSunny: { left: 880, width: 260, borderRadius: 16, borderWidth: 4, borderColor: '#7A4626' },
+  signFairy: { left: 852, top: 30, width: 242, borderRadius: 24, borderWidth: 2, borderColor: '#E6D3F7' },
+  signRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  post: { position: 'absolute', left: 1003, top: 120, width: 14, height: 150, borderRadius: 4, backgroundColor: '#7A4626' },
+  ribbon: { position: 'absolute', top: 0, width: 2, height: 34, backgroundColor: '#B57BEA' },
   bubble: {
     position: 'absolute',
     top: 22,

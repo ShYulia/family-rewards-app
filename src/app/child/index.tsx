@@ -10,7 +10,6 @@ import { MoneyPanel } from '@/components/MoneyPanel';
 import { Tabs } from '@/components/Tabs';
 import { TaskList } from '@/components/TaskList';
 import { Card, Loading, Message, Screen, Txt } from '@/components/Ui';
-import { WeekEarnings } from '@/components/WeekEarnings';
 import { WeekView } from '@/components/WeekView';
 import { formatIls } from '@/lib/money';
 import { t } from '@/i18n';
@@ -94,7 +93,7 @@ export default function ChildHome() {
   const hearts = useEvents(familyId, id, 'heart', 30);
   const choices = useFamilyChoices(familyId, id);
   const celebration = useCelebration(id, choices.data, !choices.loading);
-  const [section, setSection] = useState<'home' | 'week' | 'money'>('home');
+  const [section, setSection] = useState<'home' | 'week' | 'money' | 'hearts'>('home');
   const today = useToday();
   const tasks = useTasks(familyId, id);
   const doneToday = useDoneRange(familyId, id, today, today).data;
@@ -154,7 +153,6 @@ export default function ChildHome() {
         sign={{
           count: t('heartsProgress', { count: progress, total: threshold }),
           toGo: toGo === 0 ? t('gardenFull') : toGo === 1 ? t('oneFlowerToGo') : t('flowersToGo', { n: toGo }),
-          lifetime: t('lifetimeChild', { count: summary.data.heartsLifetime }),
         }}
         note={
           latestHeart
@@ -167,62 +165,81 @@ export default function ChildHome() {
       <View style={{ height: gardenWidth / 3 }} />
     );
 
-  const todayCard = (
-    <View style={{ gap: 16 }}>
-      <Card style={{ gap: 10, shadowColor: theme.shadow }}>
-        <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
-        <TaskList
-          tasks={tasks.data}
-          date={today}
-          done={doneToday}
-          excused={excusedToday.has(today)}
-          editable={false}
-          large
-          maxAgorot={earnings.maxAgorot}
-          showTotal={isTaskWeekday(today)}
-          oneTime={oneTimeToday}
-        />
-      </Card>
-      {/* This week's earnings and the available balance, shown separately. */}
-      <WeekEarnings earnings={earnings} child large textColor={theme.text} softColor={theme.textSoft} />
-      <Card style={[styles.row, { shadowColor: theme.shadow }]}>
-        <Coin size={40} />
-        <Txt size={18} color={theme.textSoft}>{t('childBalance')}</Txt>
-        <Txt weight="bold" size={26} color={theme.text}>{formatIls(summary.data.moneyAgorot)}</Txt>
-      </Card>
-    </View>
+  const tone = { text: theme.text, soft: theme.textSoft, ring: theme.ring, track: kind === 'fairy' ? '#F1E2F2' : '#F3E6CC' };
+
+  const tasksCard = (
+    <Card style={{ gap: 6, shadowColor: theme.shadow }}>
+      <Txt weight="bold" size={22} color={theme.text}>{t('myTasksToday')}</Txt>
+      <TaskList
+        tasks={tasks.data}
+        date={today}
+        done={doneToday}
+        excused={excusedToday.has(today)}
+        editable={false}
+        large
+        maxAgorot={earnings.maxAgorot}
+        showTotal={isTaskWeekday(today)}
+        oneTime={oneTimeToday}
+        tone={tone}
+      />
+    </Card>
+  );
+
+  // Savings and this week's earnings, in one card ("יש לך").
+  const moneyCard = (
+    <Card style={{ gap: 4, shadowColor: theme.shadow }}>
+      <Txt size={16} color={theme.textSoft}>{t('childBalance')}</Txt>
+      <View style={styles.row}>
+        <Coin size={36} />
+        <Txt weight="bold" size={30} color={theme.text}>{formatIls(summary.data.moneyAgorot)}</Txt>
+      </View>
+      <Txt size={15} color={theme.textSoft}>
+        {t('childWeekEarningsTitle')}: {t('weekEarningsAmount', { amount: formatIls(earnings.result.amountAgorot), max: formatIls(earnings.maxAgorot) })}
+      </Txt>
+    </Card>
   );
 
   // This week's warnings: her own count and any tablet-free day still to come (D83).
   const behavior = (
-    <BehaviorPanel familyId={familyId} childId={id} today={today} large={wide} textColor={theme.text} softColor={theme.textSoft} shadowColor={theme.shadow} />
+    <BehaviorPanel
+      familyId={familyId}
+      childId={id}
+      today={today}
+      large={wide}
+      textColor={theme.text}
+      softColor={theme.textSoft}
+      shadowColor={theme.shadow}
+      linkColor={kind === 'fairy' ? theme.highlight : theme.textSoft}
+    />
   );
 
-  const side = (
-    <View style={{ gap: 16 }}>
-      {openChoices.length > 0 ? (
-        <Card style={{ gap: 10, backgroundColor: theme.soft, shadowColor: theme.shadow }}>
-          <Txt weight="bold" size={20} color={theme.text}>{t('myChoices')}</Txt>
-          {openChoices.map((c) => (
-            <View key={c.id} style={styles.row}>
-              <Butterfly size={36} wing={kind === 'fairy' ? '#F48FB9' : '#F08A24'} wingLow={kind === 'fairy' ? '#C9A7EB' : '#E5483A'} />
-              <Txt size={17} color={theme.text} style={{ flex: 1 }}>
-                {c.status === 'scheduled' && c.activity
-                  ? t('choiceScheduled', { activity: c.activity, date: c.scheduledFor ? shortDate(c.scheduledFor) : '' })
-                  : t('choiceWaiting')}
-              </Txt>
-            </View>
-          ))}
-        </Card>
-      ) : null}
+  const choicesCard =
+    openChoices.length > 0 ? (
+      <Card style={{ gap: 10, backgroundColor: theme.soft, shadowColor: theme.shadow }}>
+        <Txt weight="bold" size={20} color={theme.text}>{t('myChoices')}</Txt>
+        {openChoices.map((c) => (
+          <View key={c.id} style={styles.row}>
+            <Butterfly size={36} wing={kind === 'fairy' ? '#F48FB9' : '#F08A24'} wingLow={kind === 'fairy' ? '#C9A7EB' : '#E5483A'} />
+            <Txt size={17} color={theme.text} style={{ flex: 1 }}>
+              {c.status === 'scheduled' && c.activity
+                ? t('choiceScheduled', { activity: c.activity, date: c.scheduledFor ? shortDate(c.scheduledFor) : '' })
+                : t('choiceWaiting')}
+            </Txt>
+          </View>
+        ))}
+      </Card>
+    ) : null;
 
-      <Txt weight="bold" size={22} color={theme.text}>{t('recentHearts')}</Txt>
+  // "הלבבות שלי": every heart and its note, and how many she has collected in total.
+  const heartsTab = (
+    <View style={{ gap: 14 }}>
+      <Txt size={18} color={theme.textSoft}>{t('lifetimeChild', { count: summary.data.heartsLifetime })}</Txt>
       {visibleHearts.length === 0 ? (
         <Card style={{ shadowColor: theme.shadow }}>
           <Txt size={18} color={theme.textSoft} style={styles.center}>{t('noHeartsChild')}</Txt>
         </Card>
       ) : (
-        visibleHearts.slice(0, 12).map((h) => (
+        visibleHearts.map((h) => (
           <Animated.View key={h.id} entering={FadeInDown.springify().damping(15)}>
             <Card style={[styles.heartRow, { shadowColor: theme.shadow }]}>
               <Heart size={34} color={theme.heart} />
@@ -258,6 +275,7 @@ export default function ChildHome() {
             { key: 'home', label: t('childTabHome') },
             { key: 'week', label: t('childTabWeek') },
             { key: 'money', label: t('childTabMoney') },
+            { key: 'hearts', label: t('childTabHearts') },
           ]}
           value={section}
           onChange={setSection}
@@ -266,22 +284,26 @@ export default function ChildHome() {
         {section === 'week' ? <WeekView familyId={familyId} childId={id} parent={false} members={members} large={wide} /> : null}
         {section === 'money' ? <MoneyPanel familyId={familyId} childId={id} childName={name} parent={false} large={wide} /> : null}
 
+        {section === 'hearts' ? heartsTab : null}
+
         {section !== 'home' ? null : (
           <>
+            {/* The garden: full width, the heart of her screen. */}
             <View onLayout={(e) => setGardenWidth(Math.floor(e.nativeEvent.layout.width))}>{garden}</View>
+            {choicesCard}
             {wide ? (
               <View style={styles.columns}>
-                <View style={{ flex: 1 }}>{todayCard}</View>
-                <View style={{ flex: 1, gap: 16 }}>
+                <View style={{ flex: 1 }}>{tasksCard}</View>
+                <View style={{ width: 340, gap: 16 }}>
+                  {moneyCard}
                   {behavior}
-                  {side}
                 </View>
               </View>
             ) : (
               <>
-                {todayCard}
+                {tasksCard}
+                {moneyCard}
                 {behavior}
-                {side}
               </>
             )}
           </>

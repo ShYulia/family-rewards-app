@@ -49,7 +49,7 @@ function Stem({ kind }: { kind: GardenKind }) {
   );
 }
 
-function FlowerHead({ flower }: { flower: FlowerKind }) {
+export function FlowerHead({ flower }: { flower: FlowerKind }) {
   switch (flower) {
     case 'daisy':
       return (

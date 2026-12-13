@@ -22,12 +22,11 @@ import {
 } from '@/lib/parentTasks';
 import { colors, fonts, radius } from '@/theme';
 import { Tabs } from './Tabs';
-import { Button, Card, Txt } from './Ui';
+import { Icon } from './KidBadge';
+import { Button, Txt } from './Ui';
 
-const TASK_ACCENT = '#5B8DB8';
-const TASK_SOFT = '#EAF3FB';
-const OVERDUE = '#C4572E';
-const OVERDUE_SOFT = '#FDEDE6';
+const TASK_ACCENT = colors.link;
+const OVERDUE = colors.overdue;
 
 /** "היום · 16:00", "מחר · 16:00", "יום רביעי 09.12 · 16:00" (Israel time). */
 function dueText(due: Date, now: Date): string {
@@ -50,6 +49,7 @@ export function ParentTasksPanel({
   heading,
   members,
   now: fixedNow,
+  collapsible = false,
 }: {
   familyId: string;
   uid: string;
@@ -59,6 +59,8 @@ export function ParentTasksPanel({
   members: Record<string, Member>;
   /** for previews and tests; otherwise the clock, refreshed every minute so "באיחור" appears on time */
   now?: Date;
+  /** home screen: one line (title, counts) that opens on tap */
+  collapsible?: boolean;
 }) {
   const [clock, setClock] = useState(() => new Date());
   useEffect(() => {
@@ -71,24 +73,59 @@ export function ParentTasksPanel({
   const { open, done } = groupParentTasks(tasks.data);
   const [editing, setEditing] = useState<ParentTask | 'new' | null>(null);
   const [showDone, setShowDone] = useState(false);
+  const [expanded, setExpanded] = useState(!collapsible);
   const mine = assigneeUid === uid;
   const assigneeName = members[assigneeUid]?.displayName ?? '';
   const name = (id: string | null) => (id ? members[id]?.displayName ?? '' : '');
   const canAdd = superAdmin || mine;
   const overdueCount = open.filter((task) => isOverdue(task, now)).length;
 
-  return (
-    <Card style={styles.card}>
-      <View style={styles.header}>
+  const summary = (
+    <Txt size={14} color={colors.textSoft}>
+      {open.length === 0 ? t('parentTasksNoneOpen') : t('parentTasksOpenCount', { count: open.length })}
+      {overdueCount > 0 ? <Txt size={14} color={OVERDUE}>{` · ${t('parentTasksOverdueCount', { count: overdueCount })}`}</Txt> : null}
+    </Txt>
+  );
+
+  if (!expanded) {
+    return (
+      <Pressable
+        onPress={() => setExpanded(true)}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: false }}
+        style={({ pressed }) => [styles.header, styles.collapsed, pressed && { opacity: 0.7 }]}
+      >
         <View style={{ flex: 1, gap: 2 }}>
-          <Txt weight="bold" size={20}>{heading}</Txt>
-          <Txt size={14} color={colors.textSoft}>
-            {open.length === 0 ? t('parentTasksNoneOpen') : t('parentTasksOpenCount', { count: open.length })}
-            {overdueCount > 0 ? ` · ${t('parentTasksOverdueCount', { count: overdueCount })}` : ''}
-          </Txt>
+          <Txt weight="medium" size={18}>{heading}</Txt>
+          {summary}
         </View>
+        <Icon name="chevronDown" size={20} color={colors.textSoft} />
+      </Pressable>
+    );
+  }
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.header}>
+        <Pressable
+          onPress={collapsible ? () => setExpanded(false) : undefined}
+          disabled={!collapsible}
+          accessibilityRole={collapsible ? 'button' : undefined}
+          accessibilityState={collapsible ? { expanded: true } : undefined}
+          style={{ flex: 1, gap: 2, minHeight: 44, justifyContent: 'center' }}
+        >
+          <Txt weight="medium" size={18}>{heading}</Txt>
+          {summary}
+        </Pressable>
         {canAdd ? (
-          <Button label={t('parentTaskAdd')} color={TASK_ACCENT} onPress={() => setEditing('new')} style={styles.addButton} textStyle={{ fontSize: 15 }} />
+          <Pressable onPress={() => setEditing('new')} accessibilityRole="button" accessibilityLabel={t('parentTaskAdd')} hitSlop={6} style={styles.addButton}>
+            <Txt weight="medium" color={TASK_ACCENT}>{t('parentTaskAdd')}</Txt>
+          </Pressable>
+        ) : null}
+        {collapsible ? (
+          <Pressable onPress={() => setExpanded(false)} accessibilityRole="button" accessibilityLabel={t('noticeHide')} hitSlop={10} style={styles.iconButton}>
+            <Icon name="chevronUp" size={20} color={colors.textSoft} />
+          </Pressable>
         ) : null}
       </View>
 
@@ -106,7 +143,7 @@ export function ParentTasksPanel({
       ))}
 
       {done.length > 0 ? (
-        <Pressable onPress={() => setShowDone((v) => !v)} accessibilityRole="button" style={styles.historyToggle} hitSlop={6}>
+        <Pressable onPress={() => setShowDone((v) => !v)} accessibilityRole="button" style={styles.historyToggle} hitSlop={12}>
           <Txt weight="medium" color={TASK_ACCENT}>{t('parentTasksDoneHistory', { count: done.length })} {showDone ? '▴' : '▾'}</Txt>
         </Pressable>
       ) : null}
@@ -123,7 +160,7 @@ export function ParentTasksPanel({
                 </Txt>
               </View>
               {canToggleParentTask(task, uid, superAdmin) ? (
-                <Pressable onPress={() => setParentTaskDone(familyId, task.id, uid, false)} hitSlop={8} accessibilityRole="button">
+                <Pressable onPress={() => setParentTaskDone(familyId, task.id, uid, false)} hitSlop={12} accessibilityRole="button">
                   <Txt size={14} weight="medium" color={colors.textSoft}>{t('parentTaskReopen')}</Txt>
                 </Pressable>
               ) : null}
@@ -149,7 +186,7 @@ export function ParentTasksPanel({
           setEditing(null);
         }}
       />
-    </Card>
+    </View>
   );
 }
 
@@ -181,20 +218,18 @@ function TaskRow({
         accessibilityRole="checkbox"
         accessibilityState={{ checked: false, disabled: !toggle }}
         accessibilityLabel={`${t('parentTaskMarkDone')}: ${task.title}`}
-        hitSlop={10}
+        hitSlop={11}
         style={({ pressed }) => [styles.check, overdue && { borderColor: OVERDUE }, pressed && { opacity: 0.6 }]}
       />
       <Pressable onPress={manage ? onEdit : undefined} disabled={!manage} style={{ flex: 1, gap: 3 }} accessibilityRole={manage ? 'button' : undefined}>
-        <Txt weight="bold" size={17}>{task.title}</Txt>
+        <Txt size={16}>{task.title}</Txt>
         {task.description ? <Txt size={15} color={colors.textSoft}>{task.description}</Txt> : null}
         {task.dueAt ? (
           <View style={styles.dueLine}>
-            <Txt size={14} weight="medium" color={overdue ? OVERDUE : TASK_ACCENT}>🕓 {dueText(task.dueAt, now)}</Txt>
-            {overdue ? (
-              <View style={styles.overdueBadge}>
-                <Txt size={12} weight="bold" color={OVERDUE}>{t('parentTaskOverdue')}</Txt>
-              </View>
-            ) : null}
+            <Icon name="bell" size={13} color={overdue ? OVERDUE : colors.textSoft} />
+            <Txt size={13} color={overdue ? OVERDUE : colors.textSoft}>{dueText(task.dueAt, now)}</Txt>
+            {overdue ? <Txt size={13} color={OVERDUE}>·</Txt> : null}
+            {overdue ? <Txt size={13} weight="medium" color={OVERDUE}>{t('parentTaskOverdue')}</Txt> : null}
           </View>
         ) : null}
         <Txt size={12} color={colors.textSoft}>
@@ -204,8 +239,8 @@ function TaskRow({
         </Txt>
       </Pressable>
       {manage ? (
-        <Pressable onPress={onEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('parentTaskEdit')}>
-          <Txt weight="medium" color={TASK_ACCENT}>{t('edit')}</Txt>
+        <Pressable onPress={onEdit} hitSlop={10} accessibilityRole="button" accessibilityLabel={t('parentTaskEdit')} style={styles.more}>
+          <Icon name="more" size={20} color={colors.textSoft} />
         </Pressable>
       ) : null}
     </View>
@@ -354,11 +389,11 @@ function SheetBody({
           )}
           {error ? <Txt color={colors.heart}>{error}</Txt> : null}
           <View style={styles.buttons}>
-            <Button label={t('save')} color={TASK_ACCENT} onPress={save} style={{ flex: 1 }} />
+            <Button label={t('save')} color={colors.text} onPress={save} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
           {canDelete ? (
-            <Pressable onPress={confirmDelete} hitSlop={8} style={{ alignSelf: 'center' }} accessibilityRole="button">
+            <Pressable onPress={confirmDelete} hitSlop={12} style={{ alignSelf: 'center' }} accessibilityRole="button">
               <Txt weight="medium" color={colors.sad}>{t('parentTaskDelete')}</Txt>
             </Pressable>
           ) : null}
@@ -369,16 +404,18 @@ function SheetBody({
 }
 
 const styles = StyleSheet.create({
-  card: { gap: 10, borderWidth: 1.5, borderColor: '#CFE2F3' },
+  card: { gap: 6 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  addButton: { paddingVertical: 8, paddingHorizontal: 14, minHeight: 40 },
-  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, backgroundColor: TASK_SOFT, borderRadius: radius.md, padding: 12 },
-  rowOverdue: { backgroundColor: OVERDUE_SOFT, borderWidth: 1.5, borderColor: '#F3C2AE' },
-  check: { width: 30, height: 30, borderRadius: 15, borderWidth: 2, borderColor: TASK_ACCENT, backgroundColor: '#FFFFFF', alignItems: 'center', justifyContent: 'center', marginTop: 2 },
+  collapsed: { minHeight: 56 },
+  addButton: { minHeight: 44, justifyContent: 'center', paddingHorizontal: 4 },
+  iconButton: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  more: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
+  row: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, paddingVertical: 7 },
+  rowOverdue: {},
+  check: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.9, borderColor: colors.ring, backgroundColor: 'transparent', alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   checkOn: { backgroundColor: colors.success, borderColor: colors.success },
-  dueLine: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
-  overdueBadge: { backgroundColor: '#FFFFFF', borderRadius: radius.pill, paddingHorizontal: 8, paddingVertical: 1, borderWidth: 1, borderColor: OVERDUE },
-  historyToggle: { alignSelf: 'flex-start', paddingVertical: 4 },
+  dueLine: { flexDirection: 'row', alignItems: 'center', gap: 4, flexWrap: 'wrap' },
+  historyToggle: { alignSelf: 'flex-start', minHeight: 40, justifyContent: 'center' },
   doneRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, paddingHorizontal: 4 },
   struck: { textDecorationLine: 'line-through' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
@@ -387,6 +424,6 @@ const styles = StyleSheet.create({
   input: { borderRadius: radius.md, backgroundColor: colors.background, padding: 14, fontFamily: fonts.regular, fontSize: 17, color: colors.text },
   ltr: { textAlign: 'left', writingDirection: 'ltr' },
   dateChip: { alignItems: 'center', paddingVertical: 8, paddingHorizontal: 12, borderRadius: radius.md, backgroundColor: colors.background, minWidth: 56 },
-  dateChipOn: { backgroundColor: '#D6E8F7', borderWidth: 1.5, borderColor: TASK_ACCENT },
+  dateChipOn: { backgroundColor: colors.linkSoft, borderWidth: 1.5, borderColor: TASK_ACCENT },
   buttons: { flexDirection: 'row', gap: 12 },
 });

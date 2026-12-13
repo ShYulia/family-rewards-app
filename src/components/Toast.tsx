@@ -37,7 +37,7 @@ export function Toast({
       <Txt weight="medium" color="#FFFFFF" style={{ flex: 1 }}>{message}</Txt>
       <View style={styles.actions}>
         {actions.map((a) => (
-          <Pressable key={a.label} onPress={a.onPress} hitSlop={8} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
+          <Pressable key={a.label} onPress={a.onPress} hitSlop={12} style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}>
             <Txt weight="bold" color={colors.butter}>{a.label}</Txt>
           </Pressable>
         ))}
