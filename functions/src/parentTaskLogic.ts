@@ -56,8 +56,18 @@ export function notifyId(familyId: string, taskId: string, updatedMs: number, du
  * What should happen to a task's notification now. Deterministic for the same inputs within a
  * minute or so, so a trigger that runs twice plans the same id.
  */
-export function planReminder(familyId: string, taskId: string, task: TaskForReminder, notify: NotifyState | null, nowMs: number): ReminderPlan {
-  const wanted = task.open && task.dueMs !== null && task.dueMs > nowMs ? task.dueMs : null;
+export function planReminder(
+  familyId: string,
+  taskId: string,
+  task: TaskForReminder,
+  notify: NotifyState | null,
+  nowMs: number,
+  /** notify this long before the due time (parents' tasks: 30 min; children's one-time tasks: 0) */
+  leadMs: number = LEAD_MS,
+  /** a reminder may still go out this long after its time (0 for parents' tasks) */
+  graceMs = 0,
+): ReminderPlan {
+  const wanted = task.open && task.dueMs !== null && task.dueMs + graceMs > nowMs ? task.dueMs : null;
   const pendingId = notify && notify.sentAtMs === null ? notify.id : null;
 
   if (wanted === null) {
@@ -74,7 +84,7 @@ export function planReminder(familyId: string, taskId: string, task: TaskForRemi
     if (!(notify.relay && notify.sentAtMs === null && nowMs >= notify.sendAtMs - 60_000)) return { action: 'none' };
   }
 
-  const ideal = wanted - LEAD_MS;
+  const ideal = wanted - leadMs;
   let sendAtMs: number;
   let relay = false;
   if (ideal - nowMs > MAX_DELAY_MS) {
@@ -112,14 +122,14 @@ export type DeliveryCheck =
  * one must fail and be retried later (never dropped). A claim older than that belongs to an attempt
  * that crashed or timed out; this attempt takes over (which can mean a duplicate — by design, D90).
  */
-export function checkDelivery(task: TaskForReminder | null, notify: NotifyState | null, requestedId: string, nowMs: number): DeliveryCheck {
+export function checkDelivery(task: TaskForReminder | null, notify: NotifyState | null, requestedId: string, nowMs: number, graceMs = 0): DeliveryCheck {
   if (!task) return { ok: false, reason: 'missing' };
   if (!notify || notify.id !== requestedId) return { ok: false, reason: 'stale' };
   if (!task.open) return { ok: false, reason: 'closed' };
   if (notify.sentAtMs !== null) return { ok: false, reason: 'already-sent' };
   if (notify.relay) return { ok: false, reason: 'relay' };
   if (task.dueMs === null || task.dueMs !== notify.dueMs) return { ok: false, reason: 'stale' };
-  if (task.dueMs <= nowMs) return { ok: false, reason: 'too-late' };
+  if (task.dueMs + graceMs <= nowMs) return { ok: false, reason: 'too-late' };
   if (notify.claimedAtMs !== null && nowMs - notify.claimedAtMs < LEASE_MS) return { ok: false, reason: 'busy' };
   return { ok: true };
 }

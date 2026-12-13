@@ -319,9 +319,24 @@ the two new chores start the next day). These are only defaults: parents can cha
   - name, label and reminder time change immediately; they don't affect pay;
   - a **weekday change** or a **move to the other child** ends the current chore today and starts a new version **tomorrow**, so earlier days keep the chores they had;
   - a **new chore starts tomorrow**, so adding one never takes away a day that is already complete;
-  - **deleting** a chore takes effect **today**: it disappears from today on; earlier days keep it, with their checkmarks and the money earned;
+  - **replacing** a chore with another ("החלפה במשימה אחרת", D94): the old one counts through today, the new one starts **tomorrow**;
+  - **removing** a chore takes effect **tomorrow** (D94): today keeps it, with today's checkmark and money; earlier days keep it too; a chore that hasn't started yet is cancelled;
   - nothing can start or end inside a paid week, and nothing is really erased (history stays).
 - These rules are enforced by the security rules, not only by the app.
+
+### 5.5 One-time tasks (משימה חד-פעמית) — ✅ Implemented (13 December 2026, D94, D95) · not deployed yet
+
+- **Adding a task** (child card "+ משימה", the child's Tasks tab, or "ניהול משימות הבית") opens one sheet with two tabs:
+  **"משימה חד-פעמית"** (selected by default, date = **today**) and **"משימה קבועה"** (the recurring chore editor above).
+- A one-time task has a **title**, a **date** (today or one of the next 13 days, Friday and Saturday included) and an optional **reminder time**.
+- **Unpaid:** it never affects the daily 4 ₪, the weekly earnings or the Friday transfer (it is stored separately from the chores).
+- **Carries forward:** until a parent marks it done, it appears in **today's** list every day, labelled "מ-<date>". In the calendar it stays on its own date;
+  once done, it also shows on the day it was done.
+- **Where it shows:** today's list on **both parents' home screens** (each child's card) and on **the child's tablet** ("המשימות שלי היום"), with a "חד-פעמית" label and no ₪ value,
+  right after it is created; and in the weekly calendar.
+- **Only parents** mark it done or not done; the tablet only shows the status.
+- **Edit or remove:** parents edit the title, date and reminder of an open task, and can **remove any one-time task at any time, done or not** (it stays in the history, its reminders stop).
+- **Reminder (D95):** a push notification to the girl's tablet at the chosen time on its date, then **every next day at the same time** until it is done or removed; it arrives even if the tablet's app is closed.
 
 ---
 
@@ -393,6 +408,7 @@ the two new chores start the next day). These are only defaults: parents can cha
   - **notifications**, asked on first use;
   - **Alarms & reminders**, opened once on setup, for on-the-minute delivery. Without it, a reminder can be a few minutes late.
 - Reminders are cancelled when the tablet signs out.
+- **One-time tasks** (§5.5) remind by **push notification** from the server instead (D95), daily until done; the tablet registers for it when signed in.
 - Children's tablets **never** receive notifications about 😢 or consequences.
   The only parent alert for 😢 is the **in-app banner** "consequence due" on both parent phones (§3.4). No push notifications.
 

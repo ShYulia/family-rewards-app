@@ -304,3 +304,50 @@ export function planReminders(tasks: ReminderTask[], excused: ReadonlySet<DateSt
   }
   return out;
 }
+
+/**
+ * The last day a chore still counts when a parent removes it (D94): **today**, so today's
+ * checkmark and money stay and it disappears from tomorrow. A chore that hasn't started yet is
+ * simply cancelled (it ends before it starts), never earlier than the first unpaid day.
+ */
+export function removalEndDate(startDate: DateStr, today: DateStr, paidThrough: DateStr): DateStr {
+  if (startDate > today) return deleteEndDate(today, paidThrough);
+  return today;
+}
+
+// ---------- One-time tasks (D94) ----------
+
+/**
+ * A one-time task (משימה חד-פעמית): unpaid, kept in its own collection, so it can never take part
+ * in the allowance. It belongs to its date and, until a parent marks it done, moves forward to
+ * every next day (Friday and Saturday included). Removing it marks it removed (never deleted).
+ */
+export interface OneTimeItem {
+  id: string;
+  childId: string;
+  date: DateStr;
+  done: boolean;
+  /** the day it was marked done */
+  doneDate: DateStr | null;
+  deleted: boolean;
+}
+
+/**
+ * The one-time tasks to show on `day` (with today = `today`): its own date's tasks, the ones marked
+ * done that day, and on today also every earlier task that is still open (carried forward).
+ */
+export function oneTimeForDay<T extends OneTimeItem>(tasks: readonly T[], day: DateStr, today: DateStr): T[] {
+  return tasks
+    .filter((task) => {
+      if (task.deleted) return false;
+      if (task.done) return task.doneDate ? task.doneDate === day : task.date === day;
+      if (task.date === day) return true;
+      return day === today && task.date < today;
+    })
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.id < b.id ? -1 : 1));
+}
+
+/** True when an open one-time task is shown on a later day than its own (it carried forward). */
+export function isCarriedForward(task: OneTimeItem, day: DateStr): boolean {
+  return !task.done && task.date < day;
+}

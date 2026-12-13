@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { dayChoreValues, dayValue, doneKey, isTaskDue, isTaskWeekday } from '@shared/week';
+import { dayChoreValues, dayValue, doneKey, isCarriedForward, isTaskDue, isTaskWeekday } from '@shared/week';
 import { t } from '@/i18n';
-import type { Task } from '@/lib/data';
+import type { OneTimeTask, Task } from '@/lib/data';
+import { shortDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Flower } from './Art';
@@ -84,6 +85,7 @@ function DayTotal({ earned, max, child, large }: { earned: number; max: number; 
 /**
  * The tasks due on one date, each strictly Done / Not done, with what each chore is worth
  * (that day's 4 ₪ split among its chores) and, optionally, what the day has earned so far.
+ * The day's one-time tasks (D94) follow, labelled "חד-פעמית", with no value: they are never paid.
  * Parents get toggle buttons (unless the week is paid); children only see the status.
  */
 export function TaskList({
@@ -98,6 +100,10 @@ export function TaskList({
   maxAgorot,
   showTotal = false,
   onToggle,
+  oneTime = [],
+  oneTimeLocked = false,
+  onToggleOneTime,
+  onEditOneTime,
 }: {
   tasks: Task[];
   date: string;
@@ -113,6 +119,12 @@ export function TaskList({
   /** show "earned today X of 4 ₪" under the list */
   showTotal?: boolean;
   onToggle?: (task: Task, nextDone: boolean) => void;
+  /** the one-time tasks shown on this date (see oneTimeForDay) */
+  oneTime?: OneTimeTask[];
+  /** e.g. a future day: one-time tasks can't be ticked yet (paid weeks don't lock them) */
+  oneTimeLocked?: boolean;
+  onToggleOneTime?: (task: OneTimeTask, nextDone: boolean) => void;
+  onEditOneTime?: (task: OneTimeTask) => void;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
   const shares = maxAgorot != null ? dayChoreValues(due, date, maxAgorot) : null;
@@ -120,7 +132,7 @@ export function TaskList({
   const earned = excused ? value : due.reduce((sum, task) => sum + (done.has(doneKey(date, task.id)) ? (shares?.[task.id] ?? 0) : 0), 0);
   const isWeekend = !isTaskWeekday(date); // Friday and Saturday are days off
 
-  if (due.length === 0) {
+  if (due.length === 0 && oneTime.length === 0) {
     return (
       <View style={styles.empty}>
         <Flower size={large ? 30 : 24} petal={colors.mint} />
@@ -131,7 +143,7 @@ export function TaskList({
 
   return (
     <View style={{ gap: 8 }}>
-      {excused ? <Txt weight="medium" color={colors.textSoft}>{t('dayExcused')}</Txt> : null}
+      {excused && due.length > 0 ? <Txt weight="medium" color={colors.textSoft}>{t('dayExcused')}</Txt> : null}
       {due.map((task) => {
         const isDone = done.has(doneKey(date, task.id));
         const canToggle = editable && !locked;
@@ -172,7 +184,43 @@ export function TaskList({
           </Pressable>
         );
       })}
-      {showTotal && maxAgorot != null ? <DayTotal earned={earned} max={value} child={!editable} large={large} /> : null}
+      {showTotal && maxAgorot != null && due.length > 0 ? <DayTotal earned={earned} max={value} child={!editable} large={large} /> : null}
+      {oneTime.map((task) => {
+        const canToggle = editable && !oneTimeLocked;
+        const carried = isCarriedForward(task, date);
+        return (
+          <View key={task.id} style={[styles.row, large && styles.rowLarge, styles.rowOnce, task.done && styles.rowDone]}>
+            <Pressable
+              disabled={!canToggle}
+              onPress={() => onToggleOneTime?.(task, !task.done)}
+              accessibilityRole={canToggle ? 'checkbox' : undefined}
+              accessibilityState={{ checked: task.done, disabled: !canToggle }}
+              accessibilityLabel={task.title}
+              style={({ pressed }) => [styles.onceMain, pressed && { opacity: 0.8 }]}
+            >
+              <AnimatedCheck done={task.done} size={large ? 34 : 28} />
+              <View style={{ flex: 1 }}>
+                <Txt weight="medium" size={large ? 19 : 16}>{task.title}</Txt>
+                <View style={styles.onceMeta}>
+                  <View style={styles.badge}>
+                    <Txt size={large ? 13 : 11} weight="bold" color="#8A6D1F">{t('oneTimeBadge')}</Txt>
+                  </View>
+                  {carried ? <Txt size={large ? 15 : 13} color={colors.heart}>{t('carriedFrom', { date: shortDate(task.date) })}</Txt> : null}
+                  {task.reminderTime ? <Txt size={large ? 15 : 13} color={colors.textSoft}>{t('reminderAt', { time: task.reminderTime })}</Txt> : null}
+                </View>
+              </View>
+              <Txt weight="bold" size={large ? 16 : 14} color={task.done ? colors.success : colors.textSoft}>
+                {editable ? (task.done ? t('taskDone') : t('taskNotDone')) : task.done ? t('taskDoneChild') : t('taskWaitingChild')}
+              </Txt>
+            </Pressable>
+            {editable && onEditOneTime ? (
+              <Pressable onPress={() => onEditOneTime(task)} hitSlop={10} accessibilityRole="button" accessibilityLabel={`${t('editOneTime')}: ${task.title}`}>
+                <Txt weight="medium" color={colors.heart}>{t('edit')}</Txt>
+              </Pressable>
+            ) : null}
+          </View>
+        );
+      })}
       {editable && locked && lockNote ? <Txt size={13} color={colors.textSoft}>{lockNote}</Txt> : null}
     </View>
   );
@@ -190,6 +238,10 @@ const styles = StyleSheet.create({
   },
   rowLarge: { padding: 16 },
   rowDone: { backgroundColor: '#EAF7F0' },
+  rowOnce: { borderWidth: 1, borderColor: '#F3E3B5', borderStyle: 'dashed' },
+  onceMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  onceMeta: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginTop: 2 },
+  badge: { paddingHorizontal: 8, paddingVertical: 1, borderRadius: radius.pill, backgroundColor: '#FFF4D6' },
   rowExcused: { opacity: 0.55 },
   value: { paddingHorizontal: 10, paddingVertical: 3, borderRadius: radius.pill, backgroundColor: '#FFF4D6' },
   valueDone: { backgroundColor: '#D9F2E6' },

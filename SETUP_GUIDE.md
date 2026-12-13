@@ -24,7 +24,7 @@ git branch --show-current          # must print: claude/family-rewards-consultat
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 236 passed
+npm test                           # expect: 265 passed
 cd ..
 claude
 ```
@@ -151,12 +151,12 @@ This takes a few minutes. Warnings are normal. Don't run `npm audit fix --force`
 ```powershell
 cd C:\dev\family-rewards-app
 npx tsc --noEmit        # app type check — prints nothing when OK
-npm test                # app unit tests — expect 53 passed
+npm test                # app unit tests — expect 59 passed
 npm run lint            # code style check — prints no problems
 
 cd functions
 npm run typecheck       # prints nothing when OK
-npm test                # downloads the Firestore emulator the first time, then: 236 passed
+npm test                # downloads the Firestore emulator the first time, then: 265 passed
 cd ..
 ```
 
@@ -164,7 +164,7 @@ cd ..
 - **Windows Firewall** may ask whether to allow Java. Allow it on **private networks**.
 - The tests use a fake project ID that starts with `demo-`, so they never touch a real Firebase project.
 
-If you get **236 passed**, your PC is ready for development.
+If you get **265 passed**, your PC is ready for development.
 
 ---
 
@@ -331,7 +331,7 @@ The Firebase CLI is already installed inside `functions\node_modules`. Run it fr
 cd C:\dev\family-rewards-app\functions
 npx firebase login                     # browser opens; use the project's Google account
 npx firebase use                       # must print your Project ID
-npm test                               # optional but recommended: 236 passed
+npm test                               # optional but recommended: 265 passed
 npx firebase deploy --only firestore:rules,firestore:indexes,functions
 cd ..
 ```
@@ -506,8 +506,12 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 17. ☐ Change the chore's **weekdays** → Save. The list shows "מתחילה ב-…" ("starts on …") tomorrow. Today, past days and any paid week are unchanged.
 18. ☐ **Add a chore** → it shows "starts tomorrow"; today's earnings don't change. *(Reminder check: set its reminder a few minutes after a time tomorrow and keep the tablet's app open for a moment that day.)*
 19. ☐ **Move** a chore to the other girl ("של מי המשימה?") → from tomorrow it's on her list; today it stays where it was.
-20. ☐ **Delete** a chore (also a default one) → it disappears from today on, on all devices. Open an earlier day in the calendar: it's still there with its checkmark, and the week's earnings for earlier days are unchanged.
+20. ☐ **Delete** a chore (also a default one) → it **stays today** (with today's tick) and disappears **from tomorrow**, on all devices (D94). A chore that hadn't started yet disappears at once. Open an earlier day in the calendar: it's still there with its checkmark, and the week's earnings for earlier days are unchanged.
 21. ☐ On a tablet, there is no way to edit or tick chores (read-only).
+21a. ☐ **Replace** a chore: open it → "החלפה במשימה אחרת" → type the new name → Save. Today the old one is still there; from tomorrow the new one, with the same 4 ₪ split.
+21b. ☐ **One-time task (D94):** on a child's card tap **"+ משימה"** → "משימה חד-פעמית" is selected and **היום** (today) is highlighted → type a name → Save. It appears **at once** on this phone, within seconds on the other phone and on her tablet, labelled "חד-פעמית" with **no ₪**; today's "X מתוך 4 ₪" doesn't change.
+21c. ☐ Add one with a **reminder** 5 minutes from now and close the app on the tablet → the tablet shows "הגיע הזמן! 🦋" with the task name. Leave it not done: the next day it shows again with "מ-<date>", and the reminder comes again at the same time.
+21d. ☐ Tick it on a parent card → done on all devices, no more reminders. **Remove** another one that isn't done ("עריכה" → "הסרת המשימה") → it disappears everywhere. On Friday, a one-time task still shows (chores don't).
 
 ### 14.5 Pocket money and Friday pay
 22. ☐ Money tab: **"+ הוספת כסף"** 100 with "מתנה מסבא וסבתא", then **"− הורדת כסף"** 50 with "קניית צעצוע" → the balance goes up by 100 and down by 50 on both phones and on the tablet's **הכסף שלי** (My money). The history shows "+100 ₪ מתנה מסבא וסבתא · הוספה" and "−50 ₪ קניית צעצוע · הורדה" on the phones and the tablet.
@@ -587,7 +591,7 @@ or any day except Friday morning:
    npm ci
    cd functions
    npm ci
-   npm test                               # expect: 236 passed
+   npm test                               # expect: 265 passed
    ```
 2. **Deploy rules and functions** (still in `functions`):
    ```powershell
@@ -619,7 +623,7 @@ parents get a warning and tablet-free-day history per child. The counting rules 
 gardens, chores or money changed.
 
 - **If you haven't done §15.1 yet:** just do §15.1. It already deploys the rules and the new index and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 236 passed),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect 265 passed),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration is needed. (Since §15.3 a functions deploy is needed as well.)
 - **Order:** deploy the rules **before** installing the new APK. The new app on a tablet with the old rules would show
@@ -634,7 +638,7 @@ mistake" is separate; after a tablet-free day the count starts from zero; parent
 hearts, gardens, chores or money changed. **This update adds a server function, so functions must be deployed too.**
 
 - **If you haven't done §15.1 yet:** just do §15.1. It deploys everything and builds the APK with this included.
-- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **236 passed**),
+- **If you already did §15.1:** `git pull`, `npm ci`, then in `functions`: `npm ci`, `npm test` (expect **265 passed**),
   `npx firebase deploy --only firestore:rules,firestore:indexes,functions`, and build and install a new APK (Part 12, step 4).
   No migration: tablet-free days created earlier are linked to their reminders automatically the next time anything changes
   for that child that week.
@@ -653,10 +657,10 @@ Nothing about hearts, gardens, chores, money or the children's reminders changes
    cd C:\dev\family-rewards-app
    git pull
    npm ci
-   npm test                               # app: expect 53 passed
+   npm test                               # app: expect 59 passed
    cd functions
    npm ci
-   npm test                               # expect: 236 passed
+   npm test                               # expect: 265 passed
    ```
 2. **Make Mom the Super Admin.** In `functions\scripts\family.local.json` add `"superAdmin": true` to Mom's line (see `family.example.json`), then
    re-run the setup script (§10.2–10.3; it never touches balances, tasks or passwords):
@@ -691,11 +695,23 @@ What changes: the money tab has **"+ הוספת כסף"** and **"− הורדת 
 description; up to 10,000 ₪ per entry (D91). The **rules and the app** change; the functions don't.
 
 - **It travels with whatever you deploy next:** §15.1 (or §15.3/§15.4) deploys these rules too, and the next APK includes the new sheet.
-- **On its own:** `git pull`, `npm ci`, `npm test` (app: expect 53 passed), then in `functions`: `npm ci`, `npm test` (expect **236 passed**),
+- **On its own:** `git pull`, `npm ci`, `npm test` (app: expect 59 passed), then in `functions`: `npm ci`, `npm test` (expect **265 passed**),
   `npx firebase deploy --only firestore:rules`, and build and install a new APK on the parent phones (Part 12, step 4).
 - **Do the deploy and the new APK on the same day:** the new rules refuse an addition without a description, so on the **old** app
   a bonus with an empty reason would be refused (the app only logs it). Until the new APK is installed, always type a reason.
 - Check with §14.5 items 22–23.
+
+### 15.6 One-time tasks and recurring-chore changes (13 December 2026, D94, D95)
+
+What changes: one-time tasks (unpaid, carried forward, daily push reminder on the tablet), "replace" for chores, and removing a chore takes effect tomorrow.
+The **rules, functions and app** change. No migration.
+
+1. `git pull`, `npm ci`, `npm test` (app: expect 59 passed); in `functions`: `npm ci`, `npm test` (expect **265 passed**).
+2. In `functions`: `npx firebase deploy --only firestore:rules,functions` (adds `onOneTimeTaskWritten`; the existing sender handles both kinds).
+3. Build and install the new APK (Part 12, step 4) on **all four devices**. The tablets register for push the first time the new app opens (allow notifications if asked).
+4. Check with §14.4 items 20–21d.
+
+*Old apps meanwhile (D93):* they never see one-time tasks; an old tablet gets no one-time reminders until updated. An old parent app's "delete" still ends a chore today-minus-one (as before); the new app keeps today.
 
 ---
 

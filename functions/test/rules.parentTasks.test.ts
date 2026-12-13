@@ -246,13 +246,21 @@ describe('push devices (D90)', () => {
     await assertSucceeds(setDoc(doc(as('mom'), `${F}/devices/${token}`), device('mom')));
   });
 
-  it('nobody can register a device for someone else, under another id, or with extra fields; children never', async () => {
+  it('nobody can register a device for someone else, under another id, or with extra fields', async () => {
     await assertFails(setDoc(doc(as('mom'), `${F}/devices/${token}`), device('dad')));
     await assertFails(setDoc(doc(as('dad'), `${F}/devices/other-token`), device('dad')));
     await assertFails(setDoc(doc(as('dad'), `${F}/devices/${token}`), device('dad', { platform: 'web' })));
     await assertFails(setDoc(doc(as('dad'), `${F}/devices/${token}`), device('dad', { superAdmin: true })));
     await assertFails(setDoc(doc(as('dad'), `${F}/devices/${token}`), device('dad', { updatedAt: new Date() })));
-    await assertFails(setDoc(doc(as('arbel'), `${F}/devices/${token}`), device('arbel')));
+    await assertFails(setDoc(doc(as('arbel'), `${F}/devices/${token}`), device('dad')));
+  });
+
+  it('a girl\'s tablet registers and removes only its own push address, for one-time task reminders (D95)', async () => {
+    await assertSucceeds(setDoc(doc(as('arbel'), `${F}/devices/${token}`), device('arbel')));
+    await assertFails(getDoc(doc(as('arbel'), `${F}/devices/${token}`)));
+    await assertFails(deleteDoc(doc(as('dad'), `${F}/devices/${token}`)));
+    await assertSucceeds(deleteDoc(doc(as('arbel'), `${F}/devices/${token}`)));
+    await assertFails(setDoc(doc(as('stranger'), `${F}/devices/${token}`), device('stranger')));
   });
 });
 

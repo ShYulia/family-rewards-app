@@ -45,6 +45,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | — | **Reminder reason + parents' to-do list (8 Dec):** a required "סיבת התזכורת" with quick picks; Mom as Super Admin; Dad's "המשימות שלי" with a push notification 30 minutes before (Cloud Tasks + FCM) | ✅ Code complete, tested locally (230 backend + 43 app tests, lint clean) · ✅ **approved 13 Dec, ready to deploy** (SETUP_GUIDE §15.4) |
 | — | **Adding or deducting money by hand (13 Dec):** "+ הוספת כסף" / "− הורדת כסף", any amount up to 10,000 ₪, a required Hebrew description, shown in the history as "הוספה" / "הורדה" (D91) | ✅ Code complete, tested locally (233 backend + 49 app tests, lint clean) · ⏳ deploy rules + new APK ([SETUP_GUIDE §15.5](SETUP_GUIDE.md#155-adding-or-deducting-money-by-hand-13-december-2026)) |
 | — | **Mom's own to-do list (13 Dec):** "המשימות שלי" on Mom's home screen too, with the same optional date and time, 30-minute push to her own phone, and done history (D92). The to-do list is **approved for deployment** | ✅ Code complete, tested locally (236 backend + 53 app tests, lint clean) · ⏳ deploy with SETUP_GUIDE §15.4 |
+| — | **One-time tasks and chore changes (13 Dec):** "משימה חד-פעמית" (default, today, unpaid, carried forward until done, daily push reminder on the tablet, removable any time) and "משימה קבועה" (paid chores); replace a chore; removing a chore keeps today (D94, D95) | ✅ Code complete, tested locally (265 backend + 59 app tests, lint clean) · ⏳ deploy rules + functions, new APK (SETUP_GUIDE §15.6) |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
 > The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
@@ -88,7 +89,7 @@ git pull
 npm ci
 cd functions
 npm ci
-npm test                           # expect: 236 passed
+npm test                           # expect: 265 passed
 cd ..
 claude
 ```
@@ -122,7 +123,7 @@ npm run lint                   # ESLint — no problems expected
 cd functions
 npm ci                         # install backend dependencies
 npm run typecheck              # type check functions, tests and scripts
-npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 236
+npm test                       # rules, server logic and unit tests on the Firestore emulator (Java 21) — 265
 npx firebase deploy --only firestore:rules,firestore:indexes,functions   # deploy (after setup)
 npm.cmd run bootstrap -- --project <id>  # create the four accounts and the first tasks (safe to re-run)
 

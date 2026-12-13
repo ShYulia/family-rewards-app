@@ -13,9 +13,9 @@ import { applyPayout } from './applyPayout.js';
 import { applyConsequence, applySadEvent } from './applySadEvent.js';
 import { runFridayPayouts } from './fridayPayouts.js';
 import {
-  deliverParentTaskReminder,
-  PUSH_CHANNEL_ID,
+  deliverReminder,
   RetryLater,
+  scheduleOneTimeTaskReminder,
   scheduleParentTaskReminder,
   type PushSender,
   type ReminderJob,
@@ -126,7 +126,7 @@ const cloudTasksQueue: ReminderQueue = {
 
 const INVALID_TOKEN = new Set(['messaging/registration-token-not-registered', 'messaging/invalid-registration-token', 'messaging/invalid-argument']);
 
-/** FCM, high priority, on the "parent-tasks" channel of the app. */
+/** FCM, high priority, on the message's channel ("parent-tasks" on phones, "tidy-reminders" on tablets). */
 const fcmSender: PushSender = {
   async send(tokens, m) {
     const res = await getMessaging().sendEachForMulticast({
@@ -137,7 +137,7 @@ const fcmSender: PushSender = {
         priority: 'high',
         ttl: m.ttlMs,
         collapseKey: m.tag,
-        notification: { channelId: PUSH_CHANNEL_ID, tag: m.tag, defaultSound: true },
+        notification: { channelId: m.channelId, tag: m.tag, defaultSound: true },
       },
     });
     const invalidTokens: string[] = [];
@@ -162,8 +162,20 @@ export const onParentTaskWritten = onDocumentWritten(
   },
 );
 
+/** A child's one-time task was created, edited, done/undone or removed → plan or cancel its daily reminder (D95). */
+export const onOneTimeTaskWritten = onDocumentWritten(
+  { document: 'families/{familyId}/oneTimeTasks/{taskId}', retry: true },
+  async (event) => {
+    if (!event.data?.after.exists) return;
+    const { familyId, taskId } = event.params;
+    const result = await scheduleOneTimeTaskReminder(getFirestore(), cloudTasksQueue, familyId, taskId);
+    if (result !== 'noop') logger.info('one-time task reminder planned', { familyId, taskId, result });
+  },
+);
+
 /**
- * One Cloud Task per planned notification. A thrown error makes Cloud Tasks retry with backoff,
+ * One Cloud Task per planned notification, for parents' tasks and children's one-time tasks alike
+ * (the job's `kind` says which). A thrown error makes Cloud Tasks retry with backoff,
  * for up to 30 minutes (after that the due time has passed and a notification would be useless).
  * The 60 s timeout is shorter than the 2-minute claim (LEASE_MS), so a running attempt is never overtaken.
  */
@@ -180,8 +192,8 @@ export const sendParentTaskReminder = onTaskDispatched<ReminderJob>(
       return;
     }
     try {
-      const result = await deliverParentTaskReminder(getFirestore(), fcmSender, cloudTasksQueue, job);
-      logger.info('parent task reminder', { ...job, result });
+      const result = await deliverReminder(getFirestore(), fcmSender, cloudTasksQueue, job);
+      logger.info(job.kind === 'oneTime' ? 'one-time task reminder' : 'parent task reminder', { ...job, result });
     } catch (err) {
       if (err instanceof RetryLater) logger.info('parent task reminder will be retried', { ...job, reason: err.message });
       else logger.error('parent task reminder failed; will be retried', { ...job, err: String(err) });

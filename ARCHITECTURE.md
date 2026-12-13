@@ -164,7 +164,8 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `open`, `pendingActive`, `resolved`, `lastResolvedMs`, `cleared`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
 | `consequences/{sadEventId}` | server creates and auto-cancels; parents schedule, complete and cancel | `childId`, `weekId`, `dueAt`, `triggeredBy`, `reminderIds`, `resolvedCount`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledBy` (parent) / `cancelledAt`, `cancelledBecauseOf` (server, mistake) |
 | `parentTasks/{uuid}` | parent app, then server (D88–D90) | client: `assigneeUid`, `title` (1–80), `description` (≤ 500 or null), `dueAt` (timestamp or null), `done`, `doneBy`, `doneAt`, `createdBy/At`, `updatedBy/At`, `deletedAt/By` (soft delete). **Server only:** `notify {id, dueMs, sendAtMs, relay, sentAtMs, claimedAtMs, attempts, lastError}`, `notifiedAt`. Never visible to children. |
-| `devices/{fcmToken}` | parent app (own entry only) | `uid`, `token`, `platform`, `updatedAt`. Not readable by any app; the server reads it to send push notifications and deletes tokens FCM rejects. |
+| `oneTimeTasks/{uuid}` | parent app, then server (D94, D95) | client: `childId`, `title` (1–80), `date`, `reminderTime` ("HH:MM" or null), `done`, `doneBy`, `doneAt`, `doneDate`, `createdBy/At`, `updatedBy/At`, `deletedAt/By` (removal). Server: `notify` (planned push), `notifiedAt`. **Never read by the pay calculation** (it reads only `tasks`), so one-time tasks can't affect the allowance. |
+| `devices/{fcmToken}` | parent app and tablets (own entry only, D95) | `uid`, `token`, `platform`, `updatedAt`. Not readable by any app; the server reads it to send push notifications and deletes tokens FCM rejects. |
 
 ### 4.2 Lifecycle of a heart document
 
@@ -375,7 +376,7 @@ A second create with the same ID counts as an update and is rejected.
 
 ## 7. Cloud Functions ✅
 
-Six `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
+Seven `onDocumentWritten` triggers, all `retry: true`, region `europe-west1`, `maxInstances: 2`, 256 MiB. Each one re-reads its document in a
 transaction and uses server markers, so it is idempotent.
 
 ⚠️ **The Firestore database must be in `europe-west1`** (database ID `(default)`, Standard edition). 2nd-gen Firestore triggers must run in the
@@ -390,7 +391,8 @@ database's region; a database elsewhere makes the deploy fail (SETUP_GUIDE §7.1
 | `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: recalculate, credit once, lock the period (§4.4) |
 | `fridayPayouts` (scheduled) | Fridays 06:00 Israel time (Cloud Scheduler) | `runFridayPayouts`: request and apply every child's week, once (§4.4) |
 | `onParentTaskWritten` | `parentTasks` | `scheduleParentTaskReminder`: plan, move or cancel the task's notification (§4.6) |
-| `sendParentTaskReminder` (task queue) | Cloud Tasks, one task per notification | `deliverParentTaskReminder`: check, claim, send with FCM, stamp (§4.6). Retries 20 s → 2 min, 15 attempts within 30 min, 60 s timeout. |
+| `onOneTimeTaskWritten` | `oneTimeTasks` | `scheduleOneTimeTaskReminder`: plan, move or cancel the girl's daily reminder (D95); after each send, the next day's is planned |
+| `sendParentTaskReminder` (task queue) | Cloud Tasks, one task per notification, **both kinds** (`job.kind`: missing = parent task, `'oneTime'` = child's one-time task) | `deliverReminder`: check, claim, send with FCM, stamp (§4.6). Retries 20 s → 2 min, 15 attempts within 30 min, 60 s timeout. |
 
 `applyHeart(db, familyId, heartId)` runs **one Firestore transaction**:
 1. Read the heart, `summaries/{childId}` and `settings/config`.

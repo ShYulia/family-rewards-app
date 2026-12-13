@@ -22,7 +22,7 @@ import { useEffect, useState } from 'react';
 import {
   addDays,
   computePayout,
-  deleteEndDate,
+  removalEndDate,
   DEFAULT_WEEKLY_MAX_AGOROT,
   doneKey,
   earningsFridayFor,
@@ -335,6 +335,23 @@ export interface Task extends TaskSchedule {
   /** "HH:MM" tablet reminder, or null */
   reminderTime: string | null;
   order: number;
+}
+
+/** A child's one-time task (D94): unpaid, carried forward until done, optional daily reminder. */
+export interface OneTimeTask {
+  id: string;
+  childId: string;
+  title: string;
+  date: string;
+  /** "HH:MM" push reminder on the tablet, or null */
+  reminderTime: string | null;
+  done: boolean;
+  doneDate: string | null;
+  doneBy: string | null;
+  deleted: boolean;
+  createdAt: Date | null;
+  /** waiting to sync (just created or changed offline) */
+  pending: boolean;
 }
 
 export interface MoneyEntry {
@@ -761,12 +778,12 @@ export function changeTaskSchedule(familyId: string, task: Task, fields: TaskFie
 }
 
 /**
- * Deleting a chore (default chores too): it no longer counts from today. The document is kept
- * (ended, not removed) so past days, their checkmarks and the money already earned never change.
+ * Removes a recurring chore from tomorrow (D94): today's checkmark and money stay. A chore that
+ * hasn't started yet is cancelled. Past days and paid weeks never change.
  */
-export function endTask(familyId: string, taskId: string, uid: string, paidThrough: string) {
-  updateDoc(doc(db, `${familyPath(familyId)}/tasks/${taskId}`), {
-    endDate: deleteEndDate(israelDate(), paidThrough),
+export function endTask(familyId: string, task: Pick<Task, 'id' | 'startDate'>, uid: string, paidThrough: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/tasks/${task.id}`), {
+    endDate: removalEndDate(task.startDate, israelDate(), paidThrough),
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   }).catch((err) => console.warn('endTask failed', err));
@@ -855,6 +872,86 @@ function toParentTask(snap: DocumentSnapshot<DocumentData>): ParentTask {
 }
 
 /** All tasks of one parent (open and done); deleted ones are hidden by `groupParentTasks`. */
+export function useOneTimeTasks(familyId: string, childId: string): Live<OneTimeTask[]> {
+  return useLiveQuery(
+    `oneTimeTasks:${familyId}:${childId}`,
+    () => query(collection(db, `${familyPath(familyId)}/oneTimeTasks`), where('childId', '==', childId)),
+    (s) => {
+      const d = s.data({ serverTimestamps: 'estimate' }) ?? {};
+      return {
+        id: s.id,
+        childId: d.childId,
+        title: d.title ?? '',
+        date: typeof d.date === 'string' ? d.date : '9999-12-31',
+        reminderTime: typeof d.reminderTime === 'string' ? d.reminderTime : null,
+        done: d.done === true,
+        doneDate: typeof d.doneDate === 'string' ? d.doneDate : null,
+        doneBy: typeof d.doneBy === 'string' ? d.doneBy : null,
+        deleted: d.deletedAt != null,
+        createdAt: toDate(d.createdAt),
+        pending: s.metadata.hasPendingWrites,
+      };
+    },
+  );
+}
+
+export interface OneTimeTaskFields {
+  title: string;
+  date: string;
+  reminderTime: string | null;
+}
+
+const oneTimeFields = (f: OneTimeTaskFields) => ({
+  title: f.title.trim().slice(0, 80),
+  date: f.date,
+  reminderTime: f.reminderTime,
+});
+
+/** Shows up at once on this phone (offline too) and within seconds on the other phone and the tablet. */
+export function createOneTimeTask(familyId: string, childId: string, uid: string, fields: OneTimeTaskFields): string {
+  const id = newEventId();
+  setDoc(doc(db, `${familyPath(familyId)}/oneTimeTasks/${id}`), {
+    childId,
+    ...oneTimeFields(fields),
+    done: false,
+    createdBy: uid,
+    createdAt: serverTimestamp(),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('createOneTimeTask failed', err));
+  return id;
+}
+
+export function updateOneTimeTask(familyId: string, id: string, uid: string, fields: OneTimeTaskFields) {
+  updateDoc(doc(db, `${familyPath(familyId)}/oneTimeTasks/${id}`), {
+    ...oneTimeFields(fields),
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('updateOneTimeTask failed', err));
+}
+
+/** Done on `day` (the day it was actually done), or not done again. */
+export function setOneTimeTaskDone(familyId: string, id: string, uid: string, done: boolean, day: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/oneTimeTasks/${id}`), {
+    done,
+    doneBy: done ? uid : null,
+    doneAt: done ? serverTimestamp() : null,
+    doneDate: done ? day : null,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('setOneTimeTaskDone failed', err));
+}
+
+/** Removed by a parent, done or not (D94). Stays in history; its reminders stop. */
+export function removeOneTimeTask(familyId: string, id: string, uid: string) {
+  updateDoc(doc(db, `${familyPath(familyId)}/oneTimeTasks/${id}`), {
+    deletedAt: serverTimestamp(),
+    deletedBy: uid,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('removeOneTimeTask failed', err));
+}
+
 export function useParentTasks(familyId: string, assigneeUid: string | null): Live<ParentTask[]> {
   return useLiveQuery(
     assigneeUid ? `parentTasks:${familyId}:${assigneeUid}` : null,

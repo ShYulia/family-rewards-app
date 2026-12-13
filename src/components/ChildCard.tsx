@@ -1,14 +1,18 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { isTaskWeekday, reminderMarks, sundayOf } from '@shared/week';
+import { isTaskWeekday, oneTimeForDay, reminderMarks, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
+  removeOneTimeTask,
+  setOneTimeTaskDone,
   setTaskDone,
+  updateOneTimeTask,
   useDoneRange,
   useEvents,
   useExcusedRange,
+  useOneTimeTasks,
   useSummary,
   useTasks,
   useWarningWeek,
@@ -16,6 +20,7 @@ import {
   type Child,
   type EventKind,
   type Member,
+  type OneTimeTask,
 } from '@/lib/data';
 import { israelDate } from '@/lib/dates';
 import { relativeTime } from '@/lib/format';
@@ -24,7 +29,9 @@ import { accentFor, colors, radius } from '@/theme';
 import { Coin, Flower, Heart, WarningMark } from './Art';
 import { WarningMarks } from './Behavior';
 import { HeartBar } from './HeartGarden';
+import { OneTimeTaskForm } from './OneTimeTasks';
 import { TaskList } from './TaskList';
+import { NewTaskSheet } from './TaskManager';
 import { WeekEarnings } from './WeekEarnings';
 import { Card, Txt } from './Ui';
 
@@ -56,6 +63,10 @@ export function ChildCard({
   const tasks = useTasks(familyId, child.id).data;
   const doneToday = useDoneRange(familyId, child.id, today, today).data;
   const excusedToday = useExcusedRange(familyId, child.id, today, today).data;
+  // One-time tasks for today, including open ones carried forward from earlier days (D94).
+  const oneTimeToday = oneTimeForDay(useOneTimeTasks(familyId, child.id).data, today, today);
+  const [adding, setAdding] = useState(false);
+  const [editingOnce, setEditingOnce] = useState<OneTimeTask | null>(null);
   const last = recent.find((e) => !e.removed);
   const lastSad = recentSad.find((e) => !e.removed);
   const lastTap = useRef<Record<EventKind, number>>({ heart: 0, sad: 0 });
@@ -107,7 +118,18 @@ export function ChildCard({
       ) : null}
 
       <View style={{ gap: 6 }}>
-        <Txt weight="bold" color={colors.textSoft}>{t('todayTasks')}</Txt>
+        <View style={styles.tasksHeader}>
+          <Txt weight="bold" color={colors.textSoft} style={{ flex: 1 }}>{t('todayTasks')}</Txt>
+          <Pressable
+            onPress={() => setAdding(true)}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`${t('addTask')} – ${child.name}`}
+            style={({ pressed }) => [styles.addTask, { borderColor: accent.main }, pressed && { opacity: 0.7 }]}
+          >
+            <Txt weight="bold" size={14} color={accent.deep}>{t('addTaskShort')}</Txt>
+          </Pressable>
+        </View>
         <TaskList
           tasks={tasks}
           date={today}
@@ -119,8 +141,32 @@ export function ChildCard({
           maxAgorot={earnings.maxAgorot}
           showTotal={isTaskWeekday(today)}
           onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
+          oneTime={oneTimeToday}
+          onToggleOneTime={(task, next) => setOneTimeTaskDone(familyId, task.id, uid, next, today)}
+          onEditOneTime={setEditingOnce}
         />
       </View>
+
+      <NewTaskSheet visible={adding} familyId={familyId} childId={child.id} kids={[child]} uid={uid} onClose={() => setAdding(false)} />
+      <Modal visible={editingOnce != null} transparent animationType="slide" onRequestClose={() => setEditingOnce(null)}>
+        {editingOnce != null ? (
+          <OneTimeTaskForm
+            task={editingOnce}
+            childId={child.id}
+            kids={[child]}
+            today={today}
+            onClose={() => setEditingOnce(null)}
+            onSave={(fields) => {
+              if (!editingOnce.done) updateOneTimeTask(familyId, editingOnce.id, uid, fields);
+              setEditingOnce(null);
+            }}
+            onRemove={() => {
+              removeOneTimeTask(familyId, editingOnce.id, uid);
+              setEditingOnce(null);
+            }}
+          />
+        ) : null}
+      </Modal>
 
       <View style={styles.buttons}>
         <Pressable
@@ -173,6 +219,8 @@ const styles = StyleSheet.create({
   infoRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   info: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   buttons: { flexDirection: 'row', gap: 12, marginTop: 6 },
+  tasksHeader: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  addTask: { paddingHorizontal: 12, paddingVertical: 4, borderRadius: radius.pill, borderWidth: 1.5, backgroundColor: colors.card },
   bigButton: {
     height: 84,
     borderRadius: radius.md,

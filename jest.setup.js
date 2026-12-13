@@ -17,7 +17,15 @@ jest.mock('react-native-reanimated', () => {
     default: Animated,
     ...Animated,
     Easing: new Proxy({}, { get: () => () => identity }),
-    useSharedValue: (v) => ({ value: v }),
+    useSharedValue: (v) => ({
+      value: v,
+      get() {
+        return this.value;
+      },
+      set(next) {
+        this.value = next;
+      },
+    }),
     useAnimatedStyle: (fn) => fn(),
     useReducedMotion: () => true,
     withTiming: identity,

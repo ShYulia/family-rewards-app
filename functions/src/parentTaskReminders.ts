@@ -8,12 +8,15 @@
  * The Cloud Tasks queue and FCM are behind small interfaces so the tests can replace them.
  */
 import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
-import { checkDelivery, planReminder, reminderText, type NotifyState, type TaskForReminder } from './parentTaskLogic.js';
+import { ONE_TIME_GRACE_MS, ONE_TIME_LEAD_MS, oneTimeDueMs, oneTimeReminderText } from './oneTimeTaskLogic.js';
+import { checkDelivery, LEAD_MS, planReminder, reminderText, type NotifyState, type TaskForReminder } from './parentTaskLogic.js';
 
 export interface ReminderJob {
   familyId: string;
   taskId: string;
   notifyId: string;
+  /** missing = a parent's task (D90); 'oneTime' = a child's one-time task (D95) */
+  kind?: 'oneTime';
 }
 
 export interface ReminderQueue {
@@ -26,6 +29,8 @@ export interface ReminderQueue {
 export interface PushMessage {
   title: string;
   body: string;
+  /** the app's Android notification channel */
+  channelId: string;
   /** Android drops the message after this long (it would no longer be true). */
   ttlMs: number;
   /** Same tag = a second delivery replaces the first on the phone instead of adding a new one. */
@@ -46,16 +51,80 @@ export interface PushSender {
 }
 
 export const PUSH_CHANNEL_ID = 'parent-tasks';
+/** The tablets' reminder channel (the same one the local chore reminders use). */
+export const CHILD_PUSH_CHANNEL_ID = 'tidy-reminders';
 
 const ms = (v: unknown) => (v instanceof Timestamp ? v.toMillis() : 0);
 
-function toTask(d: DocumentData): TaskForReminder {
-  return {
+type FamilyRef = FirebaseFirestore.DocumentReference;
+
+/**
+ * What differs between the two kinds of reminders that share this pipeline: where the task lives,
+ * when its reminder is due, who receives it, and what it says.
+ */
+interface ReminderKind {
+  collection: 'parentTasks' | 'oneTimeTasks';
+  jobKind: ReminderJob['kind'];
+  leadMs: number;
+  graceMs: number;
+  toTask(d: DocumentData, notify: NotifyState | null, nowMs: number): TaskForReminder;
+  /** the account ids whose registered devices receive it */
+  recipients(familyRef: FamilyRef, d: DocumentData): Promise<string[]>;
+  message(d: DocumentData, dueMs: number, nowMs: number, job: ReminderJob): PushMessage;
+}
+
+/** Parents' tasks (D88–D90): one reminder 30 minutes before the due time, to the assignee's phones. */
+const PARENT_TASK: ReminderKind = {
+  collection: 'parentTasks',
+  jobKind: undefined,
+  leadMs: LEAD_MS,
+  graceMs: 0,
+  toTask: (d) => ({
     open: d.done !== true && d.deletedAt == null,
     dueMs: d.dueAt instanceof Timestamp ? d.dueAt.toMillis() : null,
     updatedMs: ms(d.updatedAt) || ms(d.createdAt),
-  };
-}
+  }),
+  recipients: async (_familyRef, d) => [String(d.assigneeUid ?? '')],
+  message: (d, dueMs, nowMs, job) => ({
+    ...reminderText(String(d.title ?? ''), dueMs, nowMs),
+    channelId: PUSH_CHANNEL_ID,
+    ttlMs: Math.max(1_000, dueMs - nowMs),
+    tag: `parent-task-${job.taskId}`,
+    data: { kind: 'parentTask', familyId: job.familyId, taskId: job.taskId },
+  }),
+};
+
+/**
+ * Children's one-time tasks (D94, D95): at the reminder time on its date, then every next day at the
+ * same time until it is done or removed, to the child's tablet(s).
+ */
+const ONE_TIME_TASK: ReminderKind = {
+  collection: 'oneTimeTasks',
+  jobKind: 'oneTime',
+  leadMs: ONE_TIME_LEAD_MS,
+  graceMs: ONE_TIME_GRACE_MS,
+  toTask: (d, notify, nowMs) => {
+    const lastSentDue = notify && notify.sentAtMs !== null ? notify.dueMs : null;
+    return {
+      open: d.done !== true && d.deletedAt == null,
+      dueMs: oneTimeDueMs(d.date, d.reminderTime, lastSentDue, nowMs),
+      updatedMs: ms(d.updatedAt) || ms(d.createdAt),
+    };
+  },
+  recipients: async (familyRef, d) => {
+    const members = await familyRef.collection('members').where('childId', '==', String(d.childId ?? '')).get();
+    return members.docs.filter((m) => m.get('role') === 'child').map((m) => m.id);
+  },
+  message: (d, _dueMs, _nowMs, job) => ({
+    ...oneTimeReminderText(String(d.title ?? '')),
+    channelId: CHILD_PUSH_CHANNEL_ID,
+    ttlMs: 12 * 60 * 60_000, // a tablet that is off for a while still gets it the same day
+    tag: `one-time-${job.taskId}`,
+    data: { kind: 'oneTimeTask', familyId: job.familyId, taskId: job.taskId },
+  }),
+};
+
+const kindOf = (job: ReminderJob): ReminderKind => (job.kind === 'oneTime' ? ONE_TIME_TASK : PARENT_TASK);
 
 function toNotify(v: unknown): NotifyState | null {
   if (!v || typeof v !== 'object') return null;
@@ -79,27 +148,43 @@ export type ScheduleResult = 'scheduled' | 'cancelled' | 'noop' | 'missing' | 'c
  * The Cloud Task is added first (idempotent id), then recorded on the task in a transaction; if the
  * task changed in between, the next trigger plans again and this Cloud Task is ignored when it fires.
  */
-export async function scheduleParentTaskReminder(
+export function scheduleParentTaskReminder(db: Firestore, queue: ReminderQueue, familyId: string, taskId: string, nowMs = Date.now()) {
+  return scheduleReminder(PARENT_TASK, db, queue, familyId, taskId, nowMs);
+}
+
+/** A child's one-time task was created, edited, done/undone or removed (D95). */
+export function scheduleOneTimeTaskReminder(db: Firestore, queue: ReminderQueue, familyId: string, taskId: string, nowMs = Date.now()) {
+  return scheduleReminder(ONE_TIME_TASK, db, queue, familyId, taskId, nowMs);
+}
+
+async function scheduleReminder(
+  kind: ReminderKind,
   db: Firestore,
   queue: ReminderQueue,
   familyId: string,
   taskId: string,
-  nowMs = Date.now(),
+  nowMs: number,
 ): Promise<ScheduleResult> {
-  const ref = db.collection('families').doc(familyId).collection('parentTasks').doc(taskId);
+  const ref = db.collection('families').doc(familyId).collection(kind.collection).doc(taskId);
+  const planFor = (d: DocumentData, notifyRaw: unknown) => {
+    const notify = toNotify(notifyRaw);
+    return planReminder(familyId, taskId, kind.toTask(d, notify, nowMs), notify, nowMs, kind.leadMs, kind.graceMs);
+  };
   const first = await ref.get();
   if (!first.exists) return 'missing';
-  const plan = planReminder(familyId, taskId, toTask(first.data()!), toNotify(first.get('notify')), nowMs);
+  const plan = planFor(first.data()!, first.get('notify'));
   if (plan.action === 'none') return 'noop';
 
   if (plan.action === 'schedule') {
-    await queue.enqueue({ familyId, taskId, notifyId: plan.next.id }, plan.next.id, new Date(Math.max(nowMs, plan.next.sendAtMs)));
+    const job: ReminderJob = { familyId, taskId, notifyId: plan.next.id };
+    if (kind.jobKind) job.kind = kind.jobKind;
+    await queue.enqueue(job, plan.next.id, new Date(Math.max(nowMs, plan.next.sendAtMs)));
   }
 
   const committed = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
     if (!snap.exists) return false;
-    const again = planReminder(familyId, taskId, toTask(snap.data()!), toNotify(snap.get('notify')), nowMs);
+    const again = planFor(snap.data()!, snap.get('notify'));
     const same =
       again.action === plan.action && (again.action !== 'schedule' || (plan.action === 'schedule' && again.next.id === plan.next.id));
     if (!same) return false;
@@ -143,21 +228,27 @@ export class RetryLater extends Error {
  *      next retry sends again: a possible duplicate, never a lost reminder. Android shows the
  *      duplicate in place of the first (same tag), so it doesn't pile up.
  */
-export async function deliverParentTaskReminder(
+export function deliverParentTaskReminder(db: Firestore, push: PushSender, queue: ReminderQueue, job: ReminderJob, nowMs = Date.now()) {
+  return deliverReminder(db, push, queue, job, nowMs);
+}
+
+/** Delivers either kind of reminder; the job says which (D95). */
+export async function deliverReminder(
   db: Firestore,
   push: PushSender,
   queue: ReminderQueue,
   job: ReminderJob,
   nowMs = Date.now(),
 ): Promise<DeliveryResult> {
+  const kind = kindOf(job);
   const familyRef = db.collection('families').doc(job.familyId);
-  const ref = familyRef.collection('parentTasks').doc(job.taskId);
+  const ref = familyRef.collection(kind.collection).doc(job.taskId);
 
   const claim = await db.runTransaction(async (tx) => {
     const snap = await tx.get(ref);
-    const task = snap.exists ? toTask(snap.data()!) : null;
     const notify = snap.exists ? toNotify(snap.get('notify')) : null;
-    const check = checkDelivery(task, notify, job.notifyId, nowMs);
+    const task = snap.exists ? kind.toTask(snap.data()!, notify, nowMs) : null;
+    const check = checkDelivery(task, notify, job.notifyId, nowMs, kind.graceMs);
     if (!check.ok) return { check, data: null };
     tx.update(ref, { 'notify.claimedAtMs': nowMs, 'notify.attempts': (notify?.attempts ?? 0) + 1 });
     return { check, data: snap.data()! };
@@ -167,15 +258,16 @@ export async function deliverParentTaskReminder(
     if (claim.check.reason === 'busy') throw new RetryLater('another attempt is sending');
     if (claim.check.reason === 'relay') {
       // A far-ahead task: plan again now that we are within reach.
-      await scheduleParentTaskReminder(db, queue, job.familyId, job.taskId, nowMs);
+      await scheduleReminder(kind, db, queue, job.familyId, job.taskId, nowMs);
       return 'relayed';
     }
     return claim.check.reason;
   }
 
   const data = claim.data!;
-  const assignee = String(data.assigneeUid ?? '');
-  const devices = await familyRef.collection('devices').where('uid', '==', assignee).get();
+  const recipients = (await kind.recipients(familyRef, data)).filter(Boolean);
+  const devices =
+    recipients.length > 0 ? await familyRef.collection('devices').where('uid', 'in', recipients.slice(0, 30)).get() : { docs: [] as FirebaseFirestore.QueryDocumentSnapshot[] };
   const tokens = devices.docs.map((d) => String(d.get('token') ?? d.id)).filter(Boolean);
   const release = () => ref.update({ 'notify.claimedAtMs': null });
 
@@ -185,16 +277,10 @@ export async function deliverParentTaskReminder(
     return 'no-device';
   }
 
-  const dueMs = (data.dueAt as Timestamp).toMillis();
-  const text = reminderText(String(data.title ?? ''), dueMs, nowMs);
+  const dueMs = toNotify(data.notify)?.dueMs ?? nowMs;
   let result: PushResult;
   try {
-    result = await push.send(tokens, {
-      ...text,
-      ttlMs: Math.max(1_000, dueMs - nowMs),
-      tag: `parent-task-${job.taskId}`,
-      data: { kind: 'parentTask', familyId: job.familyId, taskId: job.taskId },
-    });
+    result = await push.send(tokens, kind.message(data, dueMs, nowMs, job));
   } catch (err) {
     await release();
     throw new RetryLater(`send failed: ${(err as Error).message}`);

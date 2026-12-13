@@ -1,14 +1,16 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { addDays, datesBetween, doneKey, isTaskDue, isTaskWeekday, sundayOf, weekdayOf } from '@shared/week';
+import { addDays, datesBetween, doneKey, isTaskDue, isTaskWeekday, oneTimeForDay, sundayOf, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
 import {
   setExcused,
+  setOneTimeTaskDone,
   setTaskDone,
   useDoneRange,
   useEventsRange,
   useExcusedRange,
+  useOneTimeTasks,
   useTasks,
   useWeeklyMaxAgorot,
   type BehaviorEvent,
@@ -56,6 +58,7 @@ export function WeekView({
   const end = addDays(weekStart, 6);
 
   const tasks = useTasks(familyId, childId).data;
+  const oneTimeAll = useOneTimeTasks(familyId, childId).data;
   const maxAgorot = useWeeklyMaxAgorot(familyId);
   const done = useDoneRange(familyId, childId, weekStart, end).data;
   const excused = useExcusedRange(familyId, childId, weekStart, end).data;
@@ -169,6 +172,9 @@ export function WeekView({
               maxAgorot={maxAgorot}
               showTotal={isTaskWeekday(selected)}
               onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
+              oneTime={oneTimeForDay(oneTimeAll, selected, today)}
+              oneTimeLocked={selected > today}
+              onToggleOneTime={(task, next) => uid && setOneTimeTaskDone(familyId, task.id, uid, next, selected)}
             />
             {parent && uid && !locked && isTaskWeekday(selected) ? (
               <View style={styles.excuseRow}>
