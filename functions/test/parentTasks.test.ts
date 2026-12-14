@@ -340,3 +340,66 @@ describe('delivery: at-least-once, duplicates kept to a minimum (D90)', () => {
     }
   });
 });
+
+describe('each parent chooses the reminder (D98)', () => {
+  it('a day before: planned 24 hours ahead, and the text names the day and time', async () => {
+    const due = NOW + 2 * 24 * 60 * MIN; // 10.12 14:00 in Israel
+    const id = await addTask(due, { reminderMinutes: 1440 });
+    expect(await schedule(id)).toBe('scheduled');
+    const [, { job, at }] = queue.only();
+    expect(at.getTime()).toBe(due - 24 * 60 * MIN);
+    expect(await deliver(job, due - 24 * 60 * MIN)).toBe('sent');
+    expect(push.sent[0].message.body).toBe('תזכורת: מחר ב-14:00 — לאסוף את הילדות');
+  });
+
+  it('no reminder: nothing is planned, and choosing none later cancels the planned one', async () => {
+    const none = await addTask(NOW + 120 * MIN, { reminderMinutes: null });
+    expect(await schedule(none)).toBe('noop');
+    const id = await addTask(NOW + 120 * MIN);
+    await schedule(id);
+    const [oldId, { job }] = queue.only();
+    await change(id, { reminderMinutes: null, updatedBy: 'dad' }, NOW + MIN);
+    expect(await schedule(id, NOW + MIN)).toBe('cancelled');
+    expect(queue.removed).toEqual([oldId]);
+    expect(await deliver(job, NOW + 90 * MIN)).toBe('stale');
+    expect(push.sent).toHaveLength(0);
+  });
+
+  it('Dad changes the reminder on Mom’s task: the old one is replaced, only the new one is sent', async () => {
+    const id = await addTask(NOW + 120 * MIN); // no choice yet = 30 minutes
+    await schedule(id);
+    const [oldId, old] = queue.only();
+    await change(id, { reminderMinutes: 10, updatedBy: 'dad' }, NOW + MIN);
+    expect(await schedule(id, NOW + MIN)).toBe('scheduled');
+    expect(queue.removed).toEqual([oldId]);
+    const [, fresh] = queue.only();
+    expect(fresh.at.getTime()).toBe(NOW + 110 * MIN);
+    expect(await deliver(old.job, NOW + 90 * MIN)).toBe('stale');
+    expect(await deliver(fresh.job, NOW + 110 * MIN)).toBe('sent');
+    expect(push.sent.map((s) => s.message.body)).toEqual(['תזכורת: בעוד 10 דקות — לאסוף את הילדות']);
+  });
+
+  it('at the time: sent at the due time saying "now", and still within a few minutes on a retry', async () => {
+    const due = NOW + 60 * MIN;
+    const id = await addTask(due, { reminderMinutes: 0 });
+    await schedule(id);
+    const [, { job, at }] = queue.only();
+    expect(at.getTime()).toBe(due);
+    push.next = () => ({ delivered: 0, invalidTokens: [], transientFailures: 1 });
+    await expect(deliver(job, due)).rejects.toBeInstanceOf(RetryLater);
+    push.next = (tokens) => ({ delivered: tokens.length, invalidTokens: [], transientFailures: 0 });
+    expect(await deliver(job, due + 3 * MIN)).toBe('sent');
+    expect(push.sent.at(-1)!.message.body).toBe('תזכורת: עכשיו — לאסוף את הילדות');
+    expect(push.sent.at(-1)!.message.ttlMs).toBe(10 * MIN);
+    expect(await notifyOf(id)).toMatchObject({ leadMs: 0 });
+  });
+
+  it('a task planned before D98 (no lead on record, no choice) is left exactly as it was', async () => {
+    const id = await addTask(NOW + 120 * MIN);
+    await schedule(id);
+    const raw = { ...(await notifyOf(id)) };
+    delete raw.leadMs;
+    await db.doc(`${F()}/parentTasks/${id}`).update({ notify: raw });
+    expect(await schedule(id, NOW + MIN)).toBe('noop');
+  });
+});

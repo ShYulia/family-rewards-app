@@ -300,7 +300,15 @@ service cloud.firestore {
       return data.title is string && data.title.trim().size() > 0 && data.title.size() <= 80
         && (!('description' in data) || data.description == null
           || (data.description is string && data.description.size() <= 500))
-        && (data.dueAt == null || data.dueAt is timestamp);
+        && (data.dueAt == null || data.dueAt is timestamp)
+        && validReminderMinutes(data);
+    }
+
+    // How long before the due time the push reminder goes out (D98): none (null), at the time (0),
+    // 10, 30 or 60 minutes, or a day. Missing = 30 minutes (tasks from before D98, older app versions).
+    function validReminderMinutes(data) {
+      return !('reminderMinutes' in data) || data.reminderMinutes == null
+        || data.reminderMinutes in [0, 10, 30, 60, 1440];
     }
 
     // Who may edit or delete a task: the Super Admin any task; a parent only a task they created
@@ -315,7 +323,7 @@ service cloud.firestore {
     function validNewParentTask(familyId, taskId) {
       let data = request.resource.data;
       return validId(taskId)
-        && data.keys().hasOnly(['assigneeUid', 'title', 'description', 'dueAt', 'done', 'doneBy', 'doneAt', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['assigneeUid', 'title', 'description', 'dueAt', 'reminderMinutes', 'done', 'doneBy', 'doneAt', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && data.keys().hasAll(['assigneeUid', 'title', 'dueAt', 'done', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
         && validParentTaskContent(data)
         && data.done == false
@@ -326,12 +334,12 @@ service cloud.firestore {
         && (isSuperAdmin(familyId) || data.assigneeUid == request.auth.uid);
     }
 
-    // Title, description, due time; only the Super Admin may move a task to another parent.
+    // Title, description, due time, reminder; only the Super Admin may move a task to another parent.
     function isParentTaskEdit(familyId) {
       let data = request.resource.data;
       let changed = data.diff(resource.data).affectedKeys();
       return canManageParentTask(familyId)
-        && changed.hasOnly(['title', 'description', 'dueAt', 'assigneeUid', 'updatedBy', 'updatedAt'])
+        && changed.hasOnly(['title', 'description', 'dueAt', 'reminderMinutes', 'assigneeUid', 'updatedBy', 'updatedAt'])
         && validParentTaskContent(data)
         && stamped(data, 'updatedBy', 'updatedAt')
         && (!changed.hasAny(['assigneeUid'])
@@ -349,6 +357,18 @@ service cloud.firestore {
         && (data.done
           ? stamped(data, 'doneBy', 'doneAt')
           : (data.get('doneBy', null) == null && data.get('doneAt', null) == null))
+        && stamped(data, 'updatedBy', 'updatedAt');
+    }
+
+    // The parent a task is assigned to chooses their own reminder for it (D98), even on a task Mom
+    // gave them, which they can't otherwise change: only `reminderMinutes`, stamped.
+    function isParentTaskReminderChoice(familyId) {
+      let data = request.resource.data;
+      let changed = data.diff(resource.data).affectedKeys();
+      return !('deletedAt' in resource.data)
+        && resource.data.assigneeUid == request.auth.uid
+        && changed.hasOnly(['reminderMinutes', 'updatedBy', 'updatedAt'])
+        && validReminderMinutes(data)
         && stamped(data, 'updatedBy', 'updatedAt');
     }
 
@@ -535,7 +555,8 @@ service cloud.firestore {
         allow read: if isParent(familyId);
         allow create: if isParent(familyId) && validNewParentTask(familyId, taskId);
         allow update: if isParent(familyId)
-          && (isParentTaskEdit(familyId) || isParentTaskToggle(familyId) || isParentTaskDeletion(familyId));
+          && (isParentTaskEdit(familyId) || isParentTaskToggle(familyId) || isParentTaskReminderChoice(familyId)
+            || isParentTaskDeletion(familyId));
         allow delete: if false;
       }
 

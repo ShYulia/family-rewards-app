@@ -94,8 +94,30 @@ export type GardenTheme = (typeof gardenThemes)[keyof typeof gardenThemes];
  * her name, its heart colour. Arbel = sunny, Naomi = fairy (see gardenKindFor).
  */
 export const kidIdentity = {
-  sunny: { name: '#A8521C', heart: '#D93B30', heartSoft: '#FDECE6', flower: 'sunflower' },
-  fairy: { name: '#6A3FB8', heart: '#D81B60', heartSoft: '#FCE6EF', flower: 'daisy' },
+  sunny: { name: '#A8521C', heart: '#D93B30', heartSoft: '#FDECE6', flower: 'sunflower', border: '#FFD27A', soft: '#FFF6DA' },
+  fairy: { name: '#6A3FB8', heart: '#D81B60', heartSoft: '#FCE6EF', flower: 'daisy', border: '#D7C3F5', soft: '#FAF2FF' },
+} as const;
+
+/** The warm parent card (D98): task rows on the girl's soft colour, done rows mint, values in a chip. */
+export const cardTask = {
+  doneSoft: '#E7F5EE',
+  valueSoft: '#FFF0B8',
+  valueDoneSoft: '#D3EEE1',
+  chipLine: '#E2D5DD',
+  reminderText: '#5C548F', // on colors.sadSoft: 6.3:1
+} as const;
+
+/** The parents' planner and to-do cards (D98): one calm blue, with a soft red for overdue tasks. */
+export const planner = {
+  accent: '#4F6E96', // buttons, links, the selected filter: 5.2:1 on white
+  accentSoft: '#DCE7F4',
+  accentText: '#2F4F78',
+  ring: '#8E9DB4',
+  icon: '#6A7D96', // the thin bell in a task's meta line: 4.5:1 on white
+  creator: '#A3285C', // "מאמא": who created a task, when it was someone else
+  overdue: '#B0353F',
+  overdueSoft: '#FDF0F1',
+  overdueLine: '#F0C9CC',
 } as const;
 
 export const fonts = {

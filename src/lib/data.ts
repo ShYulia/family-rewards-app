@@ -34,7 +34,7 @@ import {
   type TaskSchedule,
 } from '@shared/week';
 import { israelDate } from './dates';
-import type { ParentTask } from './parentTasks';
+import { toReminderMinutes, type ParentTask, type ReminderMinutes } from './parentTasks';
 import { db } from './firebase';
 
 // ---------- Types ----------
@@ -862,6 +862,7 @@ function toParentTask(snap: DocumentSnapshot<DocumentData>): ParentTask {
     title: String(d.title ?? ''),
     description: typeof d.description === 'string' && d.description ? d.description : null,
     dueAt: toDate(d.dueAt),
+    reminderMinutes: toReminderMinutes(d.reminderMinutes),
     done: d.done === true,
     doneBy: typeof d.doneBy === 'string' ? d.doneBy : null,
     doneAt: toDate(d.doneAt),
@@ -974,12 +975,15 @@ export interface ParentTaskFields {
   title: string;
   description: string;
   dueAt: Date | null;
+  /** D98: how long before the due time to remind; null = no reminder */
+  reminderMinutes: ReminderMinutes | null;
 }
 
 const taskFields = (f: ParentTaskFields) => ({
   title: f.title.trim().slice(0, 80),
   description: f.description.trim().slice(0, 500) || null,
   dueAt: f.dueAt ? FirestoreTimestamp.fromDate(f.dueAt) : null,
+  reminderMinutes: f.reminderMinutes,
 });
 
 export function createParentTask(familyId: string, assigneeUid: string, uid: string, fields: ParentTaskFields): string {
@@ -1012,6 +1016,18 @@ export function setParentTaskDone(familyId: string, id: string, uid: string, don
     updatedBy: uid,
     updatedAt: serverTimestamp(),
   }).catch((err) => console.warn('setParentTaskDone failed', err));
+}
+
+/**
+ * The assignee's own reminder choice (D98) — allowed even on a task Mom gave them; only this field
+ * changes. The server replans the push reminder.
+ */
+export function setParentTaskReminder(familyId: string, id: string, uid: string, reminderMinutes: ReminderMinutes | null) {
+  updateDoc(doc(db, `${familyPath(familyId)}/parentTasks/${id}`), {
+    reminderMinutes,
+    updatedBy: uid,
+    updatedAt: serverTimestamp(),
+  }).catch((err) => console.warn('setParentTaskReminder failed', err));
 }
 
 /** Marked deleted (kept for the record); the server cancels its push reminder. */

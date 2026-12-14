@@ -2,14 +2,23 @@
  * Push reminders for parents' tasks through Google Cloud Tasks and FCM (D88–D90). Event-driven:
  * nothing runs unless a task changes or a planned notification is due.
  *
- *   task written  ─► scheduleParentTaskReminder ─► one Cloud Task at (due − 30 min)
+ *   task written  ─► scheduleParentTaskReminder ─► one Cloud Task at (due − the task's lead, D98)
  *   Cloud Task    ─► deliverParentTaskReminder   ─► checks, claims, sends to the assignee's phones
  *
  * The Cloud Tasks queue and FCM are behind small interfaces so the tests can replace them.
  */
 import { FieldValue, Timestamp, type DocumentData, type Firestore } from 'firebase-admin/firestore';
 import { ONE_TIME_GRACE_MS, ONE_TIME_LEAD_MS, oneTimeDueMs, oneTimeReminderText } from './oneTimeTaskLogic.js';
-import { checkDelivery, LEAD_MS, planReminder, reminderText, type NotifyState, type TaskForReminder } from './parentTaskLogic.js';
+import {
+  AT_TIME_GRACE_MS,
+  checkDelivery,
+  LEAD_MS,
+  leadFromReminderMinutes,
+  planReminder,
+  reminderText,
+  type NotifyState,
+  type TaskForReminder,
+} from './parentTaskLogic.js';
 
 export interface ReminderJob {
   familyId: string;
@@ -65,30 +74,39 @@ type FamilyRef = FirebaseFirestore.DocumentReference;
 interface ReminderKind {
   collection: 'parentTasks' | 'oneTimeTasks';
   jobKind: ReminderJob['kind'];
-  leadMs: number;
-  graceMs: number;
+  /** when this task's reminder goes out: lead before its time, grace after it, and the lead older plans used */
+  timing(d: DocumentData): { leadMs: number; graceMs: number; legacyLeadMs: number };
   toTask(d: DocumentData, notify: NotifyState | null, nowMs: number): TaskForReminder;
   /** the account ids whose registered devices receive it */
   recipients(familyRef: FamilyRef, d: DocumentData): Promise<string[]>;
   message(d: DocumentData, dueMs: number, nowMs: number, job: ReminderJob): PushMessage;
 }
 
-/** Parents' tasks (D88–D90): one reminder 30 minutes before the due time, to the assignee's phones. */
+/**
+ * Parents' tasks (D88–D90): one reminder before the due time, to the assignee's phones. The task's
+ * `reminderMinutes` chooses how long before (D98): none, at the time, 10, 30 or 60 minutes, or a day;
+ * missing = 30 minutes as before.
+ */
 const PARENT_TASK: ReminderKind = {
   collection: 'parentTasks',
   jobKind: undefined,
-  leadMs: LEAD_MS,
-  graceMs: 0,
+  timing: (d) => {
+    const lead = leadFromReminderMinutes(d.reminderMinutes) ?? LEAD_MS;
+    return { leadMs: lead, graceMs: lead === 0 ? AT_TIME_GRACE_MS : 0, legacyLeadMs: LEAD_MS };
+  },
   toTask: (d) => ({
     open: d.done !== true && d.deletedAt == null,
-    dueMs: d.dueAt instanceof Timestamp ? d.dueAt.toMillis() : null,
+    // "No reminder" plans nothing (and cancels one that was planned).
+    dueMs: d.dueAt instanceof Timestamp && leadFromReminderMinutes(d.reminderMinutes) !== null ? d.dueAt.toMillis() : null,
     updatedMs: ms(d.updatedAt) || ms(d.createdAt),
   }),
   recipients: async (_familyRef, d) => [String(d.assigneeUid ?? '')],
   message: (d, dueMs, nowMs, job) => ({
-    ...reminderText(String(d.title ?? ''), dueMs, nowMs),
+    ...reminderText(String(d.title ?? ''), dueMs, nowMs, leadFromReminderMinutes(d.reminderMinutes) ?? LEAD_MS),
     channelId: PUSH_CHANNEL_ID,
-    ttlMs: Math.max(1_000, dueMs - nowMs),
+    // Until the due time (after that the text is no longer true), and at least a few minutes, so a
+    // reminder "at the time" (D98) still reaches a phone that is briefly offline.
+    ttlMs: Math.max(dueMs - nowMs, AT_TIME_GRACE_MS),
     tag: `parent-task-${job.taskId}`,
     data: { kind: 'parentTask', familyId: job.familyId, taskId: job.taskId },
   }),
@@ -101,8 +119,7 @@ const PARENT_TASK: ReminderKind = {
 const ONE_TIME_TASK: ReminderKind = {
   collection: 'oneTimeTasks',
   jobKind: 'oneTime',
-  leadMs: ONE_TIME_LEAD_MS,
-  graceMs: ONE_TIME_GRACE_MS,
+  timing: () => ({ leadMs: ONE_TIME_LEAD_MS, graceMs: ONE_TIME_GRACE_MS, legacyLeadMs: ONE_TIME_LEAD_MS }),
   toTask: (d, notify, nowMs) => {
     const lastSentDue = notify && notify.sentAtMs !== null ? notify.dueMs : null;
     return {
@@ -138,6 +155,7 @@ function toNotify(v: unknown): NotifyState | null {
     sentAtMs: typeof n.sentAtMs === 'number' ? n.sentAtMs : null,
     claimedAtMs: typeof n.claimedAtMs === 'number' ? n.claimedAtMs : null,
     attempts: typeof n.attempts === 'number' ? n.attempts : 0,
+    ...(typeof n.leadMs === 'number' ? { leadMs: n.leadMs } : {}),
   };
 }
 
@@ -168,7 +186,8 @@ async function scheduleReminder(
   const ref = db.collection('families').doc(familyId).collection(kind.collection).doc(taskId);
   const planFor = (d: DocumentData, notifyRaw: unknown) => {
     const notify = toNotify(notifyRaw);
-    return planReminder(familyId, taskId, kind.toTask(d, notify, nowMs), notify, nowMs, kind.leadMs, kind.graceMs);
+    const { leadMs, graceMs, legacyLeadMs } = kind.timing(d);
+    return planReminder(familyId, taskId, kind.toTask(d, notify, nowMs), notify, nowMs, leadMs, graceMs, legacyLeadMs);
   };
   const first = await ref.get();
   if (!first.exists) return 'missing';
@@ -248,7 +267,7 @@ export async function deliverReminder(
     const snap = await tx.get(ref);
     const notify = snap.exists ? toNotify(snap.get('notify')) : null;
     const task = snap.exists ? kind.toTask(snap.data()!, notify, nowMs) : null;
-    const check = checkDelivery(task, notify, job.notifyId, nowMs, kind.graceMs);
+    const check = checkDelivery(task, notify, job.notifyId, nowMs, snap.exists ? kind.timing(snap.data()!).graceMs : 0);
     if (!check.ok) return { check, data: null };
     tx.update(ref, { 'notify.claimedAtMs': nowMs, 'notify.attempts': (notify?.attempts ?? 0) + 1 });
     return { check, data: snap.data()! };

@@ -1,8 +1,8 @@
 import { router } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { oneTimeForDay, sundayOf } from '@shared/week';
+import { dayChoreValues, dayValue, doneKey, isTaskDue, oneTimeForDay, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   removeOneTimeTask,
@@ -23,8 +23,8 @@ import {
 import { israelDate } from '@/lib/dates';
 import { gardenKindFor } from '@/lib/garden';
 import { formatIls } from '@/lib/money';
-import { colors, kidIdentity } from '@/theme';
-import { Heart } from './Art';
+import { cardTask, colors, kidIdentity, radius, shadow } from '@/theme';
+import { Coin, Heart, WarningMark } from './Art';
 import { Icon, KidFlower } from './KidBadge';
 import { OneTimeTaskForm } from './OneTimeTasks';
 import { TaskList } from './TaskList';
@@ -35,9 +35,10 @@ import { Txt } from './Ui';
 const DOUBLE_TAP_MS = 1200;
 
 /**
- * One girl on the parent home screen: her flower and name in her garden's colour, one summary line
- * (hearts · savings, reminders only when there are any), today's tasks, and one quiet action row
- * (task, heart, reminder). The week, money and history are one tap away on her details screen.
+ * One girl on the parent home screen (D98): the warm card in her garden's colours — flower and name,
+ * hearts as "14/20", reminders only when there are any, balance and this week in one strip, today's
+ * tasks on coloured rows, and the big heart and reminder buttons. No progress bars; the week, money
+ * and history (last heart, last reminder) are one tap away on her details screen.
  */
 export function ChildCard({
   familyId,
@@ -77,75 +78,112 @@ export function ChildCard({
   }
 
   const reminders = warnings.count;
-  // "2/20" kept together left-to-right inside the Hebrew line.
-  const hearts = `⁦${summary.heartProgress}/${threshold}⁩`;
+  // "14/20" kept together left-to-right inside the Hebrew line.
+  const hearts = `\u2066${summary.heartProgress}/${threshold}\u2069`;
+  // What today is worth and what was earned so far, as plain numbers (no bar on the parent card).
+  const due = tasks.filter((task) => isTaskDue(task, today));
+  const dayMax = dayValue(earnings.maxAgorot);
+  const shares = dayChoreValues(due, today, earnings.maxAgorot);
+  const earnedToday = excusedToday.has(today)
+    ? dayMax
+    : due.reduce((sum, task) => sum + (doneToday.has(doneKey(today, task.id)) ? shares[task.id] ?? 0 : 0), 0);
+  const openDetails = () => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } });
 
   return (
-    <View style={styles.section}>
-      <Pressable
-        onPress={() => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } })}
-        accessibilityRole="button"
-        accessibilityLabel={t('kidOpenDetails', { name: child.name })}
-        style={({ pressed }) => [styles.head, pressed && { opacity: 0.7 }]}
-      >
-        <KidFlower kind={kind} size={34} />
-        <Txt weight="medium" size={24} color={identity.name} style={styles.name} numberOfLines={1}>{child.name}</Txt>
-        <Icon name="chevronEnd" size={20} color={colors.textSoft} />
-      </Pressable>
+    <View style={[styles.card, { borderColor: identity.border }]}>
+      <View style={styles.head}>
+        <KidFlower kind={kind} size={36} />
+        <Txt weight="bold" size={25} color={identity.name} style={styles.name} numberOfLines={1}>{child.name}</Txt>
+        <Pressable
+          onPress={openDetails}
+          accessibilityRole="button"
+          accessibilityLabel={t('kidOpenDetails', { name: child.name })}
+          hitSlop={8}
+          style={({ pressed }) => [styles.details, pressed && { opacity: 0.6 }]}
+        >
+          <Txt weight="medium" size={15} color={identity.name}>{t('noticeDetails')}</Txt>
+          <Icon name="chevronEnd" size={16} color={identity.name} />
+        </Pressable>
+      </View>
 
-      <View
-        style={styles.stats}
-        accessible
-        accessibilityLabel={[
-          t('heartsShortA11y', { count: summary.heartProgress, total: threshold }),
-          t('balanceShortA11y', { amount: formatIls(summary.moneyAgorot) }),
-          reminders > 0 ? (reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })) : null,
-        ]
-          .filter(Boolean)
-          .join(', ')}
-      >
-        <Heart size={15} color={identity.heart} shine={false} />
-        <Txt size={16} weight="medium">{hearts}</Txt>
-        <Txt size={16} color={colors.textSoft}>·</Txt>
-        <Txt size={16} weight="medium">{formatIls(summary.moneyAgorot)}</Txt>
+      <View style={styles.heartsRow}>
+        <View style={styles.hearts} accessible accessibilityLabel={t('heartsShortA11y', { count: summary.heartProgress, total: threshold })}>
+          <Heart size={26} color={identity.heart} shine={false} />
+          <Txt weight="bold" size={22}>{hearts}</Txt>
+        </View>
         {reminders > 0 ? (
-          <>
-            <Txt size={16} color={colors.textSoft}>·</Txt>
-            <Txt size={15} color={colors.link}>{reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })}</Txt>
-          </>
+          <View style={styles.reminders} accessible accessibilityLabel={reminders === 1 ? t('remindersWeekOne') : t('remindersWeekMany', { count: reminders })}>
+            <WarningMark size={18} />
+            <Txt weight="medium" size={14} color={cardTask.reminderText}>{reminders === 1 ? t('remindersOne') : t('remindersCount', { count: reminders })}</Txt>
+          </View>
         ) : null}
       </View>
 
-      <View style={styles.tasks}>
-        <TaskList
-          tasks={tasks}
-          date={today}
-          done={doneToday}
-          excused={excusedToday.has(today)}
-          editable
-          locked={today <= summary.paidThrough}
-          lockNote={t('weekLocked')}
-          maxAgorot={earnings.maxAgorot}
-          onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
-          oneTime={oneTimeToday}
-          onToggleOneTime={(task, next) => setOneTimeTaskDone(familyId, task.id, uid, next, today)}
-          onEditOneTime={setEditingOnce}
-        />
+      <View style={[styles.money, { backgroundColor: identity.soft }]}>
+        <Coin size={22} />
+        <Txt size={15} color={colors.textSoft}>{t('cardBalance')}</Txt>
+        <Txt weight="bold" size={16}>{formatIls(summary.moneyAgorot)}</Txt>
+        <View style={[styles.moneyLine, { backgroundColor: identity.border }]} />
+        <Txt size={15} color={colors.textSoft}>{t('cardWeek')}</Txt>
+        <Txt weight="bold" size={16}>{formatIls(earnings.result.amountAgorot)}</Txt>
       </View>
 
-      <View style={styles.actions}>
-        <Action label={t('actionTask')} a11y={t('actionTaskA11y', { name: child.name })} tint={colors.neutralSoft} onPress={() => setAdding(true)}>
-          <Icon name="plus" size={16} color={colors.text} />
-        </Action>
-        <Action label={t('giveHeart')} a11y={t('actionHeartA11y', { name: child.name })} tint={identity.heartSoft} onPress={() => tap('heart')}>
-          <Icon name="heart" size={16} color={identity.heart} />
+      <View style={styles.todayRow}>
+        <Txt weight="bold" size={16}>{t('cardToday')}</Txt>
+        {due.length > 0 ? (
+          <Txt size={14} color={colors.textSoft} style={{ flex: 1 }}>{t('cardTodayAmount', { amount: formatIls(earnedToday), max: formatIls(dayMax) })}</Txt>
+        ) : (
+          <View style={{ flex: 1 }} />
+        )}
+        <Pressable
+          onPress={() => setAdding(true)}
+          accessibilityRole="button"
+          accessibilityLabel={t('actionTaskA11y', { name: child.name })}
+          hitSlop={6}
+          style={({ pressed }) => [styles.addPill, { borderColor: identity.border }, pressed && { opacity: 0.6 }]}
+        >
+          <Txt weight="bold" size={14} color={identity.name}>{t('parentTaskAdd')}</Txt>
+        </Pressable>
+      </View>
+
+      <TaskList
+        tasks={tasks}
+        date={today}
+        done={doneToday}
+        excused={excusedToday.has(today)}
+        editable
+        locked={today <= summary.paidThrough}
+        lockNote={t('weekLocked')}
+        maxAgorot={earnings.maxAgorot}
+        onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
+        oneTime={oneTimeToday}
+        onToggleOneTime={(task, next) => setOneTimeTaskDone(familyId, task.id, uid, next, today)}
+        onEditOneTime={setEditingOnce}
+        rowTint={identity.soft}
+      />
+
+      <View style={styles.buttons}>
+        <Pressable
+          onPress={() => tap('heart')}
+          accessibilityRole="button"
+          accessibilityLabel={t('actionHeartA11y', { name: child.name })}
+          style={({ pressed }) => [styles.heartButton, { backgroundColor: identity.heart }, pressed && styles.pressed]}
+        >
+          <Heart size={32} color="#FFFFFF" shine={false} />
+          <Txt weight="bold" size={19} color="#FFFFFF">{t('giveHeart')}</Txt>
           {Array.from({ length: Math.min(bursts, 3) }, (_, i) => (
             <FloatUpHeart key={bursts - i} color={identity.heart} />
           ))}
-        </Action>
-        <Action label={t('recordSad')} a11y={t('actionReminderA11y', { name: child.name })} tint={colors.linkSoft} onPress={() => tap('sad')}>
-          <Icon name="reminder" size={17} color={colors.link} />
-        </Action>
+        </Pressable>
+        <Pressable
+          onPress={() => tap('sad')}
+          accessibilityRole="button"
+          accessibilityLabel={t('actionReminderA11y', { name: child.name })}
+          style={({ pressed }) => [styles.reminderButton, pressed && styles.pressed]}
+        >
+          <WarningMark size={28} />
+          <Txt weight="bold" size={15} color={cardTask.reminderText}>{t('recordSad')}</Txt>
+        </Pressable>
       </View>
 
       <NewTaskSheet visible={adding} familyId={familyId} childId={child.id} kids={[child]} uid={uid} onClose={() => setAdding(false)} />
@@ -172,16 +210,6 @@ export function ChildCard({
   );
 }
 
-/** One of the three equal actions: a small soft circle with the icon, and its word. 48 points tall. */
-function Action({ label, a11y, tint, onPress, children }: { label: string; a11y: string; tint: string; onPress: () => void; children: ReactNode }) {
-  return (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={a11y} style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}>
-      <View style={[styles.actionIcon, { backgroundColor: tint }]}>{children}</View>
-      <Txt weight="medium" size={15}>{label}</Txt>
-    </Pressable>
-  );
-}
-
 /** A small heart that rises and fades out of the heart action after a tap. */
 function FloatUpHeart({ color }: { color: string }) {
   const progress = useSharedValue(0);
@@ -200,13 +228,20 @@ function FloatUpHeart({ color }: { color: string }) {
 }
 
 const styles = StyleSheet.create({
-  section: {},
-  head: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
+  card: { backgroundColor: colors.card, borderRadius: radius.lg, borderWidth: 2, padding: 16, ...shadow },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   name: { flex: 1, lineHeight: 32 },
-  stats: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
-  tasks: { paddingTop: 8 },
-  actions: { flexDirection: 'row', marginTop: 6 },
-  action: { flex: 1, minHeight: 48, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
-  actionIcon: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  details: { flexDirection: 'row', alignItems: 'center', gap: 2, minHeight: 44 },
+  heartsRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 4 },
+  hearts: { flexDirection: 'row', alignItems: 'center', gap: 8, flex: 1 },
+  reminders: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.sadSoft, borderRadius: radius.pill, paddingVertical: 5, paddingStart: 8, paddingEnd: 12 },
+  money: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8, borderRadius: 18, paddingVertical: 10, paddingHorizontal: 14, marginTop: 12 },
+  moneyLine: { width: 1.5, height: 20, marginHorizontal: 4 },
+  todayRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 16, marginBottom: 10, marginHorizontal: 2 },
+  addPill: { borderWidth: 1.5, borderRadius: radius.pill, paddingVertical: 5, paddingHorizontal: 13, minHeight: 34, justifyContent: 'center', backgroundColor: colors.card },
+  buttons: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  heartButton: { flex: 2, height: 74, borderRadius: 22, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10 },
+  reminderButton: { flex: 1, height: 74, borderRadius: 22, backgroundColor: colors.sadSoft, alignItems: 'center', justifyContent: 'center', gap: 3 },
+  pressed: { opacity: 0.85, transform: [{ scale: 0.97 }] },
   burst: { position: 'absolute', top: 4 },
 });

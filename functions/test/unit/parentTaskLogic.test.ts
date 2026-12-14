@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   checkDelivery,
   LEAD_MS,
+  leadFromReminderMinutes,
   LEASE_MS,
   MAX_DELAY_MS,
   notifyId,
@@ -121,5 +122,71 @@ describe('reminderText', () => {
     expect(reminderText('לאסוף את הילדות', due, NOW)).toEqual({ title: 'תזכורת', body: 'תזכורת: בעוד 30 דקות — לאסוף את הילדות' });
     expect(reminderText('לאסוף את הילדות', due, due - 12 * MIN).body).toBe('תזכורת: בעוד 12 דקות — לאסוף את הילדות');
     expect(reminderText('x', due, due - 20_000).body).toBe('תזכורת: בעוד דקה — x');
+  });
+});
+
+describe('per-task reminder choice (D98)', () => {
+  it('reads reminderMinutes: the five choices, null = none, missing or unknown = 30 minutes as before', () => {
+    expect([0, 10, 30, 60, 1440].map(leadFromReminderMinutes)).toEqual([0, 10 * MIN, 30 * MIN, 60 * MIN, 1440 * MIN]);
+    expect(leadFromReminderMinutes(null)).toBeNull();
+    expect(leadFromReminderMinutes(undefined)).toBe(LEAD_MS);
+    expect(leadFromReminderMinutes(15)).toBe(LEAD_MS);
+    expect(leadFromReminderMinutes('60')).toBe(LEAD_MS);
+  });
+
+  it('plans with the chosen lead and records it', () => {
+    const due = NOW + 2 * 24 * 60 * MIN;
+    expect(planReminder('f', 't', task({ dueMs: due }), null, NOW, 1440 * MIN)).toMatchObject({
+      action: 'schedule',
+      next: { sendAtMs: due - 1440 * MIN, leadMs: 1440 * MIN },
+    });
+    expect(planReminder('f', 't', task({ dueMs: due }), null, NOW, 0)).toMatchObject({ next: { sendAtMs: due, leadMs: 0 } });
+  });
+
+  it('changing the choice before it is sent replaces the planned reminder; the same choice changes nothing', () => {
+    const due = NOW + 120 * MIN;
+    const first = planReminder('f', 't', task({ dueMs: due }), null, NOW, 30 * MIN);
+    if (first.action !== 'schedule') throw new Error('expected a schedule');
+    expect(planReminder('f', 't', task({ dueMs: due }), first.next, NOW, 30 * MIN)).toEqual({ action: 'none' });
+    const changed = planReminder('f', 't', task({ dueMs: due, updatedMs: NOW }), first.next, NOW, 60 * MIN);
+    expect(changed).toMatchObject({ action: 'schedule', next: { sendAtMs: due - 60 * MIN, leadMs: 60 * MIN }, cancelId: first.next.id });
+  });
+
+  it('a reminder planned before D98 (no recorded lead) counts as 30 minutes', () => {
+    const old = planned(); // planned 30 minutes before, without leadMs
+    expect(planReminder('f', 't', task(), old, NOW, 30 * MIN, 0, LEAD_MS)).toEqual({ action: 'none' });
+    expect(planReminder('f', 't', task({ updatedMs: NOW }), old, NOW, 10 * MIN, 0, LEAD_MS)).toMatchObject({
+      action: 'schedule',
+      next: { sendAtMs: NOW + 110 * MIN },
+      cancelId: 'n1',
+    });
+  });
+
+  it('once sent, a new choice for the same due time never sends it again', () => {
+    expect(planReminder('f', 't', task(), planned({ sentAtMs: NOW - MIN, leadMs: 30 * MIN }), NOW, 1440 * MIN)).toEqual({ action: 'none' });
+  });
+
+  it('a one-day reminder for a task due sooner than that goes out right away', () => {
+    const plan = planReminder('f', 't', task({ dueMs: NOW + 3 * 60 * MIN }), null, NOW, 1440 * MIN);
+    expect(plan).toMatchObject({ action: 'schedule', next: { relay: false } });
+    if (plan.action === 'schedule') expect(plan.next.sendAtMs).toBeLessThanOrEqual(NOW);
+  });
+
+  it('"at the time": delivered within the grace after the due time, not later', () => {
+    const due = NOW + 60 * MIN;
+    const plan = planReminder('f', 't', task({ dueMs: due }), null, NOW, 0, 10 * MIN);
+    if (plan.action !== 'schedule') throw new Error('expected a schedule');
+    expect(checkDelivery(task({ dueMs: due }), plan.next, plan.next.id, due + 2 * MIN, 10 * MIN)).toEqual({ ok: true });
+    expect(checkDelivery(task({ dueMs: due }), plan.next, plan.next.id, due + 10 * MIN, 10 * MIN)).toEqual({ ok: false, reason: 'too-late' });
+  });
+
+  it('the text names the day and time for longer leads, and "now" for a reminder at the time', () => {
+    // NOW = 8.12.2026 12:00 in Israel (UTC+2).
+    expect(reminderText('x', NOW + 60 * MIN, NOW, 60 * MIN).body).toBe('תזכורת: בעוד שעה — x');
+    expect(reminderText('x', NOW + 5 * 60 * MIN, NOW, 1440 * MIN).body).toBe('תזכורת: היום ב-17:00 — x');
+    expect(reminderText('לחדש ביטוח', NOW + 21 * 60 * MIN, NOW, 1440 * MIN).body).toBe('תזכורת: מחר ב-09:00 — לחדש ביטוח');
+    expect(reminderText('x', Date.UTC(2026, 11, 23, 16, 30), NOW, 1440 * MIN).body).toBe('תזכורת: ב-23.12 ב-18:30 — x');
+    expect(reminderText('x', NOW, NOW, 0).body).toBe('תזכורת: עכשיו — x');
+    expect(reminderText('x', NOW + 30_000, NOW - 30_000, 0).body).toBe('תזכורת: עכשיו — x');
   });
 });

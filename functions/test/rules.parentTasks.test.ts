@@ -229,6 +229,46 @@ describe('Mom’s own tasks (D92)', () => {
   });
 });
 
+describe('choosing the reminder (D98)', () => {
+  it('a task may be created with any of the reminder choices, or none; nothing else', async () => {
+    for (const [i, m] of [null, 0, 10, 30, 60, 1440].entries()) {
+      await assertSucceeds(setDoc(doc(as('dad'), `${F}/parentTasks/rem-task-000${i}`), newTask('dad', 'dad', { reminderMinutes: m })));
+    }
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/parentTasks/rem-task-0010`), newTask('mom', 'dad', { reminderMinutes: 1440 })));
+    for (const [i, bad] of [5, -30, 2000, '30', true, 30.5].entries()) {
+      await assertFails(setDoc(doc(as('dad'), `${F}/parentTasks/rem-bad-000${i}`), newTask('dad', 'dad', { reminderMinutes: bad })));
+    }
+  });
+
+  it('Dad chooses his own reminder on a task Mom gave him — and changes nothing else with it', async () => {
+    const ref = doc(as('dad'), `${F}/parentTasks/mom-task-0001`);
+    await assertSucceeds(updateDoc(ref, { reminderMinutes: 60, ...stamp('dad') }));
+    await assertSucceeds(updateDoc(ref, { reminderMinutes: null, ...stamp('dad') }));
+    await assertSucceeds(updateDoc(ref, { reminderMinutes: 0, ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { reminderMinutes: 15, ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { reminderMinutes: 10, title: 'אחר כך', ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { reminderMinutes: 10, dueAt: null, ...stamp('dad') }));
+    await assertFails(updateDoc(ref, { reminderMinutes: 10, updatedBy: 'mom', updatedAt: serverTimestamp() }));
+    await assertFails(updateDoc(ref, { reminderMinutes: 10 }));
+  });
+
+  it('Dad edits the reminder of his own task along with the rest; Mom on any task', async () => {
+    await assertSucceeds(updateDoc(doc(as('dad'), `${F}/parentTasks/dad-task-00001`), { title: 'x', reminderMinutes: 1440, ...stamp('dad') }));
+    await assertSucceeds(updateDoc(doc(as('mom'), `${F}/parentTasks/mom-task-0001`), { title: 'y', reminderMinutes: 10, ...stamp('mom') }));
+    await assertSucceeds(updateDoc(doc(as('mom'), `${F}/parentTasks/dad-task-00001`), { reminderMinutes: 30, ...stamp('mom') }));
+  });
+
+  it('nobody else chooses another parent\'s reminder: not Dad on Mom\'s own task, not a child, not after deletion', async () => {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().doc(`${F}/parentTasks/mom-own-00005`).set({ ...newTask('mom', 'mom'), createdAt: new Date(), updatedAt: new Date() });
+      await ctx.firestore().doc(`${F}/parentTasks/gone-task-0001`).set({ ...newTask('mom', 'dad'), createdAt: new Date(), updatedAt: new Date(), deletedAt: new Date(), deletedBy: 'mom' });
+    });
+    await assertFails(updateDoc(doc(as('dad'), `${F}/parentTasks/mom-own-00005`), { reminderMinutes: 10, ...stamp('dad') }));
+    await assertFails(updateDoc(doc(as('arbel'), `${F}/parentTasks/mom-task-0001`), { reminderMinutes: 10, ...stamp('arbel') }));
+    await assertFails(updateDoc(doc(as('dad'), `${F}/parentTasks/gone-task-0001`), { reminderMinutes: 10, ...stamp('dad') }));
+  });
+});
+
 describe('push devices (D90)', () => {
   const token = 'fcm:APA91b-token_1';
   const device = (uid: string, extra: Record<string, unknown> = {}) => ({ uid, token, platform: 'android', updatedAt: serverTimestamp(), ...extra });

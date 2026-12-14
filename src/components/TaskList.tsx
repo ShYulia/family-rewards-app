@@ -7,7 +7,7 @@ import { t } from '@/i18n';
 import type { OneTimeTask, Task } from '@/lib/data';
 import { shortDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
-import { colors } from '@/theme';
+import { cardTask, colors } from '@/theme';
 import { Flower } from './Art';
 import { Icon } from './KidBadge';
 import { Txt } from './Ui';
@@ -149,6 +149,7 @@ export function TaskList({
   onToggleOneTime,
   onEditOneTime,
   tone = PARENT_TONE,
+  rowTint,
 }: {
   tasks: Task[];
   date: string;
@@ -171,6 +172,8 @@ export function TaskList({
   onToggleOneTime?: (task: OneTimeTask, nextDone: boolean) => void;
   onEditOneTime?: (task: OneTimeTask) => void;
   tone?: TaskTone;
+  /** the warm parent card (D98): each row on this soft colour (mint when done), its value in a chip */
+  rowTint?: string;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
   const shares = maxAgorot != null ? dayChoreValues(due, date, maxAgorot) : null;
@@ -199,7 +202,7 @@ export function TaskList({
         const canToggle = editable && !locked;
         const share = shares?.[task.id];
         return (
-          <View key={task.id} style={[styles.row, large && styles.rowLarge, excused && styles.rowExcused]}>
+          <View key={task.id} style={[styles.row, large && styles.rowLarge, excused && styles.rowExcused, rowTint ? [styles.tinted, { backgroundColor: isDone ? cardTask.doneSoft : rowTint }] : null]}>
             {editable ? (
               <Pressable
                 disabled={!canToggle}
@@ -226,7 +229,11 @@ export function TaskList({
                 <Meta parts={choreMeta(task, child)} large={large} color={tone.soft} />
               )}
             </View>
-            {share != null && !excused ? (
+            {share != null && !excused && rowTint ? (
+              <View style={[styles.valueChip, { backgroundColor: isDone ? cardTask.valueDoneSoft : cardTask.valueSoft }]} accessible accessibilityLabel={t('choreWorth', { amount: formatIls(share) })}>
+                <Txt size={13} weight="bold" color={isDone ? colors.done : colors.text}>{formatIls(share)}</Txt>
+              </View>
+            ) : share != null && !excused ? (
               <Txt
                 size={large ? 19 : 14}
                 weight={isDone ? 'medium' : 'regular'}
@@ -249,7 +256,7 @@ export function TaskList({
         const canToggle = editable && !oneTimeLocked;
         const carried = isCarriedForward(task, date);
         return (
-          <View key={task.id} style={[styles.row, large && styles.rowLarge]}>
+          <View key={task.id} style={[styles.row, large && styles.rowLarge, rowTint ? [styles.tinted, { backgroundColor: task.done ? cardTask.doneSoft : rowTint }] : null]}>
             {editable ? (
               <Pressable
                 disabled={!canToggle}
@@ -277,14 +284,19 @@ export function TaskList({
                 )
               ) : (
                 <View style={styles.meta}>
-                  <Txt size={13} color={tone.soft}>{t('oneTimeBadge')}</Txt>
+                  {rowTint ? null : <Txt size={13} color={tone.soft}>{t('oneTimeBadge')}</Txt>}
                   {carried ? (
-                    <Txt size={13} weight="medium" color={tone.text}>· {t('carriedFrom', { date: shortDate(task.date) })}</Txt>
+                    <Txt size={13} weight="medium" color={tone.text}>{rowTint ? '' : '· '}{t('carriedFrom', { date: shortDate(task.date) })}</Txt>
                   ) : null}
                   {task.reminderTime ? <Meta parts={[{ bell: task.reminderTime }]} large={false} color={tone.soft} /> : null}
                 </View>
               )}
             </View>
+            {rowTint && !child ? (
+              <View style={styles.onceChip}>
+                <Txt size={12} color={tone.soft}>{t('oneTimeBadge')}</Txt>
+              </View>
+            ) : null}
             {editable && onEditOneTime ? (
               <Pressable
                 onPress={() => onEditOneTime(task)}
@@ -315,6 +327,9 @@ const styles = StyleSheet.create({
   metaItem: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   value: { lineHeight: 24 },
   more: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
+  tinted: { alignItems: 'center', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 11, marginBottom: 7 },
+  valueChip: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  onceChip: { borderWidth: 1, borderColor: cardTask.chipLine, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
   totalRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   pop: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#D9F2E6' },
   bar: { height: 8, borderRadius: 999, overflow: 'hidden' },

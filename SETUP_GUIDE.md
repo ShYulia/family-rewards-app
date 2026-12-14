@@ -513,6 +513,10 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 21b. ☐ **One-time task (D94):** on a child's card tap **"+ משימה"** → "משימה חד-פעמית" is selected and **היום** (today) is highlighted → type a name → Save. It appears **at once** on this phone, within seconds on the other phone and on her tablet, labelled "חד-פעמית" with **no ₪**; today's "X מתוך 4 ₪" doesn't change.
 21c. ☐ Add one with a **reminder** 5 minutes from now and close the app on the tablet → the tablet shows "הגיע הזמן! 🦋" with the task name. Leave it not done: the next day it shows again with "מ-<date>", and the reminder comes again at the same time.
 21d. ☐ Tick it on a parent card → done on all devices, no more reminders. **Remove** another one that isn't done ("עריכה" → "הסרת המשימה") → it disappears everywhere. On Friday, a one-time task still shows (chores don't).
+22. ☐ **Warm home (D98):** cream background; each girl's card in her colours with "14/20", "N תזכורות" only when she has reminders, one strip "יתרה | השבוע", "היום X מתוך 4 ₪", coloured task rows (mint when done), the big heart and reminder buttons. Tap today's date → the weekly board with both girls.
+23. ☐ **Dad's planner:** "המשימות שלי" → "לכל המשימות". Add a task for tomorrow with "יום לפני" → the editor says when the push comes; it arrives about a day before saying "מחר ב-…". Pick a date next month with "אחר". Tick, open "הושלמו", reopen.
+24. ☐ **A task from Mom on Dad's phone:** open it → "רק אמא יכולה לשנות או למחוק", no editor; choose "10 דק׳" → the push comes 10 minutes before, not 30. Choose "בלי" on another → no push.
+25. ☐ **Mom's planner:** "שלי" / "של אבא"; she edits and deletes Dad's tasks and adds tasks for him as before; Dad's own tasks show "מאבא".
 
 ### 14.5 Pocket money and Friday pay
 22. ☐ Money tab: **"+ הוספת כסף"** 100 with "מתנה מסבא וסבתא", then **"− הורדת כסף"** 50 with "קניית צעצוע" → the balance goes up by 100 and down by 50 on both phones and on the tablet's **הכסף שלי** (My money). The history shows "+100 ₪ מתנה מסבא וסבתא · הוספה" and "−50 ₪ קניית צעצוע · הורדה" on the phones and the tablet.
@@ -713,6 +717,18 @@ The **rules, functions and app** change. No migration.
 4. Check with §14.4 items 20–21d.
 
 *Old apps meanwhile (D93):* they never see one-time tasks; an old tablet gets no one-time reminders until updated. An old parent app's "delete" still ends a chore today-minus-one (as before); the new app keeps today.
+
+### 15.7 Warm parent cards and the parents' planner (14 December 2026, D98)
+
+What changes: the parent home screen is warm again (cream background, rounded cards, each girl's colours and flowers, coloured task rows, big heart button; no progress bars), today's date opens a weekly board, and both parents get a **planner** with a reminder choice per task (none, at the time, 10 / 30 / 60 minutes, or a day before) and any date. Dad chooses his own reminder on tasks Mom gave him.
+The **rules, functions and app** change. No migration: existing tasks keep their 30-minute reminder.
+
+1. `git pull`, `npm ci`, `npm test` (app: expect **70 passed**); in `functions`: `npm ci`, `npm test` (expect **282 passed**).
+2. In `functions`: `npx firebase deploy --only firestore:rules,functions` (`onParentTaskWritten` and `sendParentTaskReminder` change; nothing new).
+3. Build and install the new APK 0.4.0 (Part 12, step 4) on **both parent phones** (the tablets' screens don't change, but installing it there too keeps all devices on one version).
+4. Check with §14.4 items 22–25.
+
+*Old apps meanwhile (D93):* an old app shows no reminder choice; tasks it creates or edits keep the choice already stored (or the 30-minute default). Deploy the rules **before** using the new app: until then, saving a task with a reminder choice is refused.
 
 ---
 

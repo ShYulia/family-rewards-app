@@ -10,9 +10,26 @@
  * dropped while the task is still open and its due time hasn't passed.
  */
 import { createHash } from 'node:crypto';
+import { addDays } from './logic/week.js';
+import { israelClockOf } from './oneTimeTaskLogic.js';
 
-/** Notify this long before the due time. */
+/** Notify this long before the due time when the task doesn't choose (older tasks and app versions). */
 export const LEAD_MS = 30 * 60_000;
+
+/** The reminder choices a parent can make per task (D98), in minutes before the due time. */
+export const REMINDER_MINUTES = [0, 10, 30, 60, 1440] as const;
+/** A reminder "at the time" may still go out this long after it (Cloud Tasks retries). */
+export const AT_TIME_GRACE_MS = 10 * 60_000;
+
+/**
+ * The task's `reminderMinutes` as a lead in ms, or null for "no reminder". A missing or unknown value
+ * means the original 30 minutes, so older tasks keep behaving exactly as before (D98).
+ */
+export function leadFromReminderMinutes(value: unknown): number | null {
+  if (value === null) return null;
+  if (typeof value === 'number' && (REMINDER_MINUTES as readonly number[]).includes(value)) return value * 60_000;
+  return LEAD_MS;
+}
 /** Cloud Tasks can schedule at most 30 days ahead; stay safely below. */
 export const MAX_DELAY_MS = 29 * 24 * 60 * 60_000;
 /**
@@ -40,6 +57,8 @@ export interface NotifyState {
   sentAtMs: number | null;
   claimedAtMs: number | null;
   attempts: number;
+  /** the lead this was planned with (D98); missing on notifications planned before per-task leads */
+  leadMs?: number;
 }
 
 export type ReminderPlan =
@@ -66,6 +85,8 @@ export function planReminder(
   leadMs: number = LEAD_MS,
   /** a reminder may still go out this long after its time (0 for parents' tasks) */
   graceMs = 0,
+  /** the lead to assume for a planned notification that doesn't record one (planned before D98) */
+  legacyLeadMs: number = leadMs,
 ): ReminderPlan {
   const wanted = task.open && task.dueMs !== null && task.dueMs + graceMs > nowMs ? task.dueMs : null;
   const pendingId = notify && notify.sentAtMs === null ? notify.id : null;
@@ -79,9 +100,12 @@ export function planReminder(
   }
 
   if (notify && notify.dueMs === wanted) {
-    // Already planned (or sent) for this due time — unless it was a relay whose time has come.
-    // (A minute of tolerance: Cloud Tasks may fire a moment early.)
-    if (!(notify.relay && notify.sentAtMs === null && nowMs >= notify.sendAtMs - 60_000)) return { action: 'none' };
+    // Already sent for this due time: never again, even if the reminder choice changes afterwards.
+    if (notify.sentAtMs !== null) return { action: 'none' };
+    // Already planned for this due time — unless the reminder choice changed (D98), or it was a relay
+    // whose time has come. (A minute of tolerance: Cloud Tasks may fire a moment early.)
+    const sameLead = (notify.leadMs ?? legacyLeadMs) === leadMs;
+    if (sameLead && !(notify.relay && nowMs >= notify.sendAtMs - 60_000)) return { action: 'none' };
   }
 
   const ideal = wanted - leadMs;
@@ -94,21 +118,36 @@ export function planReminder(
     // moves forward instead of planning itself again; the time stays within (now, now + MAX].
     sendAtMs = ideal - Math.floor((ideal - nowMs - 1) / MAX_DELAY_MS) * MAX_DELAY_MS;
   } else {
-    // Less than 30 minutes left: send right away (the id still uses the ideal time, so it's stable).
+    // Less than the lead left: send right away (the id still uses the ideal time, so it's stable).
     sendAtMs = ideal;
   }
   const id = notifyId(familyId, taskId, task.updatedMs, wanted, sendAtMs);
   return {
     action: 'schedule',
-    next: { id, dueMs: wanted, sendAtMs, relay, sentAtMs: null, claimedAtMs: null, attempts: 0 },
+    next: { id, dueMs: wanted, sendAtMs, relay, sentAtMs: null, claimedAtMs: null, attempts: 0, leadMs },
     cancelId: pendingId !== id ? pendingId : null,
   };
 }
 
-/** "בעוד 30 דקות — לאסוף את הילדות" with the real remaining time (at least 1 minute). */
-export function reminderText(title: string, dueMs: number, nowMs: number): { title: string; body: string } {
+/**
+ * The push text with the real remaining time: "בעוד 30 דקות — …", "בעוד שעה — …", "היום ב-18:00 — …",
+ * "מחר ב-09:00 — …", "ב-23.12 ב-18:30 — …", or "עכשיו — …" for a reminder at the time itself (D98).
+ */
+export function reminderText(title: string, dueMs: number, nowMs: number, leadMs: number = LEAD_MS): { title: string; body: string } {
   const minutes = Math.max(1, Math.round((dueMs - nowMs) / 60_000));
-  const when = minutes === 1 ? 'בעוד דקה' : `בעוד ${minutes} דקות`;
+  let when: string;
+  // A reminder chosen "at the time" says so, even if Cloud Tasks delivers it a moment early or late.
+  if (leadMs === 0 && minutes <= 5) when = 'עכשיו';
+  else if (minutes === 1) when = 'בעוד דקה';
+  else if (minutes < 55) when = `בעוד ${minutes} דקות`;
+  else if (minutes <= 65) when = 'בעוד שעה';
+  else {
+    const due = israelClockOf(dueMs);
+    const today = israelClockOf(nowMs).date;
+    const day =
+      due.date === today ? 'היום' : due.date === addDays(today, 1) ? 'מחר' : `ב-${due.date.slice(8, 10)}.${due.date.slice(5, 7)}`;
+    when = `${day} ב-${due.time}`;
+  }
   return { title: 'תזכורת', body: `תזכורת: ${when} — ${title}` };
 }
 

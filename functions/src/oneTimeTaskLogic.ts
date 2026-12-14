@@ -40,6 +40,12 @@ export function israelInstantMs(date: string, time: string): number {
   return wall - israelOffsetMs(first);
 }
 
+/** "YYYY-MM-DD" and "HH:MM" on the Israeli clock at `ms`. */
+export function israelClockOf(ms: number): { date: string; time: string } {
+  const iso = new Date(ms + israelOffsetMs(ms)).toISOString();
+  return { date: iso.slice(0, 10), time: iso.slice(11, 16) };
+}
+
 /** Today's date on the Israeli clock. */
 export function israelDateOf(ms: number): string {
   return new Date(ms + israelOffsetMs(ms)).toISOString().slice(0, 10);
