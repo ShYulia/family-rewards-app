@@ -24,12 +24,14 @@ import { useEffect, useState } from 'react';
 import {
   addDays,
   computePayout,
+  creditedSoFar,
   removalEndDate,
   DEFAULT_WEEKLY_MAX_AGOROT,
   doneKey,
   earningsFridayFor,
   isTaskWeekday,
   periodForFriday,
+  type DayPlan,
   type PayoutResult,
   type TaskSchedule,
 } from '@shared/week';
@@ -359,7 +361,12 @@ export interface OneTimeTask {
 export interface MoneyEntry {
   id: string;
   childId: string;
-  type: 'weekly' | 'purchase' | 'bonus' | 'correction';
+  /**
+   * 'chore' / 'excused': credited (or taken back) by the server the moment a parent ticks a chore
+   * or excuses a day (D99); 'transition': the open week's earnings when instant credit started;
+   * 'weekly': the old Friday payment (before D99).
+   */
+  type: 'weekly' | 'purchase' | 'bonus' | 'correction' | 'chore' | 'excused' | 'transition';
   amount: number;
   /** signed change once applied by the server */
   delta: number | null;
@@ -382,15 +389,10 @@ export interface MoneyEntry {
   /** weekly pay only (older entries, proportional model): confirmed / expected tasks */
   completed: number | null;
   expected: number | null;
+  /** chore lines (D99): which chore, and whether this line takes money back */
+  taskId: string | null;
+  reversal: boolean;
   pending: boolean;
-}
-
-export interface Payout {
-  id: string;
-  childId: string;
-  periodId: string;
-  status: 'paid' | 'empty' | 'invalid' | null;
-  amountAgorot: number | null;
 }
 
 export interface Consequence {
@@ -483,6 +485,30 @@ export function useDoneRange(familyId: string, childId: string, start: string, e
   return { ...live, data: new Set(live.data.filter((x) => x.done).map((x) => x.key)) };
 }
 
+/**
+ * The days whose division of the money the server has fixed (D99), date → plan. The app shows
+ * those values instead of recalculating, so it always shows exactly what was credited.
+ */
+export function useDayPlans(familyId: string, childId: string, start: string, end: string): Live<Map<string, DayPlan>> {
+  const live = useLiveQuery(
+    `dayPlans:${familyId}:${childId}:${start}:${end}`,
+    () =>
+      query(
+        collection(db, `${familyPath(familyId)}/dayCredits`),
+        where('childId', '==', childId),
+        where('date', '>=', start),
+        where('date', '<=', end),
+      ),
+    (s) => {
+      const d = s.data() ?? {};
+      const shares: Record<string, number> = {};
+      for (const [k, v] of Object.entries((d.shares ?? {}) as Record<string, unknown>)) if (typeof v === 'number') shares[k] = v;
+      return { date: String(d.date ?? ''), plan: { value: typeof d.value === 'number' ? d.value : 0, shares } as DayPlan };
+    },
+  );
+  return { ...live, data: new Map(live.data.map((x) => [x.date, x.plan])) };
+}
+
 export function useExcusedRange(familyId: string, childId: string, start: string, end: string): Live<Set<string>> {
   const live = useLiveQuery(
     `excused:${familyId}:${childId}:${start}:${end}`,
@@ -537,6 +563,8 @@ function toMoneyEntry(snap: DocumentSnapshot<DocumentData>): MoneyEntry {
     daysExcused: typeof d.daysExcused === 'number' ? d.daysExcused : null,
     completed: typeof d.completed === 'number' ? d.completed : null,
     expected: typeof d.expected === 'number' ? d.expected : null,
+    taskId: typeof d.taskId === 'string' ? d.taskId : null,
+    reversal: d.reversal === true,
     pending: snap.metadata.hasPendingWrites || d.status == null,
   };
 }
@@ -552,29 +580,6 @@ export function useMoneyEntries(familyId: string, childId: string, max = 60): Li
         limitTo(max),
       ),
     toMoneyEntry,
-  );
-}
-
-export function usePayouts(familyId: string, childId: string): Live<Payout[]> {
-  return useLiveQuery(
-    `payouts:${familyId}:${childId}`,
-    () =>
-      query(
-        collection(db, `${familyPath(familyId)}/weeklyPayouts`),
-        where('childId', '==', childId),
-        orderBy('periodId', 'desc'),
-        limitTo(10),
-      ),
-    (s) => {
-      const d = s.data() ?? {};
-      return {
-        id: s.id,
-        childId: d.childId,
-        periodId: d.periodId,
-        status: d.status ?? null,
-        amountAgorot: d.amountAgorot ?? null,
-      } as Payout;
-    },
   );
 }
 
@@ -674,16 +679,6 @@ export function addMoneyEntry(familyId: string, childId: string, type: 'purchase
     createdBy: uid,
   }).catch((err) => console.warn('addMoneyEntry failed', err));
   return id;
-}
-
-/** Confirms the weekly pay for the period paid on `friday`. The server calculates the amount. */
-export function requestPayout(familyId: string, childId: string, friday: string, uid: string) {
-  setDoc(doc(db, `${familyPath(familyId)}/weeklyPayouts/${childId}_${friday}`), {
-    childId,
-    periodId: friday,
-    requestedBy: uid,
-    requestedAt: serverTimestamp(),
-  }).catch((err) => console.warn('requestPayout failed', err));
 }
 
 export function scheduleConsequence(familyId: string, id: string, date: string, uid: string) {
@@ -793,7 +788,7 @@ export function endTask(familyId: string, task: Pick<Task, 'id' | 'startDate'>, 
 
 /**
  * Excuses (or un-excuses) a range of dates for one or more children in one atomic write.
- * Friday/Saturday (days off) and days in already-paid weeks are skipped.
+ * Friday/Saturday (days off) and days in already-locked weeks are skipped.
  * Returns how many child-days were written.
  */
 export function setExcusedRange(
@@ -826,7 +821,7 @@ export function setExcusedRange(
 // ---------- This week's earnings (live, computed on the device) ----------
 
 export interface WeekEarnings {
-  /** the Friday these earnings will be paid on */
+  /** the Friday that closes (locks) this week */
   friday: string;
   start: string;
   end: string;
@@ -837,9 +832,9 @@ export interface WeekEarnings {
 
 /**
  * This week's earnings so far: each Sunday–Thursday day is worth 4 ₪, split among its chores
- * (excused days count in full), using
- * the same shared rule the server pays with on Friday morning. Updates instantly when a parent
- * ticks a chore (also offline, from the local cache). Pass the child's `paidThrough`.
+ * (excused days count in full), using the same shared rule and fixed day plans the server credits
+ * with (D99) — the money itself is already in the balance. Updates instantly when a parent ticks
+ * a chore (also offline, from the local cache). Pass the child's `paidThrough`.
  */
 export function useWeekEarnings(familyId: string, childId: string, paidThrough: string): WeekEarnings {
   const friday = earningsFridayFor(israelDate(), paidThrough);
@@ -847,9 +842,12 @@ export function useWeekEarnings(familyId: string, childId: string, paidThrough: 
   const tasks = useTasks(familyId, childId);
   const done = useDoneRange(familyId, childId, start, end);
   const excused = useExcusedRange(familyId, childId, start, end);
+  const plans = useDayPlans(familyId, childId, start, end);
   const maxAgorot = useWeeklyMaxAgorot(familyId);
-  const result = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, start, end, maxAgorot });
-  return { friday, start, end, result, maxAgorot, loading: tasks.loading || done.loading || excused.loading };
+  const full = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, start, end, maxAgorot, plans: plans.data });
+  // The amount is what is already in the balance; an excused day still to come counts when it arrives.
+  const result = { ...full, amountAgorot: creditedSoFar(full, israelDate()) };
+  return { friday, start, end, result, maxAgorot, loading: tasks.loading || done.loading || excused.loading || plans.loading };
 }
 
 // ---------- Parents' tasks (D88, D89) — separate from everything about the children ----------

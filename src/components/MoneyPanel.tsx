@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { t } from '@/i18n';
 import { addMoneyEntry, useMoneyEntries, useSummary, useWeekEarnings, type MoneyEntry } from '@/lib/data';
 import { shortDate } from '@/lib/dates';
-import { dayAndTime } from '@/lib/format';
+import { dayAndTime, dayLabel } from '@/lib/format';
 import { formatIls } from '@/lib/money';
 import { colors, radius } from '@/theme';
 import { Coin, Flower } from './Art';
@@ -131,11 +131,11 @@ export function MoneyPanel({
 
 function entryDelta(entry: MoneyEntry): number {
   if (entry.delta != null) return entry.delta;
-  return entry.type === 'purchase' ? -entry.amount : entry.amount;
+  return entry.type === 'purchase' || entry.reversal ? -entry.amount : entry.amount;
 }
 
 /** Manual entries read as "הוספה" (added) or "הורדה" (deducted); older corrections keep "תיקון". */
-export function entryTypeLabel(type: MoneyEntry['type']): string {
+export function entryTypeLabel(type: MoneyEntry['type'], reversal = false): string {
   switch (type) {
     case 'weekly':
       return t('weeklyPay');
@@ -143,28 +143,49 @@ export function entryTypeLabel(type: MoneyEntry['type']): string {
       return t('moneyAdd');
     case 'purchase':
       return t('moneySubtract');
+    case 'chore':
+      return reversal ? t('choreReversal') : t('choreCredit');
+    case 'excused':
+      return reversal ? t('excusedReversal') : t('excusedCredit');
+    case 'transition':
+      return t('transitionCredit');
     default:
       return t('correction');
   }
 }
 
+/**
+ * The two lines of a history row. Every subtitle starts with Hebrew words so RTL alignment never
+ * depends on a leading number. Chore and excused-day lines (D99) name the day they belong to,
+ * which can differ from the day the parent ticked it.
+ */
+export function entryText(entry: MoneyEntry, parent: boolean): { title: string; subtitle: string } {
+  const typeLabel = entryTypeLabel(entry.type, entry.reversal || (entry.delta != null && entry.delta < 0));
+  if (entry.type === 'chore') {
+    return { title: entry.note ?? typeLabel, subtitle: `${typeLabel} · ${t('creditForDay', { day: dayLabel(entry.localDate) })}` };
+  }
+  if (entry.type === 'excused') {
+    return { title: typeLabel, subtitle: t('creditForDay', { day: dayLabel(entry.localDate) }) };
+  }
+  if ((entry.type === 'weekly' || entry.type === 'transition') && entry.periodStart && entry.periodEnd) {
+    const period = t('payoutPeriod', { start: shortDate(entry.periodStart), end: shortDate(entry.periodEnd) });
+    const detail =
+      entry.type === 'weekly' && entry.daysScheduled != null
+        ? entry.choresScheduled != null && entry.choresScheduled > 0
+          ? ` · ${t('choresShort', { done: entry.choresDone ?? 0, total: entry.choresScheduled })}`
+          : ` · ${t('daysShort', { done: (entry.daysCompleted ?? 0) + (entry.daysExcused ?? 0), total: entry.daysScheduled })}`
+        : parent && entry.expected != null
+          ? ` · ${entry.completed}/${entry.expected}`
+          : '';
+    return { title: typeLabel, subtitle: period + detail };
+  }
+  return { title: entry.type === 'weekly' || entry.type === 'transition' ? typeLabel : entry.note ?? typeLabel, subtitle: `${typeLabel} · ${dayAndTime(entry.localDate, entry.createdAt)}` };
+}
+
 function EntryRow({ entry, parent, large, plain = false }: { entry: MoneyEntry; parent: boolean; large: boolean; plain?: boolean }) {
   const delta = entryDelta(entry);
   const rejected = entry.status === 'rejected';
-  const typeLabel = entryTypeLabel(entry.type);
-  const title = entry.type === 'weekly' ? typeLabel : entry.note ?? typeLabel;
-  // Every subtitle starts with Hebrew words so RTL alignment never depends on a leading number.
-  const subtitle =
-    entry.type === 'weekly' && entry.periodStart && entry.periodEnd
-      ? t('payoutPeriod', { start: shortDate(entry.periodStart), end: shortDate(entry.periodEnd) }) +
-        (entry.daysScheduled != null
-          ? entry.choresScheduled != null && entry.choresScheduled > 0
-            ? ` · ${t('choresShort', { done: entry.choresDone ?? 0, total: entry.choresScheduled })}`
-            : ` · ${t('daysShort', { done: (entry.daysCompleted ?? 0) + (entry.daysExcused ?? 0), total: entry.daysScheduled })}`
-          : parent && entry.expected != null
-            ? ` · ${entry.completed}/${entry.expected}`
-            : '')
-      : `${typeLabel} · ${dayAndTime(entry.localDate, entry.createdAt)}`;
+  const { title, subtitle } = entryText(entry, parent);
   const Box = plain ? View : Card;
   return (
     <Box style={[plain ? styles.plainEntry : styles.entry, rejected && { opacity: 0.55 }]}>

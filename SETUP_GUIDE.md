@@ -339,14 +339,16 @@ cd ..
 What happens and what to answer:
 - The first deploy **enables Google Cloud APIs** (Cloud Functions, Cloud Build, Artifact Registry, Eventarc, Cloud Run…). If asked, answer **Yes**. It takes **5–15 minutes**.
 - If asked about an **Artifact Registry clean-up policy**, accept the suggested default. It deletes old function images so storage stays free.
-- **Eight functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onConsequenceWritten`, `onMoneyEntryWritten`, `onPayoutWritten`,
-  the scheduled **`fridayPayouts`** (every Friday 06:00 Israel time: moves each child's weekly earnings to the balance, once),
-  and, for the parents' to-do list, **`onParentTaskWritten`** and **`sendParentTaskReminder`** (§15.4).
-  - `fridayPayouts` uses **Cloud Scheduler**; if the deploy asks to enable the Cloud Scheduler API, answer **Yes**. One job; it's within the free tier.
+- **Twelve functions** are deployed in `europe-west1`: `onHeartWritten`, `onSadEventWritten`, `onConsequenceWritten`, `onMoneyEntryWritten`, `onPayoutWritten`
+  (old weekly payments only), the instant allowance credit (D99) **`onTaskDoneWritten`** and **`onExcusedDayWritten`**, the scheduled **`nightlyAllowanceCheck`**
+  (every night 00:05 Israel time: fixes the day's split, re-checks the last two weeks) and **`fridayLock`** (Friday 06:00: locks the week that ended; no payment),
+  and, for the parents' to-do list and one-time tasks, **`onParentTaskWritten`**, **`onOneTimeTaskWritten`** and **`sendParentTaskReminder`** (§15.4, §15.6).
+  - The two scheduled functions use **Cloud Scheduler**; if the deploy asks to enable the Cloud Scheduler API, answer **Yes**. Two jobs; within the free tier.
+  - A **new family** also runs the migration once after its first deploy and bootstrap (§15.8 steps 3–4) to switch the children to instant credit.
   - `sendParentTaskReminder` uses **Cloud Tasks**; if the deploy asks to enable the Cloud Tasks API, answer **Yes**. The deploy also creates its queue. Free at family scale.
 - **If the first deploy fails** with an Eventarc, "permission denied" or "service agent" error, wait **5–10 minutes** and run the same deploy command again.
   This is normal for brand-new projects.
-- **Indexes** keep building for a few minutes after the deploy. Firebase console → Firestore → **Indexes**: wait until all **9** show "Enabled".
+- **Indexes** keep building for a few minutes after the deploy. Firebase console → Firestore → **Indexes**: wait until all show "Enabled".
 
 Check: Firebase console → **Functions** lists the eight functions; Firestore → **Rules** shows the project's rules (not the default ones).
 
@@ -518,16 +520,20 @@ Use both phones and both tablets. Note the **exact text** of anything unexpected
 24. ☐ **A task from Mom on Dad's phone:** open it → "רק אמא יכולה לשנות או למחוק", no editor; choose "10 דק׳" → the push comes 10 minutes before, not 30. Choose "בלי" on another → no push.
 25. ☐ **Mom's planner:** "שלי" / "של אבא"; she edits and deletes Dad's tasks and adds tasks for him as before; Dad's own tasks show "מאבא".
 
-### 14.5 Pocket money and Friday pay
+### 14.5 Pocket money (instant credit since D99)
 22. ☐ Money tab: **"+ הוספת כסף"** 100 with "מתנה מסבא וסבתא", then **"− הורדת כסף"** 50 with "קניית צעצוע" → the balance goes up by 100 and down by 50 on both phones and on the tablet's **הכסף שלי** (My money). The history shows "+100 ₪ מתנה מסבא וסבתא · הוספה" and "−50 ₪ קניית צעצוע · הורדה" on the phones and the tablet.
 22a. ☐ Try to save without a description, or with only spaces → "נא לכתוב תיאור קצר", nothing is saved. An amount above 1,000 ₪ (for example 2,500) is accepted; above 10,000 ₪ is refused.
 23. ☐ A deduction bigger than the balance → the sheet says "אין מספיק כסף ביתרה" and saves nothing. If two phones deduct at the same moment and together go below zero, the server keeps the later entry but marks it **"נדחה – אין מספיק כסף"** (rejected: not enough money); the balance doesn't change, and the tablet doesn't show it.
-24. ☐ **Per-chore earnings:** each chore shows its value (Naomi with two chores: 2 ₪ each). Tick one of Naomi's chores → **immediately** on her tablet the chore turns green with "+2 ₪", "הרווחת היום: 2 ₪ מתוך 4 ₪" fills halfway with a small "+2 ₪", and "הרווחת השבוע" goes up by 2 ₪; the same on both phones. Tick the second → 4 ₪ for the day and a ✓ on that day's box. The balance ("יש לך") does **not** change during the week.
-24a. ☐ Add a third chore for one girl (it starts tomorrow): that day shows 1.34 / 1.33 / 1.33 ₪, and all three done = exactly 4 ₪.
-25. ☐ **Friday morning (after 06:00):** without pressing anything, each girl's balance went up by exactly the week's earnings shown on Thursday evening; the history shows "Weekly pay" with "X/Y משימות" and the dates; "this week" starts again at 0. Open the app a few times: it's never added twice.
-26. ☐ After the transfer, try to change a chore in that week → "השבוע הזה כבר שולם, ולכן נעול" (this week was already paid, so it's locked).
-27. ☐ A fully excused week → Friday transfers **20 ₪**.
-28. ☐ *(Only if something went wrong)* If on Friday after 09:00 a parent phone shows "תשלום שבועי שעוד לא הועבר" (weekly pay not yet transferred), press "להעביר עכשיו" (transfer now) and tell Claude Code; check Firebase console → Functions → `fridayPayouts` → Logs.
+24. ☐ **Instant credit (D99):** each chore shows its value (Naomi with two chores: 2 ₪ each). Note the balance ("יש לך"), then tick one of Naomi's chores → within a few seconds her tablet shows the chore green with "+2 ₪", the **balance goes up by 2 ₪** on the Garden tab and on **הכסף שלי**, and "הרווחת השבוע" goes up by 2 ₪; the same on both phones. There is **no** "הרווחת היום … מתוך 4 ₪" line or bar any more (tablet Garden and Week tabs, parents' Week screen).
+24a. ☐ The history (phones and tablet) shows one line per tick: the chore's name, "משימה שבוצעה · עבור יום … dd.mm", "+2 ₪". Tick the second chore → another "+2 ₪" (4 ₪ for the day).
+24b. ☐ **Untick** a chore → the balance goes down by its value and the history shows "ביטול סימון של משימה" "−2 ₪". Tick it again → "+2 ₪" once. Tapping quickly on/off several times always ends at the right balance.
+24c. ☐ **Excuse** a day with one of two chores done → one line "יום פטור" "+2 ₪" (the day is worth 4 ₪). Un-excuse it → "ביטול יום פטור" "−2 ₪". Excuse a day next week → nothing yet; on that morning the balance goes up by 4 ₪ (after 00:05).
+24d. ☐ Add a third chore for one girl → it starts **tomorrow**; today's chores keep their values. From tomorrow: 1.34 / 1.33 / 1.33 ₪, and all three done = exactly 4 ₪.
+25. ☐ **Friday morning (after 06:00):** **nothing is added** (the money is already in the balance); "this week" starts again at 0; the history has **no** new "תשלום שבועי" line.
+26. ☐ After Friday 06:00, try to change a chore in the week that ended → "השבוע הזה כבר נסגר ביום שישי, ולכן נעול" (locked).
+27. ☐ A fully excused week → 4 ₪ a day, 20 ₪ for the week, each day credited on that day.
+28. ☐ *(Only if a tick seems not to be credited after a minute)* check the next morning (the 00:05 check credits anything missed) and tell Claude Code; Firebase console → Functions → `onTaskDoneWritten` / `nightlyAllowanceCheck` → Logs.
+28a. ☐ *(Optional)* a reversal after the money was spent can make the balance negative ("−1 ₪"); a purchase is then refused until it's positive again.
 
 ### 14.6 Behaviour reminders, putting it right, and the tablet-free day
 28a. ☐ **Reason required:** tap **תזכורת** → a sheet "תזכורת ל…" opens with **"סיבת התזכורת *"** and four quick picks. "לתת תזכורת" stays grey while the field is empty or only spaces. Tap a quick pick → it fills the field (you can still edit it) → confirm. History → תזכורות shows it in a box "סיבת התזכורת". "ביטול" records nothing. Older reminders show "לא נרשמה סיבה (תזכורת ישנה)" and can still be put right or removed.
@@ -729,6 +735,26 @@ The **rules, functions and app** change. No migration: existing tasks keep their
 4. Check with §14.4 items 22–25.
 
 *Old apps meanwhile (D93):* an old app shows no reminder choice; tasks it creates or edits keep the choice already stored (or the 30-minute default). Deploy the rules **before** using the new app: until then, saving a task with a reminder choice is refused.
+
+### 15.8 Instant allowance credit (15 December 2026, D99) — ⏳ not deployed yet; do it only after the family has reviewed the result
+
+What changes: a confirmed chore's money goes **into the balance at once** (unticking takes it back), excused days are topped up to 4 ₪ (a future one on its day), every change is a line in the money history, **Friday 06:00 only locks the week** (no payment), and the daily "הרווחת היום" line and bar are gone. The **rules, indexes, functions and app** change, and there is a **one-time migration**.
+
+**Before you start:** if §15.7 (APK 0.4.0) hasn't been deployed yet, you can do both at once: this update contains it. Pick a quiet moment (no ticking during the 10 minutes it takes). Any weekday or Friday works: until the migration, nothing is credited or locked for a child, and the migration pays every missed Friday week.
+
+1. `git pull`, `npm ci`, `npm test` (app: expect **78 passed**); in `functions`: `npm ci`, `npm test` (expect **325 passed**).
+2. In `functions`: `npx firebase deploy --only firestore:rules,firestore:indexes,functions`.
+   - It **deletes** the old `fridayPayouts` function; answer **Y** when asked "Would you like to proceed with deletion?". New: `onTaskDoneWritten`, `onExcusedDayWritten`, `nightlyAllowanceCheck` (00:05), `fridayLock` (Friday 06:00).
+   - The new `dayCredits` index takes a few minutes to build (Firebase console → Firestore → Indexes); nothing breaks meanwhile.
+3. **Migration preview** (changes nothing), from `functions`:
+   `npm run migrate-instant-credit -- --project <your-project-id>`
+   For each girl it prints today's balance, any missed Friday week with its amount, what each open day has earned, the total to credit and the balance after. Check that the numbers match the app (the open week = "הרווחת השבוע" shown today).
+4. **Migration:** the same command with `--apply`. It prints the same amounts and "Done". Running it again prints "already on instant credit … Nothing to do" — it can never pay twice.
+5. Build APK **0.5.0** (Part 12, step 4) and install it on **all four devices** (tablets too: their screens change).
+6. Check with §14.5 items 24–28 (the 42.50 → 46.50 example: two 2 ₪ chores add 4 ₪ at once).
+
+*Old apps meanwhile (D93):* an old tablet still shows the daily line and "יעבור ליתרה ביום שישי" until it's updated, but its balance is already right. An old parent app can tick, untick and excuse as before (credited at once); its "transfer now" button is refused by the rules; a very old app (before 13 Dec) that "deletes" a chore as of yesterday is refused (the new rules keep today).
+*If something looks wrong:* don't run anything again; tell Claude Code what the preview or the app shows. The server never credits a day twice, and the 00:05 check repairs any missed tick.
 
 ---
 

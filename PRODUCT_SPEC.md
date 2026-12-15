@@ -303,7 +303,7 @@ the two new chores start the next day). These are only defaults: parents can cha
 - **Excused days never reduce weekly pay.** An excused day counts as an earned day (4 ₪).
 - **If the entire week is excused, the child receives the full weekly payment** (20 ₪).
 - **Task reminders are suppressed** on excused days.
-- Friday and Saturday, and days in already-paid weeks, are skipped automatically.
+- Friday and Saturday, and days in already-locked weeks, are skipped automatically. *(D99: an excused day still to come is credited when it arrives.)*
 
 ### 5.4 Chore management in the app (no config files, no rebuild) — D77
 
@@ -352,24 +352,24 @@ the two new chores start the next day). These are only defaults: parents can cha
     so a fully done day is always exactly 4 ₪ (3 chores: 1.34 ₪ + 1.33 ₪ + 1.33 ₪).
   - Max **4 ₪ a day** and **20 ₪ a week**, however many chores there are. Example with one chore a day: 4, 8, 12, 16, 20 ₪.
   - An **excused** day counts as the full 4 ₪. A fully excused week pays 20 ₪. A day with no chores assigned earns nothing.
-  - Adding or removing a chore changes the shares only from the day it takes effect; earlier days keep theirs.
+  - Adding or removing a chore changes the shares only from the day it takes effect; earlier days keep theirs. *(D99: a day's split is fixed for that day; new chores start tomorrow.)*
   - Each child is evaluated independently.
-- **What the child sees on her tablet (D81)**, updated the moment a parent ticks a chore:
-  - today's chores with their status and **what each is worth** ("1.33 ₪", "+1.34 ₪" once done);
-  - **today's earnings**, "הרווחת היום: 2 ₪ מתוך 4 ₪", with a filling bar and a small "+2 ₪" that floats up;
+- **What the child sees on her tablet (D81, updated by D99)**, updated the moment a parent ticks a chore:
+  - today's chores with their status and **what each is worth** ("1.33 ₪", "+1.34 ₪" in green with the green checkmark once done) — **no daily total line or bar** (removed by D99);
   - **this week's earnings**, "X מתוך 20 ₪", with five day boxes (✓ whole day, the amount of a partly done day, 🌷 excused, · nothing);
   - her **available balance**, separately.
-- Parent cards show the same per-chore values and today's total; the history entry for a week says "8/10 משימות".
-- **Every Friday at 06:00 the week's earnings move to the balance automatically (D76).** The Friday payment covers
-  **that week's Sunday–Thursday** (Friday 11.12 covers 06.12–10.12) and appears in the history as "Weekly pay".
-  - Each week is paid **exactly once**, however many times the job runs or a parent presses the fallback button.
-  - If the automatic transfer hasn't happened by **Friday 09:00** (for example, a server problem), parents see a
-    "transfer now" banner as a fallback. A missed run is also caught up automatically the next Friday.
-  - After the transfer, that week's chore checkmarks and excused days are **locked**.
+- Parent cards show the same per-chore values (the parent home card also shows today's total as text; the parents' Week screen has no daily line, only the week total as text).
+- **Instant credit (D99, replaces the Friday payment D76):** when a parent ticks a paid chore, **its share goes into the balance at once**
+  (Arbel has 42.50 ₪; two chores of 2 ₪ are ticked → 46.50 ₪). Unticking takes it back. Excusing a day tops it up to 4 ₪.
+  - Every change is its own line in the money history: the chore's name and day, "+2 ₪" or "−2 ₪"; "יום פטור".
+  - Each chore is credited **exactly once**, however often the server runs; the weekly maximum stays 20 ₪.
+  - A reversal after the money was spent may make the balance negative (the family's choice); purchases are then refused until it's positive.
+  - **Every Friday at 06:00 the week that ended is locked** (its checkmarks and excused days can't change). No money moves on Friday.
+  - Switching over, a one-time migration paid any missed Friday weeks and the open week's earnings ("הרווחים של השבוע עד עכשיו").
 - **Parents can add or deduct any amount by hand (D91)**, independently of the allowance: **"+ הוספת כסף"** and **"− הורדת כסף"**,
   up to 10,000 ₪ per entry, each with a **required description** in Hebrew, for example "+100 ₪ מתנה מסבא וסבתא" or "−50 ₪ קניית צעצוע".
   Every entry appears in the history (parents and the child) as "הוספה" or "הורדה" with its description and time.
-- **The wallet balance can never become negative.** A deduction larger than the balance is refused by the app, and rejected by the server if it still arrives (kept in history, marked rejected).
+- **A purchase can never take the balance below zero.** A deduction larger than the balance is refused by the app, and rejected by the server if it still arrives (kept in history, marked rejected). *(Only unticking a chore whose money was spent can make it negative, D99.)*
 - A **complete financial history** is kept. Nothing is deleted; corrections are separate entries.
 - **Only parents** can change balances.
 - **Children see (Q6):** this week's earnings, their balance and a simple history ("Weekly pay +16 ₪", "Sticker book −13 ₪"). Rejected entries are hidden from them.
@@ -429,7 +429,7 @@ Goal: as few taps as possible.
 | Pocket-money balances | ✅ |
 | Today's tasks with completion buttons | ✅ |
 | This week's earnings per child (live, separate from the balance) | ✅ |
-| Automatic Friday transfer; "transfer now" fallback banner after 09:00 | ✅ |
+| Instant credit of each confirmed chore; Friday only locks the week (D99; replaced the automatic Friday transfer and its fallback banner) | ✅ (not deployed yet) |
 | Per-child screen with four tabs: week (calendar), money, tasks, history | ✅ |
 | Manual additions and deductions with a description (D91) | ✅ |
 | Excusing a day or a date range, for one child or both | ✅ |

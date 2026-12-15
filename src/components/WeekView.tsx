@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
-import { addDays, datesBetween, dayChoreValues, dayValue, doneKey, isTaskDue, isTaskWeekday, oneTimeForDay, sundayOf, weekdayOf } from '@shared/week';
+import { addDays, computePayout, creditedSoFar, datesBetween, doneKey, isTaskDue, isTaskWeekday, oneTimeForDay, sundayOf, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_LONG, WEEKDAY_SHORT } from '@/i18n';
 import {
   setExcused,
   setOneTimeTaskDone,
   setTaskDone,
+  useDayPlans,
   useDoneRange,
   useEventsRange,
   useExcusedRange,
@@ -73,6 +74,7 @@ function ChildWeek({
   const maxAgorot = useWeeklyMaxAgorot(familyId);
   const done = useDoneRange(familyId, childId, weekStart, end).data;
   const excused = useExcusedRange(familyId, childId, weekStart, end).data;
+  const plans = useDayPlans(familyId, childId, weekStart, end).data;
   const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
   const sad = useEventsRange(familyId, childId, 'sad', weekStart, end, parent).data.filter((e) => !e.removed);
   // The day boxes count reminders that still count; the day's list also shows resolved ones.
@@ -181,7 +183,7 @@ function ChildWeek({
               lockNote={locked ? t('weekLocked') : undefined}
               large={large}
               maxAgorot={maxAgorot}
-              showTotal={isTaskWeekday(selected)}
+              plan={plans.get(selected)}
               onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
               oneTime={oneTimeForDay(oneTimeAll, selected, today)}
               oneTimeLocked={selected > today}
@@ -238,8 +240,9 @@ function ChildWeek({
 
 /**
  * The parent's week (details screen): a quiet row of dates (the selected one in the girl's colour,
- * a small dot when something happened), the week's earnings in one line, then the selected day:
- * its tasks (tick on the circle only), its earnings, and hearts / reminders only when there are any.
+ * a small dot when something happened), the week's earnings in one line of plain text, then the
+ * selected day: its tasks with their values (tick on the circle only; no daily total or bar since
+ * D99), and hearts / reminders only when there are any.
  */
 function ParentWeek({ familyId, childId, uid, paidThrough = '', members, child, allChildren = [], accent = colors.text }: WeekViewProps) {
   const [excuseOpen, setExcuseOpen] = useState(false);
@@ -253,6 +256,7 @@ function ParentWeek({ familyId, childId, uid, paidThrough = '', members, child, 
   const maxAgorot = useWeeklyMaxAgorot(familyId);
   const done = useDoneRange(familyId, childId, weekStart, end).data;
   const excused = useExcusedRange(familyId, childId, weekStart, end).data;
+  const plans = useDayPlans(familyId, childId, weekStart, end).data;
   const hearts = useEventsRange(familyId, childId, 'heart', weekStart, end).data.filter((e) => !e.removed);
   const sad = useEventsRange(familyId, childId, 'sad', weekStart, end, true).data.filter((e) => !e.removed);
   const sadCounting = sad.filter((e) => !e.resolved && !e.cleared);
@@ -266,13 +270,8 @@ function ParentWeek({ familyId, childId, uid, paidThrough = '', members, child, 
   const dayHearts = hearts.filter((h) => h.localDate === selected);
   const daySad = sad.filter((s) => s.localDate === selected);
   const locked = selected <= paidThrough;
-  const weekEarned = datesBetween(weekStart, end).reduce((sum, date) => {
-    const due = tasks.filter((task) => isTaskDue(task, date));
-    if (due.length === 0) return sum;
-    if (excused.has(date)) return sum + dayValue(maxAgorot);
-    const shares = dayChoreValues(due, date, maxAgorot);
-    return sum + due.reduce((s, task) => s + (done.has(doneKey(date, task.id)) ? shares[task.id] ?? 0 : 0), 0);
-  }, 0);
+  // Days still to come aren't credited yet (an excused future day counts when it arrives, D99).
+  const weekEarned = creditedSoFar(computePayout({ tasks, done, excused, start: weekStart, end, maxAgorot, plans }), today);
 
   return (
     <View style={{ gap: 14 }}>
@@ -334,7 +333,7 @@ function ParentWeek({ familyId, childId, uid, paidThrough = '', members, child, 
           locked={locked || selected > today}
           lockNote={locked ? t('weekLocked') : undefined}
           maxAgorot={maxAgorot}
-          showTotal={isTaskWeekday(selected)}
+          plan={plans.get(selected)}
           onToggle={(task, next) => uid && setTaskDone(familyId, childId, selected, task.id, next, uid)}
           oneTime={oneTimeForDay(oneTimeAll, selected, today)}
           oneTimeLocked={selected > today}

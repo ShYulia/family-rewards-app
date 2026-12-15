@@ -1,6 +1,6 @@
 /**
- * Phase 2 security rules: tasks, task confirmations, excused days, money, weekly pay,
- * sad-face counts and consequences. Runs on the Firestore emulator (`npm test`).
+ * Phase 2 security rules: tasks, task confirmations, excused days, money, the old weekly pay and
+ * instant-credit day records (D99), sad-face counts and consequences. Runs on the Firestore emulator (`npm test`).
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -81,8 +81,15 @@ beforeEach(async () => {
     await db.doc(`${F}/consequences/cons-naomi-1`).set({ childId: 'naomi', weekId: '2026-11-22', status: 'due', scheduledDate: null });
     await db.doc(`${F}/sadWeeks/arbel_2026-11-22`).set({ childId: 'arbel', weekId: '2026-11-22', count: 1, consequencesActive: 0 });
     await db.doc(`${F}/consequences/cons-arbel-1`).set({ childId: 'arbel', weekId: '2026-11-15', status: 'scheduled', scheduledDate: '2026-11-24' });
+    await db.doc(`${F}/dayCredits/naomi_2026-11-25`).set({ childId: 'naomi', date: '2026-11-25', value: 400, shares: { 'naomi-rooms': 400 }, creditedAgorot: 400 });
+    await db.doc(`${F}/dayCredits/arbel_2026-11-25`).set({ childId: 'arbel', date: '2026-11-25', value: 400, shares: { 'arbel-playroom': 400 }, creditedAgorot: 0 });
   });
 });
+
+// The rules compare with the real clock, so these use today's and nearby dates in Israel.
+const israelDay = (offsetDays: number) =>
+  new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(Date.now() + offsetDays * 86_400_000));
+const isWeekday = (d: string) => new Date(`${d}T00:00:00Z`).getUTCDay() <= 4;
 
 describe('tasks and task confirmations', () => {
   it('a child reads her own tasks and confirmations, not her sibling’s', async () => {
@@ -134,6 +141,17 @@ describe('tasks and task confirmations', () => {
     await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_2026-10-30_naomi-rooms`), done('mom', '2026-10-30')));
   });
 
+  it('a chore can be confirmed for today or an earlier day, never a day still to come (D99)', async () => {
+    const db = as('mom');
+    // The next Sunday–Thursday after today (money is credited at once, so not ahead of time).
+    const ahead = [1, 2, 3].map(israelDay).find(isWeekday)!;
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_${ahead}_naomi-rooms`), done('mom', ahead)));
+    const later = [7, 8, 9].map(israelDay).find(isWeekday)!;
+    await assertFails(setDoc(doc(db, `${F}/taskDone/naomi_${later}_naomi-rooms`), done('mom', later)));
+    const recent = [0, -1, -2, -3].map(israelDay).find(isWeekday)!;
+    await assertSucceeds(setDoc(doc(db, `${F}/taskDone/naomi_${recent}_naomi-rooms`), done('mom', recent)));
+  });
+
   it('locks days that were already paid', async () => {
     await assertFails(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-19_naomi-rooms`), done('mom', '2026-11-19')));
     await assertSucceeds(setDoc(doc(as('mom'), `${F}/taskDone/naomi_2026-11-22_naomi-rooms`), done('mom', '2026-11-22')));
@@ -146,9 +164,6 @@ describe('tasks and task confirmations', () => {
 });
 
 describe('editing tasks in the app', () => {
-  // The rules compare with the real clock, so use today's and nearby dates in Israel.
-  const israelDay = (offsetDays: number) =>
-    new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jerusalem' }).format(new Date(Date.now() + offsetDays * 86_400_000));
   const today = israelDay(0);
   const newTask = (extra: Record<string, unknown> = {}) => ({
     childId: 'naomi',
@@ -157,7 +172,7 @@ describe('editing tasks in the app', () => {
     reminderTime: '18:00',
     days: [0, 2, 4],
     order: 3,
-    startDate: today,
+    startDate: israelDay(1),
     endDate: null,
     createdBy: 'mom',
     createdAt: serverTimestamp(),
@@ -165,9 +180,10 @@ describe('editing tasks in the app', () => {
   });
   const edit = (extra: Record<string, unknown>) => ({ ...extra, updatedBy: 'mom', updatedAt: serverTimestamp() });
 
-  it('a parent adds a task starting today or later', async () => {
+  it('a parent adds a task starting tomorrow or later, never today (D99: today’s split is fixed)', async () => {
     await assertSucceeds(setDoc(doc(as('mom'), `${F}/tasks/new-task-0001`), newTask()));
-    await assertSucceeds(setDoc(doc(as('mom'), `${F}/tasks/new-task-0002`), newTask({ startDate: israelDay(1), reminderTime: null })));
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/tasks/new-task-0002`), newTask({ startDate: israelDay(9), reminderTime: null })));
+    await assertFails(setDoc(doc(as('mom'), `${F}/tasks/new-task-0010`), newTask({ startDate: today })));
   });
 
   it('a new task can never start in the past or inside a paid week', async () => {
@@ -205,10 +221,17 @@ describe('editing tasks in the app', () => {
     await assertFails(updateDoc(ref, edit({ endDate: israelDay(5) })));
   });
 
-  it('deleting a chore ends it as of yesterday (gone from today), but never earlier', async () => {
+  it('a started chore keeps today: it cannot be ended as of yesterday (D94/D99)', async () => {
     const ref = doc(as('mom'), `${F}/tasks/naomi-rooms`);
     await assertFails(updateDoc(ref, edit({ endDate: israelDay(-3) })));
-    await assertSucceeds(updateDoc(ref, edit({ endDate: israelDay(-1) })));
+    await assertFails(updateDoc(ref, edit({ endDate: israelDay(-1) })));
+  });
+
+  it('a chore that has not started yet can be cancelled (ended before its start)', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      ctx.firestore().doc(`${F}/tasks/naomi-future`).set({ childId: 'naomi', title: 'עתידית', time: null, reminderTime: null, order: 4, days: [0, 1, 2, 3, 4], startDate: israelDay(2), endDate: null }),
+    );
+    await assertSucceeds(updateDoc(doc(as('mom'), `${F}/tasks/naomi-future`), edit({ endDate: israelDay(-1) })));
   });
 
   it('a chore cannot be ended inside a paid week', async () => {
@@ -233,10 +256,15 @@ describe('editing tasks in the app', () => {
 describe('excused days', () => {
   const excused = (date: string, by = 'mom') => ({ childId: 'naomi', date, excused: true, updatedBy: by, updatedAt: serverTimestamp() });
 
-  it('a parent excuses and un-excuses a day until it is paid', async () => {
+  it('a parent excuses and un-excuses a day until it is locked', async () => {
     await assertSucceeds(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-24`), excused('2026-11-24')));
     await assertSucceeds(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-24`), { ...excused('2026-11-24'), excused: false }));
     await assertFails(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_2026-11-18`), excused('2026-11-18')));
+  });
+
+  it('future days can still be excused ahead (a holiday); they are credited when they arrive', async () => {
+    const ahead = israelDay(10);
+    await assertSucceeds(setDoc(doc(as('mom'), `${F}/excusedDays/naomi_${ahead}`), excused(ahead)));
   });
 
   it('children cannot excuse days', async () => {
@@ -300,25 +328,43 @@ describe('money entries', () => {
   });
 });
 
-describe('weekly pay confirmation', () => {
+describe('weekly pay requests are gone (D99)', () => {
   const request = (periodId: string, childId = 'naomi', by = 'mom') => ({ childId, periodId, requestedBy: by, requestedAt: serverTimestamp() });
 
-  it('a parent confirms a past Friday once', async () => {
-    const db = as('mom');
-    await assertSucceeds(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20')));
-    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20')));
-  });
-
-  it('rejects non-Fridays, future Fridays, mismatched ids and amounts from the phone', async () => {
-    const db = as('mom');
-    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-19`), request('2026-11-19')));
-    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2099-01-02`), request('2099-01-02')));
-    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/arbel_2026-11-20`), request('2026-11-20')));
-    await assertFails(setDoc(doc(db, `${F}/weeklyPayouts/naomi_2026-11-13`), { ...request('2026-11-13'), amountAgorot: 2000 }));
-  });
-
-  it('children cannot confirm pay', async () => {
+  it('nobody can request a weekly payment any more, not even for a past Friday', async () => {
+    await assertFails(setDoc(doc(as('mom'), `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20')));
     await assertFails(setDoc(doc(as('naomi'), `${F}/weeklyPayouts/naomi_2026-11-20`), request('2026-11-20', 'naomi', 'naomi')));
+  });
+
+  it('old payment records stay readable', async () => {
+    await env.withSecurityRulesDisabled((ctx) => ctx.firestore().doc(`${F}/weeklyPayouts/naomi_2026-11-20`).set({ childId: 'naomi', periodId: '2026-11-20', status: 'paid' }));
+    await assertSucceeds(getDoc(doc(as('mom'), `${F}/weeklyPayouts/naomi_2026-11-20`)));
+    await assertSucceeds(getDoc(doc(as('naomi'), `${F}/weeklyPayouts/naomi_2026-11-20`)));
+    await assertFails(getDoc(doc(as('arbel'), `${F}/weeklyPayouts/naomi_2026-11-20`)));
+  });
+});
+
+describe('instant-credit day records (D99)', () => {
+  it('parents and the child herself read them; a sibling cannot', async () => {
+    await assertSucceeds(getDoc(doc(as('mom'), `${F}/dayCredits/naomi_2026-11-25`)));
+    await assertSucceeds(getDocs(query(collection(as('naomi'), `${F}/dayCredits`), where('childId', '==', 'naomi'), where('date', '>=', '2026-11-22'), where('date', '<=', '2026-11-28'))));
+    await assertFails(getDoc(doc(as('arbel'), `${F}/dayCredits/naomi_2026-11-25`)));
+    await assertFails(getDocs(query(collection(as('arbel'), `${F}/dayCredits`), where('childId', '==', 'naomi'))));
+    await assertFails(getDoc(doc(as('stranger'), `${F}/dayCredits/naomi_2026-11-25`)));
+  });
+
+  it('only the server writes them', async () => {
+    await assertFails(updateDoc(doc(as('mom'), `${F}/dayCredits/naomi_2026-11-25`), { creditedAgorot: 99999 }));
+    await assertFails(setDoc(doc(as('mom'), `${F}/dayCredits/naomi_2026-11-26`), { childId: 'naomi', date: '2026-11-26', value: 400, shares: {} }));
+    await assertFails(deleteDoc(doc(as('mom'), `${F}/dayCredits/naomi_2026-11-25`)));
+    await assertFails(updateDoc(doc(as('naomi'), `${F}/dayCredits/naomi_2026-11-25`), { creditedAgorot: 0 }));
+  });
+
+  it('parents still cannot create chore, excused-day or transition money lines themselves', async () => {
+    const db = as('mom');
+    for (const type of ['chore', 'excused', 'transition']) {
+      await assertFails(setDoc(doc(db, `${F}/moneyEntries/server-only-${type}`), money(type, 200, 'x')));
+    }
   });
 });
 

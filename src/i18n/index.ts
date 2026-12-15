@@ -141,7 +141,7 @@ const he = {
   dayExcused: 'יום פטור 🌷',
   excuseDay: 'פטור ליום הזה',
   unexcuseDay: 'ביטול הפטור',
-  weekLocked: 'השבוע הזה כבר שולם, ולכן נעול',
+  weekLocked: 'השבוע הזה כבר נסגר ביום שישי, ולכן נעול',
   taskDone: 'בוצע',
   taskNotDone: 'לא בוצע',
   taskDoneChild: 'בוצע! 🌟',
@@ -188,15 +188,16 @@ const he = {
   moneyEmpty: 'עוד אין תנועות',
   childBalance: 'יש לך',
 
-  // Weekly pay
-  payoutsTitle: 'תשלום שבועי שעוד לא הועבר',
-  payoutLine: '{name}: {done}/{total} משימות ← {amount}',
+  // Weekly pay (history lines from before D99)
   payoutPeriod: 'עבור המשימות של {start}-{end}',
-  confirmPayout: 'להעביר עכשיו',
-  confirmPayoutTitle: 'להעביר את התשלום השבועי עכשיו?',
-  confirmPayoutBody: '{name} תקבל {amount} עבור {start}-{end} ({done} מתוך {total} משימות).',
-  payoutProcessing: 'התשלום בעיבוד…',
-  payoutFallbackNote: 'בדרך כלל התשלום עובר אוטומטית ביום שישי בבוקר.',
+
+  // Instant credit (D99): history lines
+  choreCredit: 'משימה שבוצעה',
+  choreReversal: 'ביטול סימון של משימה',
+  excusedCredit: 'יום פטור',
+  excusedReversal: 'ביטול יום פטור',
+  transitionCredit: 'הרווחים של השבוע עד עכשיו',
+  creditForDay: 'עבור {day}',
 
   // This week's earnings (4 ₪ per fully completed day)
   weekEarningsTitle: 'הרווחים של השבוע',
@@ -204,11 +205,9 @@ const he = {
   weekEarningsAmount: '{amount} מתוך {max}',
   weekEarningsDays: '{done} מתוך {total} משימות בוצעו',
   weekEarningsExcusedDays: '{count} ימי פטור',
-  weekEarningsPaysOn: 'יעבור ליתרה ביום שישי {date} בבוקר',
   weekEarningsNoChores: 'אין השבוע משימות שמזכות בכסף',
   weekEarningsRule: 'כל יום שווה {amount}, מתחלק בין המשימות של אותו יום',
   todayEarned: 'היום: {amount} מתוך {max}',
-  todayEarnedChild: 'הרווחת היום: {amount} מתוך {max}',
   choreWorth: 'המשימה שווה {amount}',
   dayPartial: 'חלקי',
   dayEarned: 'הושלם',
@@ -295,7 +294,7 @@ const he = {
   excuseOn: 'פטור',
   excuseOff: 'ביטול פטור',
   excuseFrom: 'מ{day}, עד:',
-  excuseNote: 'ימי שישי ושבת, ושבועות שכבר שולמו, לא משתנים. ימי פטור לא מורידים מהתשלום ואין בהם תזכורות.',
+  excuseNote: 'ימי שישי ושבת, ושבועות שכבר ננעלו, לא משתנים. ימי פטור לא מורידים מהתשלום ואין בהם תזכורות.',
 
   // Task management (parents)
   tabTasks: 'משימות',
@@ -314,7 +313,7 @@ const he = {
   invalidTime: 'נא להזין שעה כמו 19:30',
   taskTitleRequired: 'נא לכתוב שם למשימה',
   chooseDays: 'נא לבחור לפחות יום אחד',
-  scheduleChangeNote: 'שינוי ימים או העברה לילדה אחרת נכנסים לתוקף ממחר. ימים שעברו ותשלומים לא משתנים.',
+  scheduleChangeNote: 'שינוי ימים או העברה לילדה אחרת נכנסים לתוקף ממחר. ימים שעברו וכסף שכבר הורווח לא משתנים.',
   newTaskNote: 'משימה חדשה מתחילה ממחר.',
   assignTo: 'של מי המשימה?',
   removeTask: 'מחיקת המשימה',
@@ -347,8 +346,6 @@ const he = {
   choresRule: 'כל יום (ראשון–חמישי) שווה {amount}, ומתחלק שווה בשווה בין המשימות של אותו יום (2 משימות = חצי כל אחת). רק הורים מסמנים ועורכים.',
   taskStarts: 'מתחילה ב-{date}',
   noTasksYet: 'אין משימות',
-  payoutAllExcused: '{name}: כל הימים פטורים ← {amount}',
-  confirmPayoutBodyExcused: '{name} תקבל {amount} עבור {start}-{end} (כל הימים היו פטורים).',
   // ---------- Redesign (soft minimalism) ----------
   menu: 'תפריט',
   kidOpenDetails: '{name}: שבוע, כסף, משימות והיסטוריה',
@@ -364,15 +361,12 @@ const he = {
   oneTimeChild: 'משימה מיוחדת להיום',
   reminderAtChild: 'תזכורת ב-{time}',
   howItWorks: 'איך זה עובד?',
-  weekLine: 'השבוע {amount} מתוך {max} · ייכנס לקופה ביום שישי',
-  dayLine: 'היום: {amount} מתוך {max}',
+  weekLine: 'השבוע {amount} מתוך {max}',
   noEventsDay: 'אין לבבות או תזכורות ביום הזה',
   noticeConsequenceDue: '{name}: מגיע יום בלי טאבלט',
   noticeChooseDay: 'בחירת יום',
   noticeDetails: 'פרטים',
   noticeHide: 'סגירה',
-  noticePayout: 'התשלום השבועי של {name} לא עבר',
-  noticePayoutAction: 'לאשר',
   // ---------- Planner and reminder choice (D98) ----------
   plannerTitleMine: 'המשימות שלי',
   plannerTitle: 'משימות',

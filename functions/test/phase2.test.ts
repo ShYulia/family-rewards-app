@@ -1,6 +1,7 @@
 /**
  * Phase 2 server logic against the Firestore emulator (run via `npm test`):
- * sad-face weekly counting and consequences, money entries, weekly payouts.
+ * sad-face weekly counting and consequences, money entries, the old weekly payments (kept for
+ * migration and history; instant credit is tested in instantCredit.test.ts).
  */
 import { randomUUID } from 'node:crypto';
 import { deleteApp, getApps, initializeApp } from 'firebase-admin/app';
@@ -9,7 +10,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { applyMoneyEntry } from '../src/applyMoneyEntry.js';
 import { applyPayout } from '../src/applyPayout.js';
 import { applyConsequence, applySadEvent } from '../src/applySadEvent.js';
-import { autoPayout, israelToday, runFridayPayouts } from '../src/fridayPayouts.js';
+import { israelToday } from '../src/instantCredit.js';
 import { splitChore } from '../scripts/splitChore.js';
 
 let db: Firestore;
@@ -314,7 +315,7 @@ async function requestPayout(childId: string, friday = '2026-11-27') {
   return { id, result: await applyPayout(db, fid, id) };
 }
 
-describe('weekly payout (4 ₪ a day split among its chores, Sunday–Thursday, paid Friday)', () => {
+describe('old weekly payment, before a child moves to instant credit (4 ₪ a day split among its chores)', () => {
   it('pays 4 ₪ per fully completed day and records a weekly money entry', async () => {
     await seedTasks();
     for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
@@ -427,74 +428,7 @@ describe('weekly payout (4 ₪ a day split among its chores, Sunday–Thursday, 
   });
 });
 
-describe('automatic Friday-morning payout', () => {
-  async function seedChildren() {
-    await db.doc(`${F()}/children/arbel`).set({ name: 'ארבל', order: 0 });
-    await db.doc(`${F()}/children/naomi`).set({ name: 'נעמי', order: 1 });
-    await seedTasks();
-  }
-  const weeklyEntries = async () =>
-    (await db.collection(`${F()}/moneyEntries`).where('type', '==', 'weekly').get()).docs.map((d) => ({ id: d.id, ...d.data() }) as Record<string, unknown>);
-
-  it('pays every child of the family on Friday', async () => {
-    await seedChildren();
-    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    for (const d of PERIOD_DAYS.slice(0, 3)) {
-      await markDone('arbel', d, 'arbel-dishwasher');
-      await markDone('arbel', d, 'arbel-playroom');
-    }
-    await autoPayout(db, fid, 'naomi', '2026-11-27');
-    await autoPayout(db, fid, 'arbel', '2026-11-27');
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000, paidThrough: '2026-11-26' });
-    expect(await summary('arbel')).toMatchObject({ moneyAgorot: 1200, paidThrough: '2026-11-26' });
-    const payout = (await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-27`).get()).data();
-    expect(payout).toMatchObject({ requestedBy: 'auto', status: 'paid' });
-  });
-
-  it('never pays twice: repeated and concurrent runs credit once', async () => {
-    await seedChildren();
-    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    await Promise.all([1, 2, 3].map(() => autoPayout(db, fid, 'naomi', '2026-11-27')));
-    expect(await autoPayout(db, fid, 'naomi', '2026-11-27')).toBe('noop'); // request exists and was already applied
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000 });
-    expect(await weeklyEntries()).toHaveLength(1);
-  });
-
-  it('skips a week whose days are already locked by a later payment', async () => {
-    await seedChildren();
-    await db.doc(`${F()}/summaries/naomi`).set({ paidThrough: '2026-11-26', moneyAgorot: 100 });
-    expect(await autoPayout(db, fid, 'naomi', '2026-11-20')).toBe('already-locked');
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 100 });
-  });
-
-  it('does not pay again a week a parent already paid by hand', async () => {
-    await seedChildren();
-    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    await requestPayout('naomi');
-    expect(await autoPayout(db, fid, 'naomi', '2026-11-27')).toBe('noop');
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2000 });
-  });
-
-  it('runs for the whole family on a Friday and catches up a missed earlier Friday', async () => {
-    await seedChildren();
-    // The week before (15–19 Nov) was never paid; Naomi completed Sunday and Monday.
-    await markDone('naomi', '2026-11-15', 'naomi-rooms');
-    await markDone('naomi', '2026-11-16', 'naomi-rooms');
-    for (const d of PERIOD_DAYS) await markDone('naomi', d, 'naomi-rooms');
-    const results = (await runFridayPayouts(db, '2026-11-27')).filter((r) => r.familyId === fid);
-    // 8–12 Nov had chores but none done → paid 0 ₪; 15–19 Nov → 8 ₪; 22–26 Nov → 20 ₪.
-    expect(results.filter((r) => r.childId === 'naomi').map((r) => [r.friday, r.result])).toEqual([
-      ['2026-11-13', 'paid'],
-      ['2026-11-20', 'paid'],
-      ['2026-11-27', 'paid'],
-    ]);
-    expect((await db.doc(`${F()}/weeklyPayouts/naomi_2026-11-13`).get()).data()).toMatchObject({ amountAgorot: 0, daysCompleted: 0 });
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 800 + 2000, paidThrough: '2026-11-26' });
-    // A second run the same morning changes nothing.
-    await runFridayPayouts(db, '2026-11-27');
-    expect(await summary('naomi')).toMatchObject({ moneyAgorot: 2800 });
-  });
-
+describe('Israeli calendar date', () => {
   it('uses the Israeli calendar date, not UTC', async () => {
     expect(israelToday(new Date('2026-11-27T04:00:00Z'))).toBe('2026-11-27'); // 06:00 Israel
     expect(israelToday(new Date('2026-11-26T22:30:00Z'))).toBe('2026-11-27'); // 00:30 Israel

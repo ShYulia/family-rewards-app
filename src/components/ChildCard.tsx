@@ -2,13 +2,14 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { dayChoreValues, dayValue, doneKey, isTaskDue, oneTimeForDay, sundayOf } from '@shared/week';
+import { dayCredit, doneKey, isTaskDue, oneTimeForDay, planForDay, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   removeOneTimeTask,
   setOneTimeTaskDone,
   setTaskDone,
   updateOneTimeTask,
+  useDayPlans,
   useDoneRange,
   useExcusedRange,
   useOneTimeTasks,
@@ -62,6 +63,8 @@ export function ChildCard({
   const tasks = useTasks(familyId, child.id).data;
   const doneToday = useDoneRange(familyId, child.id, today, today).data;
   const excusedToday = useExcusedRange(familyId, child.id, today, today).data;
+  // Today's fixed division of the money (D99), when the server has set it.
+  const todayPlan = useDayPlans(familyId, child.id, today, today).data.get(today) ?? null;
   // One-time tasks for today, including open ones carried forward from earlier days (D94).
   const oneTimeToday = oneTimeForDay(useOneTimeTasks(familyId, child.id).data, today, today);
   const [adding, setAdding] = useState(false);
@@ -82,11 +85,9 @@ export function ChildCard({
   const hearts = `\u2066${summary.heartProgress}/${threshold}\u2069`;
   // What today is worth and what was earned so far, as plain numbers (no bar on the parent card).
   const due = tasks.filter((task) => isTaskDue(task, today));
-  const dayMax = dayValue(earnings.maxAgorot);
-  const shares = dayChoreValues(due, today, earnings.maxAgorot);
-  const earnedToday = excusedToday.has(today)
-    ? dayMax
-    : due.reduce((sum, task) => sum + (doneToday.has(doneKey(today, task.id)) ? shares[task.id] ?? 0 : 0), 0);
+  const plan = todayPlan ?? planForDay(tasks, today, earnings.maxAgorot);
+  const dayMax = plan.value;
+  const earnedToday = dayCredit(plan, (id) => doneToday.has(doneKey(today, id)), excusedToday.has(today)).total;
   const openDetails = () => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } });
 
   return (
@@ -155,6 +156,7 @@ export function ChildCard({
         locked={today <= summary.paidThrough}
         lockNote={t('weekLocked')}
         maxAgorot={earnings.maxAgorot}
+        plan={todayPlan}
         onToggle={(task, next) => setTaskDone(familyId, child.id, today, task.id, next, uid)}
         oneTime={oneTimeToday}
         onToggleOneTime={(task, next) => setOneTimeTaskDone(familyId, task.id, uid, next, today)}

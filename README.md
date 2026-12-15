@@ -2,7 +2,7 @@
 
 A private Android app for our family:
 - **Hearts:** parents tap ❤️ to recognise good moments. Each child sees her own heart garden on her tablet, and every 20 hearts earns the right to choose an activity for the whole family.
-- **Chores and pocket money:** household chores (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off). Each day is worth **4 ₪, split among that day's chores**, so every completed chore earns its share (up to **20 ₪ a week**); the tablet shows each chore's value, today's earnings, the week's earnings and the balance; the running weekly total is shown live, and it **moves to the balance automatically every Friday morning**. A weekly calendar shows each day. Parents add, edit, assign and delete chores and excuse holidays in the app. The tablets remind the girls at each chore's reminder time.
+- **Chores and pocket money:** household chores (Done / Not done, **Sunday–Thursday**; Friday and Saturday are days off). Each day is worth **4 ₪, split among that day's chores**, so every completed chore earns its share (up to **20 ₪ a week**); the tablet shows each chore's value, the week's earnings and the balance; **each confirmed chore's money goes into the balance at once** (unticking takes it back; D99), and Friday morning locks the week. A weekly calendar shows each day. Parents add, edit, assign and delete chores and excuse holidays in the app. The tablets remind the girls at each chore's reminder time.
 - **Behaviour reminders — and putting things right:** parents add a reminder (תזכורת) with a **required reason** (quick picks such as "זרקה חפצים"; parents only). **Three reminders in a week mean one tablet-free day.** Each girl sees her own calm **"תמיד אפשר לתקן 🌱"** section on her tablet ("כל יום הוא הזדמנות חדשה לבחור אחרת", three marks, "1 מתוך 3 תזכורות", her tablet-free day), without the reasons. **When she genuinely corrects her behaviour, a parent marks the reminder "תוקן 🌱":** it stops counting and her tablet says **"הצלחת לתקן! כל הכבוד על המאמץ!"**. A reminder given by mistake is removed separately. After a tablet-free day she gets a **fresh start**; a day already triggered is never cancelled automatically by a repair: parents decide. The count also restarts every Sunday. Reminders never affect hearts, the garden or money.
 - **Parents' to-do list:** Mom (the family's **Super Admin**) gives Dad tasks, and Dad can add his own: a title, an optional description and an optional date and time. Tasks stay open until ticked, late ones are highlighted, done ones move to a history. **Dad's phone gets a push notification 30 minutes before** a dated task. Completely separate from the children.
 
@@ -46,6 +46,7 @@ _The screenshots come from a temporary browser preview with sample data. The rea
 | — | **Adding or deducting money by hand (13 Dec):** "+ הוספת כסף" / "− הורדת כסף", any amount up to 10,000 ₪, a required Hebrew description, shown in the history as "הוספה" / "הורדה" (D91) | ✅ Code complete, tested locally (233 backend + 49 app tests, lint clean) · ⏳ deploy rules + new APK ([SETUP_GUIDE §15.5](SETUP_GUIDE.md#155-adding-or-deducting-money-by-hand-13-december-2026)) |
 | — | **Mom's own to-do list (13 Dec):** "המשימות שלי" on Mom's home screen too, with the same optional date and time, 30-minute push to her own phone, and done history (D92). The to-do list is **approved for deployment** | ✅ Code complete, tested locally (236 backend + 53 app tests, lint clean) · ⏳ deploy with SETUP_GUIDE §15.4 |
 | — | **One-time tasks and chore changes (13 Dec):** "משימה חד-פעמית" (default, today, unpaid, carried forward until done, daily push reminder on the tablet, removable any time) and "משימה קבועה" (paid chores); replace a chore; removing a chore keeps today (D94, D95) | ✅ Code complete, tested locally (265 backend + 59 app tests, lint clean) · ✅ deployed 13 Dec, APK built · ⏳ install and device test (SETUP_GUIDE §14.4) |
+| — | **Instant allowance credit (15 Dec):** each confirmed chore is credited to the balance at once and reversed when unticked; excused days topped up to 4 ₪; one history line per change; Friday only locks the week; no daily "הרווחת היום" line or bar; a one-time migration pays missed Friday weeks and the open week (D99) | ✅ Code complete, tested locally (325 backend + 78 app tests, lint clean) · ⏳ deploy rules + indexes + functions, run the migration, APK 0.5.0 (SETUP_GUIDE §15.8) |
 | 3 | Family activity scheduling, Russian, visual polish | ⏳ Not started — **only after the family approves Phase 2 on real devices** |
 
 > The Firebase project was set up and the first APK installed on the devices. The 7 December changes still need a deploy and a new APK.
@@ -138,12 +139,12 @@ npx eas-cli@latest build --profile preview --platform android            # build
 - **Only Cloud Functions change totals,** in transactions, exactly once:
   - heart progress and the 20-heart reward,
   - the weekly 😢 count and consequences,
-  - the wallet (never below zero),
-  - the Friday payment (recalculated on the server; the week is then locked),
+  - the wallet (a purchase never below zero),
+  - the chore credits (D99: each confirmed chore's share at once, reversed when unticked; one record per day so nothing is paid twice; Friday locks the week),
   - Dad's to-do notifications (Cloud Tasks wakes the server 30 minutes before; it checks the task is still open, then sends with FCM).
 - **Firestore security rules:**
   - children can only read their own data: their weekly reminder count and tablet-free days, but never the reminders themselves or their reasons;
-  - task edits can never change the past or a paid week;
+  - task edits can never change the past or a locked week; new chores start tomorrow;
   - only Mom (Super Admin) can change or delete the tasks she gives Dad; a reminder can't be saved without a reason.
 - **Reminders** are local notifications that each tablet schedules for itself.
 

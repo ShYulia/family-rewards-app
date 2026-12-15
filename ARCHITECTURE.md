@@ -57,7 +57,7 @@ writes survive app restarts, and more reliable auth persistence. The trade-off i
 - The Cloud Functions use it directly.
 - The app imports it as `@shared/week` (a `tsconfig.json` path alias that Metro resolves).
 
-So the live "this week" earnings on every device and the server's real Friday payment are the same code.
+So the live "this week" earnings on every device and the server's instant credit (D99) are the same code.
 
 ## 3. Folder structure ✅
 
@@ -104,7 +104,7 @@ family-rewards-app/
 │   │   ├── WeekView.tsx       Sunday–Saturday calendar with week navigation and day details
 │   │   ├── MoneyPanel.tsx     balance, this week's earnings, history; parent entry buttons
 │   │   ├── MoneyEntrySheet.tsx  add / deduct money form (description required)
-│   │   ├── ParentBanners.tsx  consequence banner (date chips, Completed) and weekly-pay fallback banner (after Friday 09:00)
+│   │   ├── ParentBanners.tsx  consequence banner (date chips, Completed)
 │   │   ├── Tabs.tsx           segmented tabs
 │   │   ├── Toast.tsx          Undo / Add-note bar
 │   │   ├── TextSheet.tsx      bottom sheet for notes and removal reasons
@@ -122,13 +122,13 @@ family-rewards-app/
 │   ├── i18n/index.ts          typed Hebrew dictionary + t(), weekday names
 │   └── theme.ts               pastel palette, child accents (parents), garden themes (children), fonts, radius, shadow
 ├── functions/                 Cloud Functions package (separate npm project)
-│   ├── src/index.ts             4 triggers (hearts, sad faces, money entries, weekly payouts) + the Friday 06:00 scheduled job
-│   ├── src/fridayPayouts.ts     automatic Friday transfer: request + apply each child's week, once (D76)
+│   ├── src/index.ts             triggers (hearts, sad faces, money entries, old weekly payouts, task marks, excused days, …) + scheduled jobs (00:05 check, Friday 06:00 lock)
+│   ├── src/instantCredit.ts     instant allowance credit (D99): reconcileDay, migration, nightly check, Friday lock
 │   ├── src/logic/week.ts        SHARED pure rules: dates, pay period, task schedule, payout amount, reminder plan
 │   ├── src/heartLogic.ts        pure heart accounting      src/applyHeart.ts       transaction
 │   ├── src/sadLogic.ts          pure sad-face counting     src/applySadEvent.ts    transaction
 │   ├── src/applyMoneyEntry.ts   purchase / bonus / correction → wallet (never below zero)
-│   ├── src/applyPayout.ts       weekly pay → recalculated amount, credited once, period locked
+│   ├── src/applyPayout.ts       old weekly pay (before D99) → recalculated amount, credited once; `superseded` for instantly credited days
 │   ├── scripts/bootstrap.ts     accounts, claims, family docs, default chores (only for a child with no chores)
 │   ├── scripts/split-naomi-chore.ts + splitChore.ts   one-time migration: Naomi's combined chore → two chores (D78)
 │   ├── scripts/family.example.json   template → family.local.json (gitignored)
@@ -153,14 +153,16 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 | `settings/config` | bootstrap | `heartThreshold` (20), `weeklyMaxAgorot` (2000), `timezone` (`Asia/Jerusalem`) |
 | `hearts/{uuid}` | parent app, then server | see 4.2 |
 | `sadEvents/{uuid}` | parent app, then server | same client fields as hearts (but `note` = the **required reason**, D87; older docs may have none), plus `resolvedAt/By`, `resolveNote` (parent, once); server fields `countedAt`, `weekId`, `consequenceId`, `clearedAt` (older docs may also have `uncountedAt`, `neverCounted`) |
-| `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot`, `paidThrough` (last paid day, `''` if none), `updatedAt` |
+| `summaries/{childId}` | **server only** (bootstrap fills in missing fields) | `childId`, `heartProgress`, `heartsLifetime`, `choicesEarned`, `moneyAgorot` (may be negative after a chore reversal, D99), `paidThrough` (last locked day, `''` if none), `creditsFrom` (D99: first day credited instantly; set by the migration), `instantCreditMigratedOn`, `updatedAt` |
 | `familyChoices/{heartId}` | **server only** | `childId`, `earnedAt`, `earnedByHeartId`, `status` (`waiting`), `activity` (null), `scheduledFor` (null), `completedAt` (null) |
 | `tasks/{taskId}` | bootstrap (default chores), then **parent app** (and the one-time migration script) | `childId`, `title`, `time` (optional label), `reminderTime` ("HH:MM" or null), `days` (0 = Sunday … 4 = Thursday), `order`, `startDate`, `endDate` (null or date), `createdBy/At`, `updatedBy/At`. A weekday change or a move to the other child ends this document and creates a new version (I33); deleting sets `endDate` to yesterday. Documents are never removed, so past days keep their chores. |
 | `taskDone/{childId}_{date}_{taskId}` | parent app | `childId`, `date`, `taskId`, `done` (bool), `updatedBy`, `updatedAt`. One document per task per day, so it can't be duplicated; correcting means overwriting `done`. |
 | `excusedDays/{childId}_{date}` | parent app | `childId`, `date`, `excused` (bool), `updatedBy`, `updatedAt` |
 | `moneyEntries/{uuid}` | parent app (purchase / bonus / correction), then server | client: `childId`, `type`, `amount` (agorot), `note`, `localDate`, `createdAt`, `createdBy`. Server: `status` (`applied`/`rejected`), `delta`, `balanceAfter`, `rejectReason`, `processedAt` |
 | `moneyEntries/weekly_{payoutId}` | **server only** | `type: 'weekly'`, `amount`, `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `status: 'applied'`, `balanceAfter` (older entries have fewer of these, or `expected`/`completed`) |
-| `weeklyPayouts/{childId}_{friday}` | **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
+| `dayCredits/{childId}_{date}` | **server only** (D99) | the day's fixed split `value`, `shares` (task → agorot), `titles`; what was credited: `excused`, `tasks`, `excusedTopUp`, `creditedAgorot`; `frozenAt`, `source` (`instant`/`migration`), `updatedAt` |
+| `moneyEntries/{auto id}` (`chore`, `excused`) and `transition_{childId}` | **server only** (D99) | `type`, `amount`, `delta` (signed), `reversal`, `note` (chore name), `taskId`, `localDate` (the day it belongs to), `status: 'applied'`, `balanceAfter`; `transition` also `periodStart/End` |
+| `weeklyPayouts/{childId}_{friday}` | before D99: **Friday job** (`requestedBy: 'auto'`) or a parent's fallback button, then server; since D99 read-only (the migration writes missed weeks, `paidBy: 'migration'`) | request: `childId`, `periodId` (the Friday), `requestedBy`, `requestedAt`. Server: `status` (`paid`/`empty`/`invalid`), `periodStart`, `periodEnd`, `daysScheduled`, `daysCompleted`, `daysExcused`, `choresScheduled`, `choresDone`, `amountAgorot`, `paidAt` |
 | `sadWeeks/{childId}_{weekId}` | **server only** | `weekId` = the Sunday of the week the 😢 was **recorded** in (D57). Fields: `count`, `open`, `pendingActive`, `resolved`, `lastResolvedMs`, `cleared`, `consequencesActive`. A new week is a new document, so the Sunday reset needs no scheduled job. A child can read her own, read-only (D83). |
 | `consequences/{sadEventId}` | server creates and auto-cancels; parents schedule, complete and cancel | `childId`, `weekId`, `dueAt`, `triggeredBy`, `reminderIds`, `resolvedCount`, `status` (`due` → `scheduled` → `completed`, or `cancelled`), `scheduledDate`, `scheduledBy/At`, `completedBy/At`, `cancelledBy` (parent) / `cancelledAt`, `cancelledBecauseOf` (server, mistake) |
 | `parentTasks/{uuid}` | parent app, then server (D88–D90) | client: `assigneeUid`, `title` (1–80), `description` (≤ 500 or null), `dueAt` (timestamp or null), `done`, `doneBy`, `doneAt`, `createdBy/At`, `updatedBy/At`, `deletedAt/By` (soft delete). **Server only:** `notify {id, dueMs, sendAtMs, relay, sentAtMs, claimedAtMs, attempts, lastError}`, `notifiedAt`. Never visible to children. |
@@ -187,6 +189,7 @@ Everything lives under one family document: `families/{familyId}`. All collectio
 - `taskDone`, `excusedDays`: `childId + date` (calendar, payout preview, server payout)
 - `moneyEntries`: `childId + createdAt DESC`
 - `weeklyPayouts`: `childId + periodId DESC`
+- `dayCredits`: `childId + date` (the app's fixed day plans, D99)
 
 These queries use automatic single-field indexes:
 - the "waiting rewards" query (`status == 'waiting'`),
@@ -195,7 +198,7 @@ These queries use automatic single-field indexes:
 
 ### 4.4 Tasks, weekly pay and money ✅
 
-**Pay period (D67): that week's Sunday → Thursday, paid on Friday.**
+**Week (D67): that week's Sunday → Thursday, locked on Friday 06:00** (before D99 it was also paid then).
 - `payoutFridayFor(date)` = the next Friday strictly after `date`.
 - `periodForFriday(F)` = `F − 5 … F − 1`.
 
@@ -211,36 +214,39 @@ These queries use automatic single-field indexes:
 
 **Live weekly earnings** (`useWeekEarnings` in `data.ts`): the app runs `computePayout` on the live `tasks`, `taskDone` and
 `excusedDays` of the current period, so the parent cards, the money tab and the child's tablet update the moment a chore is ticked
-(from the local cache even offline). `TaskList` shows each chore's share (`dayChoreValues`) and today's running total. `earningsFridayFor(today, paidThrough)` chooses the period: Sunday–Thursday → this week;
+(from the local cache even offline), with the server's fixed day plans (`useDayPlans`) where they exist; the amount counts days up to today (`creditedSoFar`). `TaskList` shows each chore's share (the day's `plan`, else `dayChoreValues`); no daily total since D99. `earningsFridayFor(today, paidThrough)` chooses the period: Sunday–Thursday → this week;
 Friday/Saturday → the week just finished until it's paid, then next week.
 
 **Reminder plan** (`planReminders`, shared): for each of the next 28 days, skip excused days and non-task days. Group the due tasks that have
 a `reminderTime` by time, giving one reminder per date and time with the task titles. The tablet turns this into one-off local notifications (§8).
 
 **Chore edits never change the past** (D70, D77):
-- in-place edits may only change name, label, reminder time and order, or set `endDate` once (yesterday or later — "delete" ends a
-  chore yesterday so it's gone from today; a weekday change or move ends it today);
-- new chores and new versions start today or later (the app uses tomorrow); the child of a chore can't change in place — a move is
+- in-place edits may only change name, label, reminder time and order, or set `endDate` once (today or later for a chore that has
+  started — removing keeps today; a chore not started yet can be cancelled by ending it before its start);
+- new chores and new versions start **tomorrow or later** (D99, `notBeforeTomorrow`), so a day's split never changes during the day; the child of a chore can't change in place — a move is
   an end + a new document for the other child, in one batch;
 - start and end dates must be after `summaries.paidThrough`; nobody can remove a task document.
 
 These are enforced by the rules and tested.
 
-**Automatic Friday transfer (D76, `fridayPayouts`)** — a scheduled function, `0 6 * * 5` in `Asia/Jerusalem`, retried up to 3 times:
-1. For every family and child, and for the last three Fridays (catch-up if a run was missed), `autoPayout` runs one transaction:
-   if `weeklyPayouts/{childId}_{friday}` doesn't exist and the period is after `paidThrough`, it creates the request with `requestedBy: 'auto'`.
-2. It then calls the same `applyPayout` as the trigger. The trigger also fires for that document, and whichever runs second finds the
-   `status` marker and does nothing.
-3. Parents see a **fallback banner** only if a week with chores is still unrequested after Friday 09:00. Its button creates the same
-   request document; the rules allow a parent to create it once (a real Friday, not in the future).
+**Instant credit (D99, `instantCredit.ts`)** — replaces the automatic Friday transfer (D76):
+1. `onTaskDoneWritten` / `onExcusedDayWritten` call **`reconcileDay(child, date)`**, one transaction: read the summary (`creditsFrom`),
+   the day record `dayCredits/{child}_{date}`, the child's chores, the done marks of the plan's chores and the excused flag.
+2. The plan (value + shares) is the stored one, or — the first time — `planForDay(tasks, date, max)`, which is then stored and never recalculated.
+3. Target = `dayCredit(plan, done, excused)`; the history lines = `creditChanges(previous, target)` (one `chore` line per chore whose
+   credit changed, or one `excused` line when the excused state flips; they always add up to the difference).
+4. Write the lines, the new balance and the day record together. A repeat finds no difference and writes nothing → never twice.
+5. Skipped: days before `creditsFrom` (old weekly payments), Friday/Saturday, days still to come (credited by the nightly check when they arrive).
+6. **`nightlyAllowanceCheck`** (00:05): reconciles today (fixing its split) and the last 14 days of every migrated child.
+   **`fridayLock`** (Friday 06:00): reconciles the week that ended, then sets `paidThrough` to its Thursday. No money moves.
+   A child without `creditsFrom` (not migrated) is never credited or locked by these.
+7. **Migration** (`migrateChild`, one transaction, once per child): pays each ended, unpaid Friday week with `computePayout` and the old
+   fixed id `weekly_{child}_{friday}` (skipped if it exists), stores the open days' plans and credits them as one `transition_{child}` line,
+   sets `paidThrough` and `creditsFrom`. `migrateAll` then reconciles the open days again. Script: `npm run migrate-instant-credit` (`--apply`).
 
-**Payout flow** (`applyPayout`, one transaction, idempotent):
-1. Read the request; if it already has a `status`, stop.
-2. Read `tasks`, `taskDone` and `excusedDays` for the period and recalculate with `computePayout`. Numbers from a phone are never trusted.
-3. If the period had **no chores at all**, mark it `empty`, write no money entry, but still move `paidThrough`.
-4. Otherwise write `moneyEntries/weekly_{id}` (even for 0 ₪, so the history shows the week), add the amount to `summaries.moneyAgorot`
-   and move `summaries.paidThrough` to the period end.
-5. From then on, the rules reject any `taskDone` or `excusedDays` write on or before `paidThrough`. The week is locked.
+**Old payout flow** (`applyPayout`, before D99; kept as a guard): a request for days on or after `creditsFrom` is marked `superseded` and never paid.
+Otherwise: read the request (stop if it has a `status`), recalculate with `computePayout`, write `moneyEntries/weekly_{id}`, add to the balance,
+move `paidThrough`. Since D99 the rules refuse new requests.
 
 **Money flow** (`applyMoneyEntry`, one transaction):
 1. A parent creates an entry: "+ הוספת כסף" writes a `bonus`, "− הורדת כסף" a `purchase` (amount > 0, at most 1,000,000 agorot = 10,000 ₪);
@@ -349,11 +355,12 @@ The phone's clock doesn't matter: all timing is on the server. Android may delay
 | `sadEvents/{id}` | read; create **with a reason** (D87); note-edit (never to empty); one-time removal; one-time resolve (stamped, D85) | ❌ **never** | ❌ |
 | `familyChoices/{id}` | read | read **own** | ❌ |
 | any write to summaries, familyChoices, members, children, settings | ❌ | ❌ | ❌ |
-| `tasks/{id}` | read; **create** (start today or later and after the last paid day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later); never change weekdays, dates or child; never delete | read **own** | ❌ |
-| `taskDone/{child_date_task}` | read; create/update **until that week is paid**: a real task of that child, Sunday–Thursday only, a weekday the task is scheduled, not before its start date, ID must match the fields | read **own** | ❌ |
-| `excusedDays/{child_date}` | read; create/update until that week is paid | read **own** | ❌ |
+| `tasks/{id}` | read; **create** (start **tomorrow** or later (D99) and after the last locked day, weekdays only Sunday–Thursday, valid reminder time); **update** name, label, reminder time or order, or set `endDate` once (today or later; before its start to cancel a chore that hasn't started); never change weekdays, dates or child; never delete | read **own** | ❌ |
+| `taskDone/{child_date_task}` | read; create/update **today or earlier** (D99), **until that week is locked**: a real task of that child, Sunday–Thursday only, a weekday the task is scheduled, not before its start date, ID must match the fields | read **own** | ❌ |
+| `excusedDays/{child_date}` | read; create/update until that week is locked (future days allowed) | read **own** | ❌ |
 | `moneyEntries/{id}` | read; **create** purchase / bonus / correction (integer agorot, at most 10,000 ₪, a non-blank note required); never `weekly`, never a status | read **own** | ❌ |
-| `weeklyPayouts/{child_friday}` | read; **create once**, only for a real Friday that has started (Israel time), no amount fields | read **own** | ❌ |
+| `weeklyPayouts/{child_friday}` | read; ❌ no writes since D99 | read **own** | ❌ |
+| `dayCredits/{child_date}` | read; ❌ server only (D99) | read **own** | ❌ |
 | `sadWeeks/{id}` | read | read her own (D83); ❌ never write | ❌ |
 | `consequences/{id}` | read; **only** set/change the tablet-free date (`due`/`scheduled` → `scheduled`) or mark `completed`, or cancel a `due`/`scheduled` day, stamped with uid and server time | read her own (D83); ❌ never write | ❌ |
 | `parentTasks/{id}` | read; **create** for yourself (Super Admin: for any parent); **edit/soft-delete** if Super Admin or your own task (`createdBy == assigneeUid == you`); only the Super Admin changes `assigneeUid`; **tick/untick** if assignee or Super Admin (stamped `doneBy`/`doneAt`); never the server fields | ❌ **never** | ❌ |
@@ -387,9 +394,12 @@ database's region; a database elsewhere makes the deploy fail (SETUP_GUIDE §7.1
 | `onHeartWritten` | `hearts` | `applyHeart`: progress, lifetime, family choice at 20 (below) |
 | `onSadEventWritten` | `sadEvents` | `applySadEvent`: recalculates the week (§4.5) |
 | `onConsequenceWritten` | `consequences` | `applyConsequence`: recalculates the week after a day is completed or cancelled (fresh start, D86) |
-| `onMoneyEntryWritten` | `moneyEntries` | `applyMoneyEntry`: apply or reject; the wallet never goes below 0 (§4.4) |
-| `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: recalculate, credit once, lock the period (§4.4) |
-| `fridayPayouts` (scheduled) | Fridays 06:00 Israel time (Cloud Scheduler) | `runFridayPayouts`: request and apply every child's week, once (§4.4) |
+| `onMoneyEntryWritten` | `moneyEntries` | `applyMoneyEntry`: apply or reject; a purchase never takes the wallet below 0 (§4.4) |
+| `onPayoutWritten` | `weeklyPayouts` | `applyPayout`: old weekly payments; `superseded` for instantly credited days (§4.4) |
+| `onTaskDoneWritten` | `taskDone` | `reconcileDay`: credit or reverse the chore's share at once (D99, §4.4) |
+| `onExcusedDayWritten` | `excusedDays` | `reconcileDay`: top the day up to its full value, or take it back (D99) |
+| `nightlyAllowanceCheck` (scheduled) | daily 00:05 Israel time (Cloud Scheduler) | `runNightlyCheck`: fix today's split, re-check the last 14 days (D99) |
+| `fridayLock` (scheduled) | Fridays 06:00 Israel time (Cloud Scheduler) | `runFridayLock`: lock the week that ended; no money (D99) |
 | `onParentTaskWritten` | `parentTasks` | `scheduleParentTaskReminder`: plan, move or cancel the task's notification (§4.6) |
 | `onOneTimeTaskWritten` | `oneTimeTasks` | `scheduleOneTimeTaskReminder`: plan, move or cancel the girl's daily reminder (D95); after each send, the next day's is planned |
 | `sendParentTaskReminder` (task queue) | Cloud Tasks, one task per notification, **both kinds** (`job.kind`: missing = parent task, `'oneTime'` = child's one-time task) | `deliverReminder`: check, claim, send with FCM, stamp (§4.6). Retries 20 s → 2 min, 15 attempts within 30 min, 60 s timeout. |
@@ -485,7 +495,8 @@ It doesn't depend on Hermes' `Intl` support or the device time zone. Tested for 
 | `functions/test/unit/heartLogic.test.ts`, `unit/sadLogic.test.ts`, `unit/week.test.ts` | Vitest | nothing |
 | `functions/test/rules.test.ts` (Phase 1), `rules.phase2.test.ts` (Phase 2) | Vitest + `@firebase/rules-unit-testing` | Firestore emulator (Java 21+) |
 | `functions/test/hearts.test.ts` | Vitest + Admin SDK, calling `applyHeart` directly | Firestore emulator |
-| `functions/test/phase2.test.ts` | Vitest + Admin SDK, calling `applySadEvent`, `applyMoneyEntry`, `applyPayout`, `autoPayout`, `runFridayPayouts` and the chore-split migration directly | Firestore emulator |
+| `functions/test/phase2.test.ts` | Vitest + Admin SDK, calling `applySadEvent`, `applyMoneyEntry`, `applyPayout` (old weekly pay) and the chore-split migration directly | Firestore emulator |
+| `functions/test/instantCredit.test.ts`, `unit/instantCredit.test.ts` | Vitest (+ Admin SDK): instant credit, reversals, excused days, fixed splits, migration incl. missed Fridays, Friday lock, nightly check, concurrency (D99) | Firestore emulator (unit: nothing) |
 | `functions/test/unit/parentTaskLogic.test.ts` | Vitest: `planReminder`, `checkDelivery`, the message text | nothing |
 | `functions/test/rules.parentTasks.test.ts` | Vitest + rules testing: who may create, edit, tick, delete parent tasks; devices; the Super Admin claim | Firestore emulator |
 | `functions/test/parentTasks.test.ts` | Vitest + Admin SDK with a fake Cloud Tasks queue and fake FCM: scheduling, moving, cancelling, immediate send, relay, concurrent and retried delivery, crash → resend, invalid tokens | Firestore emulator |

@@ -11,7 +11,7 @@ import { applyHeart } from './applyHeart.js';
 import { applyMoneyEntry } from './applyMoneyEntry.js';
 import { applyPayout } from './applyPayout.js';
 import { applyConsequence, applySadEvent } from './applySadEvent.js';
-import { runFridayPayouts } from './fridayPayouts.js';
+import { reconcileDay, runFridayLock, runNightlyCheck } from './instantCredit.js';
 import {
   deliverReminder,
   RetryLater,
@@ -76,7 +76,10 @@ export const onMoneyEntryWritten = onDocumentWritten(
   },
 );
 
-/** A weekly-pay request (Friday job or a parent's fallback) → calculated payment, credited once, period locked. */
+/**
+ * Old weekly-pay requests (before D99). Nothing creates them any more; a request for days that are
+ * credited instantly is marked 'superseded' and never paid.
+ */
 export const onPayoutWritten = onDocumentWritten(
   { document: 'families/{familyId}/weeklyPayouts/{payoutId}', retry: true },
   async (event) => {
@@ -87,16 +90,54 @@ export const onPayoutWritten = onDocumentWritten(
   },
 );
 
+// ---------- Instant allowance credit (D99) ----------
+
+/** The day a done mark or excused day belongs to (from the document after the change, or before it). */
+function dayOf(event: { data?: { before: { data(): unknown }; after: { data(): unknown } } }): { childId: string; date: string } | null {
+  const d = (event.data?.after.data() ?? event.data?.before.data()) as { childId?: unknown; date?: unknown } | undefined;
+  return d && typeof d.childId === 'string' && typeof d.date === 'string' ? { childId: d.childId, date: d.date } : null;
+}
+
+/** A parent ticked or unticked a chore → that day's credit is brought up to date (credit or reversal). */
+export const onTaskDoneWritten = onDocumentWritten(
+  { document: 'families/{familyId}/taskDone/{docId}', retry: true },
+  async (event) => {
+    const day = dayOf(event);
+    if (!day) return;
+    const result = await reconcileDay(getFirestore(), event.params.familyId, day.childId, day.date);
+    if (result === 'credited') logger.info('chore credit updated', { familyId: event.params.familyId, ...day });
+  },
+);
+
+/** A parent excused or un-excused a day → the day is topped up to its full value, or back. */
+export const onExcusedDayWritten = onDocumentWritten(
+  { document: 'families/{familyId}/excusedDays/{docId}', retry: true },
+  async (event) => {
+    const day = dayOf(event);
+    if (!day) return;
+    const result = await reconcileDay(getFirestore(), event.params.familyId, day.childId, day.date);
+    if (result === 'credited') logger.info('excused-day credit updated', { familyId: event.params.familyId, ...day });
+  },
+);
+
 /**
- * Every Friday at 06:00 Israel time: pays each child's Sunday–Thursday earnings (4 ₪ per
- * completed or excused day) into her balance. Idempotent, so retries and manual runs are safe.
+ * Every night at 00:05 Israel time: fixes today's allocation for every child and re-checks the last
+ * two weeks (a safety net; normally it finds nothing to change). Credits excused days as they arrive.
  */
-export const fridayPayouts = onSchedule(
+export const nightlyAllowanceCheck = onSchedule(
+  { schedule: '5 0 * * *', timeZone: 'Asia/Jerusalem', retryCount: 3 },
+  async () => {
+    const results = await runNightlyCheck(getFirestore());
+    logger.info('nightly allowance check', { results });
+  },
+);
+
+/** Every Friday at 06:00 Israel time: locks the week that ended. No payment (D99). */
+export const fridayLock = onSchedule(
   { schedule: '0 6 * * 5', timeZone: 'Asia/Jerusalem', retryCount: 3 },
   async () => {
-    const results = await runFridayPayouts(getFirestore());
-    const done = results.filter((r) => r.result !== 'noop' && r.result !== 'already-locked');
-    logger.info('friday payouts', { processed: done.length, results: done });
+    const results = await runFridayLock(getFirestore());
+    logger.info('friday lock', { results });
   },
 );
 

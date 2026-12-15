@@ -14,8 +14,9 @@ rules_version = '2';
 //     so the reasons parents write stay with the parents.
 //   * Nothing is ever deleted by a client; mistakes are corrected by marking records removed.
 //   * Money is changed only by Cloud Functions; parents create entries that the server applies
-//     (never below zero). Weekly pay is always recalculated on the server.
-//   * Task confirmations and excused days are locked once their week has been paid.
+//     (a purchase never takes the balance below zero). Chore money is credited by the server the
+//     moment a parent confirms a chore, from the day's fixed division (D99).
+//   * Task confirmations and excused days are locked once their week has been locked (Friday morning).
 //   * A child can read her own weekly warning count and her own tablet-free days (D83),
 //     read-only. Counts and consequences are written only by the server; parents can only
 //     choose the day and mark it completed.
@@ -130,7 +131,8 @@ service cloud.firestore {
       return dow == 7 ? 0 : dow;
     }
 
-    // Last day already covered by a weekly payment ('' if none). Earlier days are locked.
+    // Last locked day ('' if none): Friday morning locks the week that ended (before D99 that
+    // was also when it was paid). Earlier days can't change.
     function paidThrough(familyId, childId) {
       let path = /databases/$(database)/documents/families/$(familyId)/summaries/$(childId);
       return exists(path) ? get(path).data.get('paidThrough', '') : '';
@@ -152,6 +154,18 @@ service cloud.firestore {
       return validLocalDate(value) && dateOf(value) >= request.time - duration.value(46, 'h');
     }
 
+    // "Tomorrow or later" in Israel time (D99): a new or changed chore never joins today, so
+    // today's division of the 4 ₪ (already credited) can't change during the day.
+    function notBeforeTomorrow(value) {
+      return validLocalDate(value) && dateOf(value) >= request.time + duration.value(2, 'h');
+    }
+
+    // "Today or earlier" in Israel time (D99): money is credited the moment a chore is confirmed,
+    // so a chore can't be confirmed for a day that hasn't come yet.
+    function notAfterToday(value) {
+      return validLocalDate(value) && dateOf(value) <= request.time + duration.value(2, 'h');
+    }
+
     function validTaskFields(data) {
       return data.title is string && data.title.size() > 0 && data.title.size() <= 80
         && (!('time' in data) || data.time == null || (data.time is string && data.time.size() <= 60))
@@ -159,8 +173,8 @@ service cloud.firestore {
         && data.order is int;
     }
 
-    // A parent adds a task, or a new version of one after a schedule change. It can only start
-    // today or later, after the last paid week, so it never changes the past.
+    // A parent adds a task, or a new version of one after a schedule change. It starts tomorrow at
+    // the earliest (D99), after the last locked week, so it never changes the past or today.
     function validNewTask(familyId, taskId) {
       let data = request.resource.data;
       return validId(taskId)
@@ -169,14 +183,15 @@ service cloud.firestore {
         && childExists(familyId, data.childId)
         && validTaskFields(data)
         && data.days is list && data.days.size() > 0 && data.days.hasOnly([0, 1, 2, 3, 4])
-        && notInPast(data.startDate)
+        && notBeforeTomorrow(data.startDate)
         && data.startDate > paidThrough(familyId, data.childId)
         && data.endDate == null
         && stamped(data, 'createdBy', 'createdAt');
     }
 
-    // A parent edits a task's name, label or reminder time, or ends it (once). Ending it as of
-    // yesterday removes it from today on ("delete"); ending it today keeps it for today.
+    // A parent edits a task's name, label or reminder time, or ends it (once). A chore that has
+    // started ends today at the earliest, so today keeps it (and its money, D94/D99); a chore that
+    // hasn't started yet can be cancelled (ended before its start).
     // Weekdays and dates can't be edited in place; a schedule change ends the task and adds a new one.
     function validTaskEdit(familyId) {
       let data = request.resource.data;
@@ -186,11 +201,13 @@ service cloud.firestore {
         && (!changed.hasAny(['endDate'])
           || (resource.data.get('endDate', null) == null
             && notBeforeYesterday(data.endDate)
+            && (notInPast(data.endDate) || data.endDate < resource.data.startDate)
             && data.endDate > paidThrough(familyId, resource.data.childId)))
         && stamped(data, 'updatedBy', 'updatedAt');
     }
 
-    // A parent marks one task on one day as done / not done (binary), until that week is paid.
+    // A parent marks one task on one day as done / not done (binary): today or an earlier day of a
+    // week that isn't locked yet. The server credits (or takes back) its share at once (D99).
     function validTaskDone(familyId, docId) {
       let data = request.resource.data;
       let taskPath = /databases/$(database)/documents/families/$(familyId)/tasks/$(data.taskId);
@@ -207,10 +224,12 @@ service cloud.firestore {
         && data.date >= get(taskPath).data.startDate
         && (get(taskPath).data.get('endDate', null) == null || data.date <= get(taskPath).data.endDate)
         && data.date > paidThrough(familyId, data.childId)
+        && notAfterToday(data.date)
         && stamped(data, 'updatedBy', 'updatedAt');
     }
 
-    // A parent excuses a child's day (sick, holiday, trip), until that week is paid.
+    // A parent excuses a child's day (sick, holiday, trip), until that week is locked. Future days
+    // may be excused ahead; they are credited when the day arrives (D99).
     function validExcusedDay(familyId, docId) {
       let data = request.resource.data;
       return data.keys().hasOnly(['childId', 'date', 'excused', 'updatedBy', 'updatedAt'])
@@ -241,20 +260,6 @@ service cloud.firestore {
         )
         && validLocalDate(data.localDate)
         && stamped(data, 'createdBy', 'createdAt');
-    }
-
-    // A parent confirms the weekly payment for one child, on or after that Friday.
-    function validPayoutRequest(familyId, payoutId) {
-      let data = request.resource.data;
-      return data.keys().hasOnly(['childId', 'periodId', 'requestedBy', 'requestedAt'])
-        && data.keys().hasAll(['childId', 'periodId', 'requestedBy', 'requestedAt'])
-        && childExists(familyId, data.childId)
-        && validLocalDate(data.periodId)
-        && payoutId == data.childId + '_' + data.periodId
-        && weekdayOf(data.periodId) == 5
-        // Israel is UTC+2/+3, so its Friday starts at most 3 hours before Friday 00:00 UTC.
-        && dateOf(data.periodId) <= request.time + duration.value(3, 'h')
-        && stamped(data, 'requestedBy', 'requestedAt');
     }
 
     // Parents choose the tablet-free day (may change it until completed)…
@@ -525,11 +530,17 @@ service cloud.firestore {
         allow update, delete: if false;
       }
 
-      // Weekly pay confirmations. The amount is calculated by the server.
+      // Old weekly payments (before D99), kept as a record. Since money is credited instantly,
+      // nobody can request a weekly payment any more.
       match /weeklyPayouts/{payoutId} {
         allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
-        allow create: if isParent(familyId) && validPayoutRequest(familyId, payoutId);
-        allow update, delete: if false;
+        allow write: if false;
+      }
+
+      // Each task day's fixed division of the money and what was credited (D99). Server only.
+      match /dayCredits/{dayId} {
+        allow read: if isParent(familyId) || isChild(familyId, resource.data.childId);
+        allow write: if false;
       }
 
       // Weekly sad-face counts: parents only, written by the server.

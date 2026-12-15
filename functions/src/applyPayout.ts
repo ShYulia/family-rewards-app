@@ -10,11 +10,15 @@ import {
   type TaskSchedule,
 } from './logic/week.js';
 
-export type PayoutApplyResult = 'paid' | 'empty' | 'noop' | 'missing' | 'invalid';
+export type PayoutApplyResult = 'paid' | 'empty' | 'noop' | 'missing' | 'invalid' | 'superseded';
 
 /**
- * Turns a weekly-pay request (created by the Friday-morning job, or by a parent as a fallback)
- * into money, exactly once.
+ * The old weekly payment (before D99). Since D99 nothing creates requests any more (the rules
+ * refuse them and the Friday job only locks), but this stays as a guard: a request for days that
+ * are already credited instantly (on or after the child's `creditsFrom`) is never paid — it is
+ * marked 'superseded' — so an old app version can't cause a second payment.
+ *
+ * Turns a weekly-pay request into money, exactly once.
  * The amount is always recalculated here from confirmed tasks — never trusted from a phone.
  * Afterwards the period is locked (summaries.paidThrough) so its tasks can't be changed.
  */
@@ -36,6 +40,12 @@ export async function applyPayout(db: Firestore, familyId: string, payoutId: str
       return 'invalid';
     }
     const { start, end } = periodForFriday(friday);
+    const creditsFromSnap = await tx.get(familyRef.collection('summaries').doc(childId));
+    const creditsFrom = creditsFromSnap.data()?.creditsFrom;
+    if (typeof creditsFrom === 'string' && end >= creditsFrom) {
+      tx.update(payoutRef, { status: 'superseded', processedAt: now });
+      return 'superseded';
+    }
 
     const summaryRef = familyRef.collection('summaries').doc(childId);
     const [settingsSnap, summarySnap, tasksSnap, doneSnap, excusedSnap] = await Promise.all([

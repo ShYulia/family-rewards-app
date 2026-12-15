@@ -1,25 +1,10 @@
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import { addDays, computePayout, lastFridayOnOrBefore, periodForFriday, weekdayOf, type PayoutResult } from '@shared/week';
+import { addDays, weekdayOf } from '@shared/week';
 import { dayLabel as dayText } from '@/lib/format';
 import { t, WEEKDAY_SHORT } from '@/i18n';
-import {
-  cancelConsequence,
-  completeConsequence,
-  requestPayout,
-  scheduleConsequence,
-  useDoneRange,
-  useExcusedRange,
-  useOpenConsequences,
-  usePayouts,
-  useSummary,
-  useTasks,
-  useWeeklyMaxAgorot,
-  type Child,
-  type Consequence,
-} from '@/lib/data';
-import { israelDate, israelParts, shortDate } from '@/lib/dates';
-import { formatIls } from '@/lib/money';
+import { cancelConsequence, completeConsequence, scheduleConsequence, useOpenConsequences, type Child, type Consequence } from '@/lib/data';
+import { israelDate, shortDate } from '@/lib/dates';
 import { colors } from '@/theme';
 import { Icon } from './KidBadge';
 import { Button, Txt } from './Ui';
@@ -114,112 +99,6 @@ function ConsequenceCard({ familyId, uid, consequence, name }: { familyId: strin
               {canComplete ? <Button label={t('markCompleted')} color={colors.text} onPress={complete} style={styles.smallButton} /> : null}
             </View>
           )}
-        </View>
-      ) : null}
-    </View>
-  );
-}
-
-// ---------- Friday weekly pay ----------
-
-/** After this hour (Israel time) on Friday, an unpaid week is shown as a fallback. The job runs at 06:00. */
-const FALLBACK_HOUR = 9;
-
-/**
- * Fallback only: weekly pay normally moves to the balance automatically on Friday at 06:00.
- * If a week is still unpaid by Friday 09:00 (e.g. the server job didn't run), it appears here
- * with a "pay now" button. The server recalculates the amount and pays each week only once.
- */
-export function PayoutBanner({ familyId, uid, child }: { familyId: string; uid: string; child: Child }) {
-  const today = israelDate();
-  const lastFriday = lastFridayOnOrBefore(today);
-  const fridays = [addDays(lastFriday, -14), addDays(lastFriday, -7), lastFriday];
-  const rangeStart = periodForFriday(fridays[0]).start;
-  const rangeEnd = addDays(lastFriday, -1);
-  const overdue = (friday: string) => friday < today || (friday === today && israelParts(new Date()).hour >= FALLBACK_HOUR);
-
-  const summary = useSummary(familyId, child.id);
-  const tasks = useTasks(familyId, child.id);
-  const done = useDoneRange(familyId, child.id, rangeStart, rangeEnd);
-  const excused = useExcusedRange(familyId, child.id, rangeStart, rangeEnd);
-  const payouts = usePayouts(familyId, child.id);
-  const maxAgorot = useWeeklyMaxAgorot(familyId);
-  if (summary.loading || tasks.loading || done.loading || excused.loading || payouts.loading) return null;
-
-  const rows = fridays
-    .filter(overdue)
-    .map((friday) => {
-      const period = periodForFriday(friday);
-      const request = payouts.data.find((p) => p.periodId === friday);
-      const preview = computePayout({ tasks: tasks.data, done: done.data, excused: excused.data, ...period, maxAgorot });
-      return { friday, period, request, preview };
-    })
-    .filter((r) => r.period.end > summary.data.paidThrough && r.request?.status == null && r.preview.scheduledDays > 0);
-  if (rows.length === 0) return null;
-
-  const allExcused = (preview: PayoutResult) => preview.excusedDays === preview.scheduledDays;
-
-  function confirm(friday: string, period: { start: string; end: string }, preview: PayoutResult) {
-    const params = {
-      name: child.name,
-      amount: formatIls(preview.amountAgorot),
-      start: shortDate(period.start),
-      end: shortDate(period.end),
-      done: preview.choresDone,
-      total: preview.choresScheduled,
-    };
-    Alert.alert(
-      t('confirmPayoutTitle'),
-      allExcused(preview) ? t('confirmPayoutBodyExcused', params) : t('confirmPayoutBody', params),
-      [
-        { text: t('cancel'), style: 'cancel' },
-        { text: t('confirmPayout'), onPress: () => requestPayout(familyId, child.id, friday, uid) },
-      ],
-    );
-  }
-
-  return <PayoutNotice child={child} rows={rows} allExcused={allExcused} confirm={confirm} />;
-}
-
-function PayoutNotice({
-  child,
-  rows,
-  allExcused,
-  confirm,
-}: {
-  child: Child;
-  rows: { friday: string; period: { start: string; end: string }; request?: { status?: string | null }; preview: PayoutResult }[];
-  allExcused: (preview: PayoutResult) => boolean;
-  confirm: (friday: string, period: { start: string; end: string }, preview: PayoutResult) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <View style={styles.notice}>
-      <Pressable onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} style={styles.noticeLine}>
-        <Icon name="reminder" size={17} color={colors.link} />
-        <Txt style={{ flex: 1 }}>{t('noticePayout', { name: child.name })}</Txt>
-        <Txt weight="medium" color={colors.link}>{open ? t('noticeHide') : t('noticeDetails')}</Txt>
-      </Pressable>
-      {open ? (
-        <View style={styles.noticeBody}>
-          <Txt size={14} color={colors.textSoft}>{t('payoutFallbackNote')}</Txt>
-          {rows.map(({ friday, period, request, preview }) => (
-            <View key={friday} style={styles.row}>
-              <View style={{ flex: 1 }}>
-                <Txt weight="medium">
-                  {allExcused(preview)
-                    ? t('payoutAllExcused', { name: child.name, amount: formatIls(preview.amountAgorot) })
-                    : t('payoutLine', { name: child.name, done: preview.choresDone, total: preview.choresScheduled, amount: formatIls(preview.amountAgorot) })}
-                </Txt>
-                <Txt size={13} color={colors.textSoft}>{t('payoutPeriod', { start: shortDate(period.start), end: shortDate(period.end) })}</Txt>
-              </View>
-              {request ? (
-                <Txt size={13} color={colors.textSoft}>{t('payoutProcessing')}</Txt>
-              ) : (
-                <Button label={t('confirmPayout')} color={colors.text} onPress={() => confirm(friday, period, preview)} style={styles.smallButton} />
-              )}
-            </View>
-          ))}
         </View>
       ) : null}
     </View>

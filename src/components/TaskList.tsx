@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
-import { dayChoreValues, dayValue, doneKey, isCarriedForward, isTaskDue, isTaskWeekday } from '@shared/week';
+import { dayChoreValues, doneKey, isCarriedForward, isTaskDue, isTaskWeekday, type DayPlan } from '@shared/week';
 import { t } from '@/i18n';
 import type { OneTimeTask, Task } from '@/lib/data';
 import { shortDate } from '@/lib/dates';
@@ -17,10 +17,9 @@ export interface TaskTone {
   text: string;
   soft: string;
   ring: string;
-  track: string;
 }
 
-const PARENT_TONE: TaskTone = { text: colors.text, soft: colors.textSoft, ring: colors.ring, track: colors.divider };
+const PARENT_TONE: TaskTone = { text: colors.text, soft: colors.textSoft, ring: colors.ring };
 
 function Check({ done, size, ring }: { done: boolean; size: number; ring: string }) {
   return (
@@ -46,52 +45,6 @@ function AnimatedCheck({ done, size, ring }: { done: boolean; size: number; ring
     <Animated.View style={style}>
       <Check done={done} size={size} ring={ring} />
     </Animated.View>
-  );
-}
-
-/**
- * What the day has earned so far ("היום: 2 ₪ מתוך 4 ₪"). Children also get a filling bar and a small
- * "+2 ₪" that floats up when a parent ticks a chore; parents see the line alone.
- */
-function DayTotal({ earned, max, child, large, tone }: { earned: number; max: number; child: boolean; large: boolean; tone: TaskTone }) {
-  const motion = !useReducedMotion();
-  const fill = useSharedValue(max > 0 ? earned / max : 0);
-  const pop = useSharedValue(0);
-  const previous = useRef(earned);
-  const [gain, setGain] = useState(0);
-  useEffect(() => {
-    const ratio = max > 0 ? Math.min(1, earned / max) : 0;
-    fill.set(motion ? withTiming(ratio, { duration: 500 }) : ratio);
-    if (earned > previous.current && motion) {
-      setGain(earned - previous.current);
-      pop.set(0);
-      pop.set(withSequence(withTiming(1, { duration: 350 }), withDelay(1300, withTiming(2, { duration: 450 }))));
-    }
-    previous.current = earned;
-  }, [earned, max, motion, fill, pop]);
-  const barStyle = useAnimatedStyle(() => ({ width: `${fill.value * 100}%` }));
-  const popStyle = useAnimatedStyle(() => ({
-    opacity: pop.value <= 1 ? pop.value : 2 - pop.value,
-    transform: [{ translateY: -14 * Math.min(pop.value, 1) - 8 * Math.max(0, pop.value - 1) }, { scale: 0.8 + 0.2 * Math.min(pop.value, 1) }],
-  }));
-  return (
-    <View style={{ gap: 6 }}>
-      <View style={styles.totalRow}>
-        <Txt size={large ? 18 : 14} color={child ? tone.text : tone.soft}>
-          {t(child ? 'todayEarnedChild' : 'dayLine', { amount: formatIls(earned), max: formatIls(max) })}
-        </Txt>
-        {gain > 0 && child ? (
-          <Animated.View pointerEvents="none" style={[styles.pop, popStyle]}>
-            <Txt weight="bold" size={large ? 18 : 14} color={colors.done}>{formatIls(gain, true)}</Txt>
-          </Animated.View>
-        ) : null}
-      </View>
-      {child ? (
-        <View style={[styles.bar, { backgroundColor: tone.track }, large && { height: 10 }]}>
-          <Animated.View style={[styles.barFill, barStyle]} />
-        </View>
-      ) : null}
-    </View>
   );
 }
 
@@ -129,7 +82,7 @@ function choreMeta(task: Task, child: boolean): (string | { bell: string } | nul
 /**
  * The tasks due on one date. Parents tick a task only on its circle (never on the rest of the row);
  * the circle is small but has a 44-point touch area. Chores show what they are worth (that day's
- * 4 ₪ split among its chores); one-time tasks (D94) are labelled "חד-פעמית", have no value, and a
+ * 4 ₪ split among its chores; "+2 ₪" in green once done — no daily total line since D99); one-time tasks (D94) are labelled "חד-פעמית", have no value, and a
  * visible ⋮ for edit / remove. Children see the same list read-only, larger and warmer.
  */
 export function TaskList({
@@ -142,7 +95,7 @@ export function TaskList({
   lockNote,
   large = false,
   maxAgorot,
-  showTotal = false,
+  plan,
   onToggle,
   oneTime = [],
   oneTimeLocked = false,
@@ -162,8 +115,11 @@ export function TaskList({
   large?: boolean;
   /** weekly maximum; when given, each chore shows its value */
   maxAgorot?: number;
-  /** show "earned today X of 4 ₪" under the list */
-  showTotal?: boolean;
+  /**
+   * The day's fixed division of the money (D99, from the server), when there is one: the values
+   * shown are then exactly what was credited. Without it they're calculated from the chore list.
+   */
+  plan?: DayPlan | null;
   onToggle?: (task: Task, nextDone: boolean) => void;
   /** the one-time tasks shown on this date (see oneTimeForDay) */
   oneTime?: OneTimeTask[];
@@ -176,9 +132,7 @@ export function TaskList({
   rowTint?: string;
 }) {
   const due = tasks.filter((task) => isTaskDue(task, date));
-  const shares = maxAgorot != null ? dayChoreValues(due, date, maxAgorot) : null;
-  const value = maxAgorot != null ? dayValue(maxAgorot) : 0;
-  const earned = excused ? value : due.reduce((sum, task) => sum + (done.has(doneKey(date, task.id)) ? (shares?.[task.id] ?? 0) : 0), 0);
+  const shares = maxAgorot != null ? (plan?.shares ?? dayChoreValues(due, date, maxAgorot)) : null;
   const isWeekend = !isTaskWeekday(date); // Friday and Saturday are days off
   const child = !editable;
   const check = large ? 34 : 22;
@@ -247,11 +201,6 @@ export function TaskList({
           </View>
         );
       })}
-      {showTotal && maxAgorot != null && due.length > 0 ? (
-        <View style={{ marginTop: large ? 10 : 6 }}>
-          <DayTotal earned={earned} max={value} child={child} large={large} tone={tone} />
-        </View>
-      ) : null}
       {oneTime.map((task) => {
         const canToggle = editable && !oneTimeLocked;
         const carried = isCarriedForward(task, date);
@@ -330,8 +279,4 @@ const styles = StyleSheet.create({
   tinted: { alignItems: 'center', borderRadius: 18, paddingHorizontal: 12, paddingVertical: 11, marginBottom: 7 },
   valueChip: { borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
   onceChip: { borderWidth: 1, borderColor: cardTask.chipLine, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 2 },
-  totalRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  pop: { paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: '#D9F2E6' },
-  bar: { height: 8, borderRadius: 999, overflow: 'hidden' },
-  barFill: { height: '100%', borderRadius: 999, backgroundColor: colors.done },
 });

@@ -7,8 +7,10 @@
  *
  * Household tasks run Sunday–Thursday only. Friday and Saturday are days off (no tasks, no
  * reminders); hearts and sad faces work every day. Each day is worth 4 ₪ (a fifth of the weekly
- * 20 ₪), split evenly among that day's chores, so every completed chore earns its share. Friday is pay day: early on Friday F the server pays that week's
- * earnings, Sunday (F − 5) through Thursday (F − 1), into the child's balance.
+ * 20 ₪), split evenly among that day's chores, so every completed chore earns its share.
+ * Since D99 the server credits each share to the balance as soon as a parent confirms the chore
+ * (and takes it back if the mark is removed). Friday morning only locks the past week; it no
+ * longer pays anything. Before D99, Friday F paid Sunday (F − 5) through Thursday (F − 1).
  */
 
 export type DateStr = string;
@@ -163,6 +165,12 @@ export interface PayoutInput {
   end: DateStr;
   /** weekly maximum; each of the 5 task days is worth maxAgorot / 5 (20 ₪ → 4 ₪) */
   maxAgorot: number;
+  /**
+   * Days whose allocation the server has already fixed (D99, `dayCredits`). On those days the
+   * stored value and shares are used instead of today's chore list and settings, so the app shows
+   * exactly what was credited.
+   */
+  plans?: ReadonlyMap<DateStr, DayPlan>;
 }
 
 export interface DayEarning {
@@ -242,22 +250,22 @@ export function computePayout(input: PayoutInput): PayoutResult {
   let choresDone = 0;
   let amountAgorot = 0;
   for (const date of datesBetween(input.start, input.end)) {
-    const due = input.tasks.filter((task) => isTaskDue(task, date));
-    if (due.length === 0) continue;
+    const plan = input.plans?.get(date) ?? { value, shares: choreShares(value, input.tasks.filter((task) => isTaskDue(task, date))) };
+    const ids = Object.keys(plan.shares);
+    if (ids.length === 0) continue;
     scheduledDays += 1;
-    const shares = choreShares(value, due);
-    const doneTasks = due.filter((task) => input.done.has(doneKey(date, task.id)));
+    const doneIds = ids.filter((id) => input.done.has(doneKey(date, id)));
     const excused = input.excused.has(date);
-    const earnedAgorot = excused ? value : doneTasks.reduce((sum, task) => sum + shares[task.id], 0);
-    const earned = excused || doneTasks.length === due.length;
+    const earnedAgorot = dayCredit(plan, (id) => input.done.has(doneKey(date, id)), excused).total;
+    const earned = excused || doneIds.length === ids.length;
     if (excused) excusedDays += 1;
     else {
       if (earned) completedDays += 1;
-      choresScheduled += due.length;
-      choresDone += doneTasks.length;
+      choresScheduled += ids.length;
+      choresDone += doneIds.length;
     }
     amountAgorot += earnedAgorot;
-    days.push({ date, chores: due.length, done: doneTasks.length, excused, earned, earnedAgorot, shares });
+    days.push({ date, chores: ids.length, done: doneIds.length, excused, earned, earnedAgorot, shares: plan.shares });
   }
   return { days, scheduledDays, completedDays, excusedDays, choresScheduled, choresDone, amountAgorot };
 }
@@ -271,6 +279,95 @@ export function earningsFridayFor(today: DateStr, paidThrough: DateStr): DateStr
   if (isTaskWeekday(today)) return payoutFridayFor(today);
   const friday = lastFridayOnOrBefore(today);
   return periodForFriday(friday).end <= paidThrough ? addDays(friday, 7) : friday;
+}
+
+// ---------- Instant credit (D99) ----------
+
+/**
+ * How one task day's money is divided: the day value and each chore's share (task id → agorot).
+ * The server fixes ("freezes") it the first time it looks at the day — normally just after midnight
+ * — and never recalculates it, so a change made during the day (a reordered list, another
+ * setting) only affects later days and never reduces money already earned.
+ */
+export interface DayPlan {
+  value: number;
+  shares: Record<string, number>;
+}
+
+export function planForDay(tasks: readonly TaskSchedule[], date: DateStr, maxAgorot: number): DayPlan {
+  const value = dayValue(maxAgorot);
+  return { value, shares: choreShares(value, tasks.filter((task) => isTaskDue(task, date))) };
+}
+
+/** What a day has earned: each done chore's share, plus, when excused, the rest of the day value. */
+export interface DayCreditState {
+  excused: boolean;
+  /** task id → agorot credited for that chore (done chores only) */
+  tasks: Record<string, number>;
+  /** excused days: day value minus the done chores' shares */
+  excusedTopUp: number;
+  total: number;
+}
+
+export const NO_CREDIT: DayCreditState = { excused: false, tasks: {}, excusedTopUp: 0, total: 0 };
+
+/**
+ * A day's target credit from its fixed plan. Only chores in the plan count. Excused days earn the
+ * full day value (as since D75), and days without chores earn nothing (also when excused).
+ */
+export function dayCredit(plan: DayPlan, isDone: (taskId: string) => boolean, excused: boolean): DayCreditState {
+  const ids = Object.keys(plan.shares);
+  if (ids.length === 0) return { ...NO_CREDIT, excused };
+  const tasks: Record<string, number> = {};
+  let sum = 0;
+  for (const id of ids) {
+    if (!isDone(id)) continue;
+    tasks[id] = plan.shares[id];
+    sum += plan.shares[id];
+  }
+  const excusedTopUp = excused ? Math.max(0, plan.value - sum) : 0;
+  return { excused, tasks, excusedTopUp, total: sum + excusedTopUp };
+}
+
+/** One line in the money history: a chore's share (+ or −), or an excused day's change. */
+export interface CreditChange {
+  kind: 'chore' | 'excused';
+  /** chore lines only */
+  taskId: string | null;
+  delta: number;
+}
+
+/**
+ * The history lines that take a day from what was credited to what it should be. While the day
+ * stays excused nothing changes (its value is fixed). Excusing or un-excusing a day is one line
+ * for the whole difference. Otherwise each chore whose credit changed gets its own line.
+ * The lines always add up to `next.total - prev.total`.
+ */
+export function creditChanges(prev: DayCreditState, next: DayCreditState): CreditChange[] {
+  const diff = next.total - prev.total;
+  if (prev.excused || next.excused) return diff === 0 ? [] : [{ kind: 'excused', taskId: null, delta: diff }];
+  const ids = [...new Set([...Object.keys(prev.tasks), ...Object.keys(next.tasks)])].sort();
+  const out: CreditChange[] = [];
+  for (const id of ids) {
+    const delta = (next.tasks[id] ?? 0) - (prev.tasks[id] ?? 0);
+    if (delta !== 0) out.push({ kind: 'chore', taskId: id, delta });
+  }
+  const rest = diff - out.reduce((sum, c) => sum + c.delta, 0);
+  if (rest !== 0) out.push({ kind: 'excused', taskId: null, delta: rest }); // an old excused top-up going away
+  return out;
+}
+
+/**
+ * What has actually been credited of a week's result by `today` (D99): days still to come don't
+ * count yet — an excused future day is credited when it arrives.
+ */
+export function creditedSoFar(result: PayoutResult, today: DateStr): number {
+  return result.days.reduce((sum, day) => (day.date <= today ? sum + day.earnedAgorot : sum), 0);
+}
+
+/** The Thursday up to which Friday morning has locked the days (the latest Friday on or before `today`). */
+export function lockedThroughOn(today: DateStr): DateStr {
+  return periodForFriday(lastFridayOnOrBefore(today)).end;
 }
 
 // ---------- Reminders ----------

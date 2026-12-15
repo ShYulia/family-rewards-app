@@ -95,7 +95,6 @@ describe("today's list: chores keep their value, one-time tasks have none", () =
         excused={false}
         editable
         maxAgorot={2000}
-        showTotal
         oneTime={[once('להכין תיק לטיול'), once('להחזיר ספר', { date: '2026-12-14', reminderTime: '17:00' })]}
         onToggleOneTime={onToggleOneTime}
       />,
@@ -103,7 +102,7 @@ describe("today's list: chores keep their value, one-time tasks have none", () =
     expect(screen.getAllByText('2 ₪', { exact: false })).toHaveLength(2); // the two chores split 4 ₪
     expect(screen.getAllByText('חד-פעמית')).toHaveLength(2);
     expect(screen.getByText(/מאז 14.12/)).toBeTruthy();
-    expect(screen.getByText(/מתוך/)).toBeTruthy(); // the chores' day total is still shown
+    expect(screen.queryByText(/מתוך/)).toBeNull(); // no daily total line since D99
     expect(screen.queryByText('לא בוצע')).toBeNull(); // the empty circle already says it
     await fireEvent.press(screen.getByRole('checkbox', { name: 'להחזיר ספר' }));
     expect(onToggleOneTime).toHaveBeenCalledWith(expect.objectContaining({ id: 'להחזיר ספר' }), true);
@@ -146,7 +145,7 @@ describe("today's list: chores keep their value, one-time tasks have none", () =
   });
 
   it('on a day without chores (e.g. Friday) one-time tasks still show, without a day total', async () => {
-    await render(<TaskList tasks={[]} date="2026-12-18" done={new Set()} excused={false} editable={false} maxAgorot={2000} showTotal oneTime={[once('לארוז לשבת', { date: '2026-12-18' })]} />);
+    await render(<TaskList tasks={[]} date="2026-12-18" done={new Set()} excused={false} editable={false} maxAgorot={2000} oneTime={[once('לארוז לשבת', { date: '2026-12-18' })]} />);
     expect(screen.getByText('לארוז לשבת')).toBeTruthy();
     expect(screen.getByText('משימה מיוחדת להיום')).toBeTruthy();
     expect(screen.queryByText('עוד לא')).toBeNull(); // children see the empty circle, not "not yet"

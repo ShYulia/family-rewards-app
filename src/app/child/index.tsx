@@ -24,6 +24,7 @@ import {
   useSummary,
   useOneTimeTasks,
   useTasks,
+  useDayPlans,
   useWeekEarnings,
   type FamilyChoice,
 } from '@/lib/data';
@@ -32,7 +33,7 @@ import { dayAndTime } from '@/lib/format';
 import { earnedFlowers, gardenKindFor } from '@/lib/garden';
 import { unregisterThisDevice } from '@/lib/push';
 import { cancelTidyReminders, REMINDER_DAYS_AHEAD, scheduleReminderPlan } from '@/lib/reminders';
-import { addDays, isTaskWeekday, oneTimeForDay, planReminders } from '@shared/week';
+import { addDays, oneTimeForDay, planReminders } from '@shared/week';
 import { signOutEverywhere, useSession } from '@/lib/session';
 import { useGardenBlooms } from '@/lib/useGardenBlooms';
 import { useToday } from '@/lib/useToday';
@@ -103,6 +104,8 @@ export default function ChildHome() {
   const oneTimeToday = oneTimeForDay(useOneTimeTasks(familyId, id).data, today, today);
   const progress = summary.data.heartProgress;
   const earnings = useWeekEarnings(familyId, id, summary.data.paidThrough);
+  // Today's fixed division of the money (D99), so each chore shows exactly what it credits.
+  const todayPlan = useDayPlans(familyId, id, today, today).data.get(today) ?? null;
   // Only hearts that arrived since this tablet last showed the garden play their bloom.
   const bloomFrom = useGardenBlooms(id, progress, !summary.loading);
 
@@ -165,7 +168,7 @@ export default function ChildHome() {
       <View style={{ height: gardenWidth / 3 }} />
     );
 
-  const tone = { text: theme.text, soft: theme.textSoft, ring: theme.ring, track: kind === 'fairy' ? '#F1E2F2' : '#F3E6CC' };
+  const tone = { text: theme.text, soft: theme.textSoft, ring: theme.ring };
 
   const tasksCard = (
     <Card style={{ gap: 6, shadowColor: theme.shadow }}>
@@ -178,7 +181,7 @@ export default function ChildHome() {
         editable={false}
         large
         maxAgorot={earnings.maxAgorot}
-        showTotal={isTaskWeekday(today)}
+        plan={todayPlan}
         oneTime={oneTimeToday}
         tone={tone}
       />

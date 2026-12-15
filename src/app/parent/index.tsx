@@ -5,7 +5,7 @@ import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
 import { Butterfly } from '@/components/Art';
 import { ChildCard } from '@/components/ChildCard';
 import { Icon } from '@/components/KidBadge';
-import { ConsequenceBanner, PayoutBanner } from '@/components/ParentBanners';
+import { ConsequenceBanner } from '@/components/ParentBanners';
 import { ParentTasksCard, useNow } from '@/components/ParentTasks';
 import { TextSheet } from '@/components/TextSheet';
 import { Toast } from '@/components/Toast';
@@ -123,9 +123,6 @@ export default function ParentHome() {
         {/* Only when there is something to do: one line each, details on tap. Empty = no card. */}
         <View style={styles.attention}>
           <ConsequenceBanner familyId={familyId} uid={uid} kids={children.data} />
-          {children.data.map((child) => (
-            <PayoutBanner key={child.id} familyId={familyId} uid={uid} child={child} />
-          ))}
           {waiting.data.map((c) => (
             <View key={c.id} style={styles.noticeLine}>
               <Icon name="heart" size={18} color={colors.heart} />

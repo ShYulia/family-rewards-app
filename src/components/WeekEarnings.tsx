@@ -2,7 +2,7 @@ import { StyleSheet, View } from 'react-native';
 import { datesBetween, dayValue, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import type { WeekEarnings as Earnings } from '@/lib/data';
-import { israelDate, shortDate } from '@/lib/dates';
+import { israelDate } from '@/lib/dates';
 import { formatIls } from '@/lib/money';
 import { colors as base, radius } from '@/theme';
 import { Coin } from './Art';
@@ -45,8 +45,9 @@ const STATE_LABEL: Record<DayState, 'dayEarned' | 'dayPartial' | 'dayExcusedShor
 
 /**
  * This week's pocket money so far (each Sunday–Thursday day is worth 4 ₪, split among its chores;
- * excused days count in full), shown separately from the balance. Paid into the balance on
- * Friday morning. Each day box shows ✓ (whole day), the amount earned (part of the day), 🌷 or ·.
+ * excused days count in full). Each share is already in the balance the moment a parent confirms
+ * the chore (D99); this card only shows how the week is going. Each day box shows ✓ (whole day),
+ * the amount earned (part of the day), 🌷 or ·.
  */
 export function WeekEarnings({
   earnings,
@@ -127,7 +128,6 @@ export function WeekEarnings({
               .filter(Boolean)
               .join(' · ')}
       </Txt>
-      <Txt size={large ? 15 : 13} color={softColor}>{t('weekEarningsPaysOn', { date: shortDate(earnings.friday) })}</Txt>
     </Card>
   );
 }
