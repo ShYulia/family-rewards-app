@@ -358,7 +358,7 @@ the two new chores start the next day). These are only defaults: parents can cha
   - today's chores with their status and **what each is worth** ("1.33 ₪", "+1.34 ₪" in green with the green checkmark once done) — **no daily total line or bar** (removed by D99);
   - **this week's earnings**, "X מתוך 20 ₪", with five day boxes (✓ whole day, the amount of a partly done day, 🌷 excused, · nothing);
   - her **available balance**, separately.
-- Parent cards show the same per-chore values (the parent home card also shows today's total as text; the parents' Week screen has no daily line, only the week total as text).
+- Parent cards show the same per-chore values; there is no daily total anywhere (D99) — the parents' Week screen shows only the week total as text.
 - **Instant credit (D99, replaces the Friday payment D76):** when a parent ticks a paid chore, **its share goes into the balance at once**
   (Arbel has 42.50 ₪; two chores of 2 ₪ are ticked → 46.50 ₪). Unticking takes it back. Excusing a day tops it up to 4 ₪.
   - Every change is its own line in the money history: the chore's name and day, "+2 ₪" or "−2 ₪"; "יום פטור".

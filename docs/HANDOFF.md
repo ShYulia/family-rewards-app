@@ -152,14 +152,14 @@ A parent must **sign out and back in** after their claims change.
 | Keyboard fix, version display (D96) | ✅ | 🧪 | 🚀 in APK | ⏳ |
 | UI redesign 0.3.0 (D97): tablets' garden counters, "הלבבות שלי" tab, task-row rules | ✅ | 🧪 | 🚀 APK `0c3033c7` built (installation on devices not confirmed) | ⏳ |
 | **Warm parent cards + planner 0.4.0 (D98)** — 14 Dec | ✅ | 🧪 70/70 app, 282/282 server; browser preview with sample data | ❌ **not deployed, no APK yet** | ❌ |
-| **Instant allowance credit 0.5.0 (D99)** — 15 Dec | ✅ | 🧪 78/78 app, 325/325 server (unit 109); migration script run on the emulator; browser preview | ❌ **not deployed, not migrated, no APK yet** | ❌ |
+| **Instant allowance credit 0.5.0 (D99)** — 15 Dec | ✅ | 🧪 79/79 app, 325/325 server (unit 109); migration script run on the emulator; browser preview | ❌ **not deployed, not migrated, no APK yet** | ❌ |
 | Phase 3: family activity scheduling, Russian, icon/splash, polish | ❌ | — | — | — |
 | Children's dashboard (tablet) | Reviewed by the family on 15 Dec from mockups of the current screens: **happy with it, no redesign.** Only the D99 simplification (no daily total line or bar) | — | — | — |
 
 **Live Firebase today** has everything up to D95/D96 (including the old Friday 06:00 payment). The **D98 and D99 rules and functions are not live**, and the allowance migration has not run.
 
 **Test counts at the D99 commit:**
-- App: **78 passed** (10 suites).
+- App: **79 passed** (11 suites).
 - Server and rules: **325 passed** (15 files), of which **109** are unit tests.
 - `tsc` and lint are clean in both the app and `functions`.
 
@@ -301,7 +301,7 @@ A parent must **sign out and back in** after their claims change.
 - **`reconcileDay()`** (one transaction) computes what the day should be worth from the done marks and the excused flag, and writes **only the difference**: one history line per chore (`type: 'chore'`, "+2 ₪" / "−2 ₪" with `reversal`), or one `excused` line when a day is excused/un-excused, plus the balance and the day record. Running it again finds nothing to change → **no duplicates**, whatever the retries.
 - **Triggers:** `onTaskDoneWritten`, `onExcusedDayWritten`. **Scheduled:** `nightlyAllowanceCheck` (00:05: fixes today's split, re-checks the last 14 days, credits excused days as they arrive) and `fridayLock` (Friday 06:00: locks the week that ended; no money). The old `fridayPayouts` is **removed**.
 - **Fixed split:** the app already started new chores tomorrow; now the **rules** require it too, a started chore can't be ended as of yesterday, and a chore can't be confirmed for a future day. Reordering or a different weekly maximum also only count from the next day (the split is stored).
-- **App:** `TaskList` lost `DayTotal`/`showTotal` (the checkmark bounce stays); it takes the day's stored `plan` (`useDayPlans`) so values match what was credited. `WeekEarnings` lost the Friday line. `MoneyPanel` shows the new lines (`entryText`). The parents' "transfer now" banner (`PayoutBanner`) and `requestPayout`/`usePayouts` were removed. The parent home card is unchanged (it still shows "היום X מתוך 4 ₪" as plain text — not part of the request).
+- **App:** `TaskList` lost `DayTotal`/`showTotal` (the checkmark bounce stays); it takes the day's stored `plan` (`useDayPlans`) so values match what was credited. `WeekEarnings` lost the Friday line. `MoneyPanel` shows the new lines (`entryText`). The parents' "transfer now" banner (`PayoutBanner`) and `requestPayout`/`usePayouts` were removed. **Follow-up (15 Dec):** at the family's request the parent home card also dropped its "היום X מתוך 4 ₪" amount; "היום" and "+ משימה" stay, and each chore keeps its value chip.
 
 **Transition safety (all tested on the emulator, also running at the same time):**
 - Until a child is migrated (`summaries.creditsFrom` missing), the triggers and the nightly check credit nothing for her, and `fridayLock` does **not** lock her week.
@@ -409,12 +409,12 @@ A parent must **sign out and back in** after their claims change.
 | `functions/scripts/migrate-instant-credit.ts` | **New** migration script (`npm run migrate-instant-credit`) |
 | `firestore.rules`, `firestore.indexes.json` | `notBeforeTomorrow`, `notAfterToday`, started chores end today at the earliest, no `weeklyPayouts` writes, read-only `dayCredits`; index `dayCredits (childId, date)` |
 | `src/components/TaskList.tsx` | No daily total/bar; `plan` prop; `TaskTone.track` removed |
-| `src/components/WeekView.tsx`, `ChildCard.tsx`, `src/app/child/index.tsx` | Use the stored day plans; no `showTotal` |
+| `src/components/WeekView.tsx`, `ChildCard.tsx`, `src/app/child/index.tsx` | Use the stored day plans; no `showTotal`; the parent card has no daily amount |
 | `src/components/WeekEarnings.tsx`, `MoneyPanel.tsx` | No Friday line; `entryText` for `chore` / `excused` / `transition` lines |
 | `src/components/ParentBanners.tsx`, `src/app/parent/index.tsx` | Payout banner removed |
 | `src/lib/data.ts` | `useDayPlans`; `MoneyEntry` types `chore`/`excused`/`transition`, `taskId`, `reversal`; `requestPayout`/`usePayouts` removed; weekly amount = credited so far |
 | `src/i18n/index.ts` | New history labels; Friday/payout strings removed; "השבוע הזה כבר נסגר ביום שישי, ולכן נעול" |
-| Tests | `functions/test/instantCredit.test.ts`, `functions/test/unit/instantCredit.test.ts`, `src/components/__tests__/InstantCredit.test.tsx`; updated `phase2`, `rules.phase2`, `OneTimeTasks` tests |
+| Tests | `functions/test/instantCredit.test.ts`, `functions/test/unit/instantCredit.test.ts`, `src/components/__tests__/InstantCredit.test.tsx`, `ChildCard.test.tsx`; updated `phase2`, `rules.phase2`, `OneTimeTasks` tests |
 | Docs | `DECISIONS.md` (D99, I58–I62, superseded D67/D76/I43/I44), `IMPLEMENTATION_STATUS.md`, `SETUP_GUIDE.md` (§15.8, §14.5, Part 9), this file, `docs/screenshots/d99-*`, `app.config.ts` (0.5.0 / 5) |
 
 ### 5.2 Cloud Functions (all in `functions/src/index.ts`, europe-west1)
@@ -516,7 +516,7 @@ git log --oneline -3        # expect "Instant allowance credit (D99)" on top
 
 # 2. App tests
 npm ci
-npm test                    # expect: Tests: 78 passed (10 suites)
+npm test                    # expect: Tests: 79 passed (11 suites)
 
 # 3. Server tests (uses the Firestore emulator; needs Java 21)
 cd functions
@@ -586,7 +586,7 @@ Tick each item. If something fails, write down the exact text or take a screensh
    - Each card shows "14/20" style hearts with **no bar**.
    - "N תזכורות" appears only for a girl with reminders this week.
 3. ☐ The money strip shows "יתרה: … | השבוע: …". Compare it with the details screen → Money tab: same numbers.
-4. ☐ "היום X מתוך 4 ₪" updates when you tick a chore on its **circle**: the row turns mint and the value chip turns green. Tapping the row text does nothing.
+4. ☐ The "היום" row has **no** "X מתוך 4 ₪" amount (D99). Tick a chore on its **circle**: the row turns mint, the value chip turns green and the strip's balance goes up. Tapping the row text does nothing.
 5. ☐ A one-time task shows "חד-פעמית" and ⋮. Edit it, then remove another (as in D94).
 6. ☐ "+ משימה" on a card opens the child task sheet (one-time by default).
 7. ☐ **Big heart button:** a toast appears with "הוספת הערה" / "ביטול"; the count rises (server).
@@ -666,14 +666,12 @@ Tick each item. If something fails, write down the exact text or take a screensh
 - **Before the migration** a girl's ticks are not credited and her week is not locked — run the migration right after deploying.
 - **Summer, 00:00–01:00:** the rules' time tolerance could let a chore created in that hour start the same day; it then shows without a value that day and counts from the next (the split was fixed at 00:05).
 - **The floating "+X ₪" pop** next to the daily line went away with that line; the checkmark bounce and the green "+2 ₪" remain.
-- **The parent home card** still shows "היום X מתוך 4 ₪" as text (it was not part of the request; easy to remove if wanted).
 - An **old tablet app** keeps showing the daily line and "יעבור ליתרה ביום שישי" until it's updated; its balance is right anyway.
 
 ### 8.3 Open questions for the family
 
 - Should the home to-do cards get a quick "+ משימה"?
 - Should Mom see her own overdue tasks in the attention card when the to-do card already shows them? Currently both show them.
-- Should the parent home card also drop "היום X מתוך 4 ₪" (D99 kept it)?
 
 ---
 
@@ -741,4 +739,4 @@ Tick each item. If something fails, write down the exact text or take a screensh
 **For a fresh Claude session:**
 
 - This file plus `DECISIONS.md` (D1–D99, the full decision log), `SETUP_GUIDE.md` (setup, §15.x update steps, Part 14 test plan, Part 16 troubleshooting) and `ARCHITECTURE.md` are the sources of truth.
-- Start by running `git log --oneline -5`, `npm ci && npm test` and `cd functions && npm ci && npm run test:unit` to confirm the baseline (78 app tests; 109 server unit tests; 325 with the emulator).
+- Start by running `git log --oneline -5`, `npm ci && npm test` and `cd functions && npm ci && npm run test:unit` to confirm the baseline (79 app tests; 109 server unit tests; 325 with the emulator).

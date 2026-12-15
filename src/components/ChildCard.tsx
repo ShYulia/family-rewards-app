@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Modal, Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import { dayCredit, doneKey, isTaskDue, oneTimeForDay, planForDay, sundayOf } from '@shared/week';
+import { oneTimeForDay, sundayOf } from '@shared/week';
 import { t } from '@/i18n';
 import {
   removeOneTimeTask,
@@ -83,11 +83,6 @@ export function ChildCard({
   const reminders = warnings.count;
   // "14/20" kept together left-to-right inside the Hebrew line.
   const hearts = `\u2066${summary.heartProgress}/${threshold}\u2069`;
-  // What today is worth and what was earned so far, as plain numbers (no bar on the parent card).
-  const due = tasks.filter((task) => isTaskDue(task, today));
-  const plan = todayPlan ?? planForDay(tasks, today, earnings.maxAgorot);
-  const dayMax = plan.value;
-  const earnedToday = dayCredit(plan, (id) => doneToday.has(doneKey(today, id)), excusedToday.has(today)).total;
   const openDetails = () => router.push({ pathname: '/parent/child/[childId]', params: { childId: child.id } });
 
   return (
@@ -130,12 +125,8 @@ export function ChildCard({
       </View>
 
       <View style={styles.todayRow}>
-        <Txt weight="bold" size={16}>{t('cardToday')}</Txt>
-        {due.length > 0 ? (
-          <Txt size={14} color={colors.textSoft} style={{ flex: 1 }}>{t('cardTodayAmount', { amount: formatIls(earnedToday), max: formatIls(dayMax) })}</Txt>
-        ) : (
-          <View style={{ flex: 1 }} />
-        )}
+        {/* No daily amount (D99): each chore shows its value, and the money is already in the balance. */}
+        <Txt weight="bold" size={16} style={{ flex: 1 }}>{t('cardToday')}</Txt>
         <Pressable
           onPress={() => setAdding(true)}
           accessibilityRole="button"

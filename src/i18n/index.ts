@@ -418,7 +418,6 @@ const he = {
   cardBalance: 'יתרה:',
   cardWeek: 'השבוע:',
   cardToday: 'היום',
-  cardTodayAmount: '{amount} מתוך {max}',
   remindersCount: '{count} תזכורות',
   remindersOne: 'תזכורת אחת',
   parentTasksCollapsedA11y: '{heading}: {summary}. לחיצה לפתיחה',
