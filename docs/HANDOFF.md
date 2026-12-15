@@ -26,7 +26,7 @@
   - Parents have their own to-do lists and planner, with push reminders.
   - Each girl's tablet shows a storybook garden.
 - **Repository.** `ShYulia/family-rewards-app`. Working branch: **`claude/family-rewards-consultation-znixdz`**. There is no pull request.
-- **Latest app commit.** "Instant allowance credit (D99)" (15 Dec; `git log` shows it on top). Before it: `072bb75` (this handoff, docs only) and `162a98a` — "Warm parent cards and the parents' planner (D98)".
+- **Latest application code commit.** `64c70ea` — "Remove the daily amount from the parent home card (D99 follow-up)" (15 Dec). Before it: `6b83654` — "Instant allowance credit (D99)", `072bb75` (this handoff, docs only) and `162a98a` — "Warm parent cards and the parents' planner (D98)". Docs-only commits may sit above `64c70ea`.
 - **App version.** **0.5.0** (Android `versionCode` 5). It is set in `app.config.ts`. APK 0.4.0 was never built, so 0.5.0 includes D98.
 - **The very next thing to do.** The family reviews D99 (the "after" PDF and §3.6). **Then, with their approval:** deploy D98 + D99 together (rules, indexes, functions), run the **allowance migration** (preview, then `--apply`), build and install APK 0.5.0, and run the device checks. See §6 and §10. **Nothing of D98 or D99 is deployed, migrated or built yet.**
 
@@ -130,7 +130,8 @@ A parent must **sign out and back in** after their claims change.
 
   | Commit | What |
   |---|---|
-  | (newest) | **D99** — instant allowance credit, version 0.5.0 (§3.6) |
+  | `64c70ea` | **D99 follow-up** — no daily amount on the parent home card. **Latest application code commit** (only docs-only commits come after it) |
+  | `6b83654` | **D99** — instant allowance credit, version 0.5.0 (§3.6) |
   | `072bb75` | `docs/HANDOFF.md` (docs only) |
   | `162a98a` | **D98** — warm parent cards and the parents' planner (version 0.4.0) |
   | `bc1cc6e` | Record of the 0.3.0 APK build (docs) |
@@ -512,7 +513,8 @@ A parent must **sign out and back in** after their claims change.
 cd C:\dev\family-rewards-app
 git checkout claude/family-rewards-consultation-znixdz
 git pull
-git log --oneline -3        # expect "Instant allowance credit (D99)" on top
+git log --oneline -3        # expect 64c70ea "Remove the daily amount from the parent home card (D99 follow-up)"
+                            # (only docs-only commits above it), then 6b83654 "Instant allowance credit (D99)"
 
 # 2. App tests
 npm ci
