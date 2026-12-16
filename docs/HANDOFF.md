@@ -1,4 +1,4 @@
-# Family Rewards — Handoff (14 December 2026, updated 15 December 2026)
+# Family Rewards — Handoff (14 December 2026, updated 16 December 2026)
 
 > **Purpose.** This one file lets you (or a new Claude Code session) continue the project from the home PC without reading the
 > whole codebase or the old conversations. Read it top to bottom once. Section 10 says exactly where to resume.
@@ -21,14 +21,15 @@
   - Arbel (9) and Naomi (6): each has her own tablet.
 - **What it does.**
   - Parents give hearts ❤️ and reminders (with a reason). At 20 hearts the family earns a shared reward.
-  - Chores earn 4 ₪ a day (Sunday–Thursday), split among that day's chores. **Since D99 (not deployed yet) each confirmed chore's money goes into the balance at once**; Friday only locks the week. Live Firebase still pays on Friday until D99 is deployed and migrated.
+  - Chores earn 4 ₪ a day (Sunday–Thursday), split among that day's chores. **Since D99 (live since 15 Dec) each confirmed chore's money goes into the balance at once**; Friday only locks the week.
   - One-time tasks for the girls (unpaid) carry forward until they are done.
   - Parents have their own to-do lists and planner, with push reminders.
   - Each girl's tablet shows a storybook garden.
 - **Repository.** `ShYulia/family-rewards-app`. Working branch: **`claude/family-rewards-consultation-znixdz`**. There is no pull request.
 - **Latest application code commit.** `64c70ea` — "Remove the daily amount from the parent home card (D99 follow-up)" (15 Dec). Before it: `6b83654` — "Instant allowance credit (D99)", `072bb75` (this handoff, docs only) and `162a98a` — "Warm parent cards and the parents' planner (D98)". Docs-only commits may sit above `64c70ea`.
-- **App version.** **0.5.0** (Android `versionCode` 5). It is set in `app.config.ts`. APK 0.4.0 was never built, so 0.5.0 includes D98.
-- **The very next thing to do.** The family reviews D99 (the "after" PDF and §3.6). **Then, with their approval:** deploy D98 + D99 together (rules, indexes, functions), run the **allowance migration** (preview, then `--apply`), build and install APK 0.5.0, and run the device checks. See §6 and §10. **Nothing of D98 or D99 is deployed, migrated or built yet.**
+- **App version.** **0.5.0** (Android `versionCode` 5). It is set in `app.config.ts`. **No 0.5.0 APK exists yet** (EAS checked 16 Dec: the newest build is 0.3.0, `0c3033c7`). APK 0.4.0 was never built, so 0.5.0 includes D98.
+- **Deployed.** D98 + D99 rules, indexes and functions were **deployed on 15 Dec** (14:56 Israel time) and the **allowance migration was applied** the same day (15:50) for both girls. Verified read-only against the live project on 16 Dec: rules, indexes and the 12 functions match the repository exactly (§2.3).
+- **The very next thing to do.** **Build APK 0.5.0** (§6.2 step 7), install it on all four devices, and run the device checks (§7). See §10.
 
 ---
 
@@ -42,7 +43,7 @@ Parent phones (Expo app)  ──writes records──▶  Cloud Firestore  famili
         │ live onSnapshot                         ▼
         │                         Cloud Functions (2nd gen, Node 22, europe-west1)
         │                           • onDocumentWritten triggers recompute totals in transactions
-        │                           • fridayPayouts (scheduled, Friday 06:00 Israel)
+        │                           • nightlyAllowanceCheck (00:05) + fridayLock (Friday 06:00 Israel, locks only)
         │                           • Cloud Tasks queue + FCM for push reminders
         ▼
 Children's tablets (same app, child role) — read their own data only, live
@@ -152,12 +153,29 @@ A parent must **sign out and back in** after their claims change.
 | One-time tasks for the girls + daily tablet push (D94–D95) | ✅ | 🧪 | 🚀 rules, functions (13 Dec), APK `89f56fde` | ⏳ |
 | Keyboard fix, version display (D96) | ✅ | 🧪 | 🚀 in APK | ⏳ |
 | UI redesign 0.3.0 (D97): tablets' garden counters, "הלבבות שלי" tab, task-row rules | ✅ | 🧪 | 🚀 APK `0c3033c7` built (installation on devices not confirmed) | ⏳ |
-| **Warm parent cards + planner 0.4.0 (D98)** — 14 Dec | ✅ | 🧪 70/70 app, 282/282 server; browser preview with sample data | ❌ **not deployed, no APK yet** | ❌ |
-| **Instant allowance credit 0.5.0 (D99)** — 15 Dec | ✅ | 🧪 79/79 app, 325/325 server (unit 109); migration script run on the emulator; browser preview | ❌ **not deployed, not migrated, no APK yet** | ❌ |
+| **Warm parent cards + planner 0.4.0 (D98)** — 14 Dec | ✅ | 🧪 70/70 app, 282/282 server; browser preview with sample data | 🚀 rules, functions (15 Dec, with D99); APK 0.4.0 never built → 0.5.0 | ❌ |
+| **Instant allowance credit 0.5.0 (D99)** — 15 Dec | ✅ | 🧪 79/79 app, 325/325 server (unit 109); migration script run on the emulator; browser preview | 🚀 rules, indexes, functions (15 Dec); migration applied (15 Dec); **APK 0.5.0 not built yet** | ❌ |
 | Phase 3: family activity scheduling, Russian, icon/splash, polish | ❌ | — | — | — |
 | Children's dashboard (tablet) | Reviewed by the family on 15 Dec from mockups of the current screens: **happy with it, no redesign.** Only the D99 simplification (no daily total line or bar) | — | — | — |
 
-**Live Firebase today** has everything up to D95/D96 (including the old Friday 06:00 payment). The **D98 and D99 rules and functions are not live**, and the allowance migration has not run.
+**Live Firebase today** has everything up to D99. The old Friday 06:00 payment (`fridayPayouts`) is gone; instant credit is on for both girls.
+
+### 2.3 Live state, verified 16 Dec 2026 (read-only check)
+
+| What | Live | Compared with the repository |
+|---|---|---|
+| Firestore rules | Released 15 Dec 12:56 UTC | Identical to `firestore.rules` (commit `c83f1ea`) |
+| Indexes | 11 composite, no field overrides | Identical to `firestore.indexes.json` |
+| Functions | 12, all ACTIVE, all updated 15 Dec 12:57 UTC: `onHeartWritten`, `onSadEventWritten`, `onConsequenceWritten`, `onMoneyEntryWritten`, `onPayoutWritten`, `onTaskDoneWritten`, `onExcusedDayWritten`, `nightlyAllowanceCheck`, `fridayLock`, `onParentTaskWritten`, `onOneTimeTaskWritten`, `sendParentTaskReminder` | Same set as `functions/src/index.ts`; **`fridayPayouts` removed**. The deployed build equals a fresh build of the committed source |
+| Migration | Applied 15 Dec 13:50 UTC for Arbel and Naomi: `creditsFrom` 2026-12-11, `paidThrough` 2026-12-10 | No missed weeks; transition credit **0 ₪** (no chore ticked after 7 Dec), so **no "הרווחים של השבוע עד עכשיו" line was written** |
+| Balances | Arbel 14.00 ₪, Naomi 12.00 ₪ (unchanged since the 13 Dec weekly payment) | — |
+| Nightly check | Day records for 16 Dec written at 00:05 Israel time | Running |
+| Instant credit | On, but **nothing credited yet**: no tick since the switch | First real tick = first end-to-end test |
+| Repository | Clean, nothing unpushed, one clone (Desktop) | Nothing was left uncommitted at deploy time |
+
+Leftover on the PC only: `functions/lib/fridayPayouts.js` (an old build file, not in git, not imported, harmless). Deleting `functions/lib` before the next deploy removes it.
+
+**Naomi's chore `d4e308e8…` "לחבק את ארבל"** (start 14 Dec, end 12 Dec): Naomi's **test chore**, created by Mom on 13 Dec 11:14 and cancelled seven minutes later by an admin script (recorded in IMPLEMENTATION_STATUS, fourth 13 Dec update). It is **not** from the chore split (that ran at 10:31 and touched only `naomi-living-bedroom`, `naomi-living-room`, `naomi-bedroom`). An end date before the start date is how a chore that never started is cancelled (`deleteEndDate`: yesterday, but not inside a paid week). It never applies to any day: it is absent from every `dayCredits` split and from the 11 Dec weekly payout (5 chores scheduled = 1 chore × 5 days), has no ticks, and is hidden in the chore manager. **No effect on history, money or future tasks; no fix needed.**
 
 **Test counts at the D99 commit:**
 - App: **79 passed** (11 suites).
@@ -178,7 +196,7 @@ A parent must **sign out and back in** after their claims change.
    - **Round 1** mockups: rejected as still too far from the original look.
    - **Round 2** mockups, made from their own sketch of Arbel's card: **approved**. They were also delivered as a PDF.
 4. Implementation, tests, a browser preview, docs, commit and push (`162a98a`).
-5. Deployment instructions were given (§6). **The family has not run them yet.**
+5. Deployment instructions were given (§6). **They were run on 15 Dec** (deploy + migration; no APK yet), see §2.3.
 6. **15 Dec:** mockups of the **current** children's dashboards (rendered from the real code, both girls, portrait and landscape) were sent as a PDF. The family is happy with them and wants **no redesign** — only simpler daily task cards and a new crediting logic: **D99**, §3.6.
 
 ### 3.2 Parent home screen (D98) — ✅ 🧪
@@ -492,7 +510,8 @@ A parent must **sign out and back in** after their claims change.
 
 ## 6. Deployment (D98 + D99 together): Windows PowerShell on the home PC
 
-> **Only after the family has reviewed D99 and said to deploy.** APK 0.4.0 was never built; 0.5.0 contains D98 and D99.
+> ✅ **Steps 1–6 were done on 15 Dec** (deploy and migration, §2.3). **Only step 7 (the APK) is left.** Don't run the deploy or the migration again; a second migration run would only print "Nothing to do".
+> The repository is at `C:\Users\julik\Desktop\family-rewards-app` on the home PC (not `C:\dev\…` as the commands below say). APK 0.4.0 was never built; 0.5.0 contains D98 and D99.
 
 ### 6.1 Prerequisites (already set up during earlier deployments)
 
@@ -626,7 +645,7 @@ Tick each item. If something fails, write down the exact text or take a screensh
 
 ### 7.5 Instant credit (D99) — SETUP_GUIDE §14.5 items 24–28
 
-25. ☐ After the migration: each girl's balance = the preview's "balance after"; her history has "הרווחים של השבוע עד עכשיו" (and a "תשלום שבועי" for any missed Friday).
+25. ☐ After the migration: each girl's balance = the preview's "balance after" (Arbel **14.00 ₪**, Naomi **12.00 ₪**). There is **no** "הרווחים של השבוע עד עכשיו" line this time, because the open week had earned 0 ₪, and no missed Friday.
 26. ☐ Tick a chore → within seconds the balance rises by its value on the tablet (Garden and Money tabs) and both phones; a "+2 ₪" line with the chore's name appears in the history. **Example:** 42.50 ₪ + two 2 ₪ chores = **46.50 ₪**.
 27. ☐ Untick → "−2 ₪" ("ביטול סימון של משימה"); tick again → "+2 ₪" once.
 28. ☐ Excuse a day with one of two chores done → "יום פטור" "+2 ₪"; un-excuse → "−2 ₪".
@@ -643,12 +662,12 @@ Tick each item. If something fails, write down the exact text or take a screensh
 
 ### 8.1 Pending (in order)
 
-1. 👀 **The family reviews D99** (the "after" PDF, §3.6). Then, **only with their go-ahead:**
-2. 🚀 **Deploy D98 + D99** (rules, indexes, functions), **run the migration** (preview, then `--apply`), **build APK 0.5.0**, install it on all four devices, and run §7. Nothing else should start before this.
-3. 📱 **Complete the earlier device checks:** SETUP_GUIDE Part 14 and §14.4 items 20–21d (one-time tasks and the push on tablets, D94–D95). Also confirm that APK 0.3.0 (EAS `0c3033c7`) was installed; 0.4.0 replaces it anyway.
+1. ✅ ~~The family reviews D99~~ and ✅ ~~deploy D98 + D99 and run the migration~~: done 15 Dec (§2.3).
+2. 🚀 **Build APK 0.5.0** (§6.2 step 7), install it on all four devices, and run §7. Nothing else should start before this.
+3. 📱 **Complete the earlier device checks:** SETUP_GUIDE Part 14 and §14.4 items 20–21d (one-time tasks and the push on tablets, D94–D95). 0.5.0 replaces every earlier APK.
 4. ✅ **Children's dashboard:** reviewed on 15 Dec from mockups of the current screens; **no redesign** (only D99's simpler task cards).
 5. 📝 **Phase 3** (D71): family activity scheduling, Russian, app icon and splash, remaining polish. It starts **only after the family explicitly approves Phase 2 after real-device testing.**
-6. 🧹 **Optional docs tidy-up.** `IMPLEMENTATION_STATUS.md` still has some stale "not deployed" lines for D88–D95, which were deployed on 13 December. This was offered and not yet answered.
+6. ✅ **Docs tidy-up** done 16 Dec: `IMPLEMENTATION_STATUS.md` now records D88–D99 as deployed.
 
 ### 8.2 Known issues and limitations (D98)
 
@@ -665,7 +684,7 @@ Tick each item. If something fails, write down the exact text or take a screensh
 
 - **The balance updates when the server has processed the tick:** usually within seconds; a little longer after an idle period (cold start); only after the phone syncs if it was offline. The nightly 00:05 check repairs any missed trigger.
 - **Negative balance after a reversal** is possible by design (family's choice); a purchase is refused until it is positive again.
-- **Before the migration** a girl's ticks are not credited and her week is not locked — run the migration right after deploying.
+- **Before the migration** a girl's ticks are not credited and her week is not locked. *(Both girls were migrated on 15 Dec.)*
 - **Summer, 00:00–01:00:** the rules' time tolerance could let a chore created in that hour start the same day; it then shows without a value that day and counts from the next (the split was fixed at 00:05).
 - **The floating "+X ₪" pop** next to the daily line went away with that line; the checkmark bounce and the green "+2 ₪" remain.
 - An **old tablet app** keeps showing the daily line and "יעבור ליתרה ביום שישי" until it's updated; its balance is right anyway.
@@ -724,19 +743,17 @@ Tick each item. If something fails, write down the exact text or take a screensh
 
 ## 10. Next steps: exactly where to resume
 
-**First:** the family reviews D99 (the "after" PDF and §3.6) and says whether to deploy. Nothing is deployed, migrated or built until then.
+**Done:** D98 + D99 deployed and migrated on 15 Dec (§2.3). **Don't deploy or migrate again.**
 
-**At home, after their go-ahead, in this order:**
+**Next, in this order:**
 
-1. Open PowerShell and run **§6.2 steps 1–7** (pull → tests → deploy → migration preview → migration → APK).
-2. Install APK 0.5.0 on all four devices and go through **§7** (including §7.5).
-3. Then start a Claude Code session on the PC in `C:\dev\family-rewards-app` and paste:
+1. Build APK 0.5.0 from the repo root: `npx eas-cli@latest build --profile preview --platform android` (§6.2 step 7). Note the build ID.
+2. Install it on all four devices (menu shows "גרסה 0.5.0") and go through **§7** (including §7.5). The first real tick is the first end-to-end test of instant credit. The first Friday lock runs on Friday 18 Dec at 06:00.
+3. Then start a Claude Code session in `C:\Users\julik\Desktop\family-rewards-app` and paste:
 
-   > Read `docs/HANDOFF.md`. I deployed D98 + D99 (rules, indexes, functions) on <date>, ran the allowance migration (preview output: <paste>), and built APK 0.5.0 (EAS build `<id>`).
+   > Read `docs/HANDOFF.md`. I built APK 0.5.0 (EAS build `<id>`) and installed it on <devices>.
    > Device check results: <list what passed / failed, with exact error texts>.
-   > Please record the deployment in IMPLEMENTATION_STATUS.md and fix anything that failed.
-
-   If something failed during deployment or the migration preview looked wrong, paste the exact PowerShell output and say which step. **Don't run `--apply` if the preview looks wrong.**
+   > Please record the APK in IMPLEMENTATION_STATUS.md and fix anything that failed.
 
 **For a fresh Claude session:**
 
