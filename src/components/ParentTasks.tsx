@@ -36,6 +36,7 @@ import { Icon } from './KidBadge';
 import { MonthPicker } from './MonthPicker';
 import { Tabs } from './Tabs';
 import { Button, Txt } from './Ui';
+import { useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 /** The clock, refreshed every minute so "באיחור" appears on time; a fixed time for previews and tests. */
 export function useNow(fixed?: Date): Date {
@@ -557,6 +558,7 @@ function EditorBody({
   onDelete: () => void;
   onClose: () => void;
 }) {
+  const sheet = useSheetInsets();
   const today = israelDate(now);
   const [title, setTitle] = useState(task?.title ?? '');
   const [description, setDescription] = useState(task?.description ?? '');
@@ -600,8 +602,8 @@ function EditorBody({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
-        <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 10, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 10, paddingBottom: sheet.bottom }} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={22}>
             {task ? t('parentTaskEdit') : forSelf ? t('parentTaskNewMine') : t('parentTaskNewFor', { name: assigneeName })}
           </Txt>
@@ -738,6 +740,7 @@ function AssignedTaskSheet({
   onDone: () => void;
   onClose: () => void;
 }) {
+  const sheet = useSheetInsets(0);
   const [reminder, setReminder] = useState<ReminderMinutes | null>(task?.reminderMinutes ?? DEFAULT_REMINDER);
   const [shownId, setShownId] = useState<string | null>(null);
   if (task && task.id !== shownId) {
@@ -751,8 +754,8 @@ function AssignedTaskSheet({
       {task ? (
         <>
           <Pressable style={styles.backdrop} onPress={onClose} />
-          <View style={styles.wrap} pointerEvents="box-none">
-            <View style={[styles.sheet, { gap: 10 }]}>
+          <View style={[styles.wrap, { paddingTop: sheet.top }]} pointerEvents="box-none">
+            <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 10, paddingBottom: sheet.bottom }}>
               <Txt weight="bold" size={22}>{task.title}</Txt>
               {due ? <Txt size={17}>{due}</Txt> : null}
               <Txt size={14} color={colors.textSoft}>
@@ -779,7 +782,7 @@ function AssignedTaskSheet({
                 {canToggle ? <Button label={t('parentTaskDoneButton')} color={planner.accent} onPress={onDone} style={{ flex: 1 }} /> : null}
                 <Button label={t('close')} color={colors.neutralSoft} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
               </View>
-            </View>
+            </ScrollView>
           </View>
         </>
       ) : null}

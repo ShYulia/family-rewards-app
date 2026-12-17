@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { Alert, KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { isTimeStr, TASK_WEEKDAYS } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import {
@@ -24,6 +24,7 @@ import { Flower } from './Art';
 import { OneTimeTaskForm } from './OneTimeTasks';
 import { Tabs } from './Tabs';
 import { Button, Card, Txt } from './Ui';
+import { SHEET_SCROLL, useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 type TaskKind = 'once' | 'recurring';
 
@@ -303,6 +304,7 @@ function TaskEditor({
   onRemove?: () => void;
   onClose: () => void;
 }) {
+  const sheet = useSheetInsets();
   const base = task ?? replacing ?? null;
   const [assignTo, setAssignTo] = useState(task?.childId ?? childId);
   const [title, setTitle] = useState(task?.title ?? '');
@@ -327,8 +329,8 @@ function TaskEditor({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
-        <View style={styles.sheet}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={[styles.sheet, SHEET_SCROLL]} contentContainerStyle={[styles.sheetContent, { paddingBottom: sheet.bottom }]} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{replacing ? t('replaceTaskTitle', { title: replacing.title }) : task ? t('editTask') : t('addTask')}</Txt>
           {header}
           <TextInput
@@ -400,7 +402,7 @@ function TaskEditor({
               <Txt weight="medium" color={colors.sad}>{t('removeTask')}</Txt>
             </Pressable>
           ) : null}
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </>
   );
@@ -416,7 +418,8 @@ const styles = StyleSheet.create({
   dayChipOn: { backgroundColor: colors.mint },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 32, gap: 12 },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 0 },
+  sheetContent: { gap: 12 },
   input: { height: 52, borderRadius: radius.md, backgroundColor: colors.background, paddingHorizontal: 16, fontFamily: fonts.regular, fontSize: 17, color: colors.text },
   ltr: { writingDirection: 'ltr' },
   row: { flexDirection: 'row', gap: 12 },

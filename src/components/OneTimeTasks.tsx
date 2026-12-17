@@ -7,6 +7,7 @@ import { shortDate } from '@/lib/dates';
 import { colors, fonts, radius } from '@/theme';
 import { Tabs } from './Tabs';
 import { Button, Txt } from './Ui';
+import { useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 /** Today and the next 13 days, Friday and Saturday included (one-time tasks are unpaid, D94). */
 const DATE_CHOICES = 14;
@@ -35,6 +36,7 @@ export function OneTimeTaskForm({
   onRemove?: () => void;
   onClose: () => void;
 }) {
+  const sheet = useSheetInsets();
   const [assignTo, setAssignTo] = useState(task?.childId ?? childId);
   const [title, setTitle] = useState(task?.title ?? '');
   const [date, setDate] = useState(task && task.date > today ? task.date : today);
@@ -60,8 +62,8 @@ export function OneTimeTaskForm({
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
-        <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 12, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={styles.sheet} contentContainerStyle={{ gap: 12, paddingBottom: sheet.bottom }} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{task ? t('editOneTime') : t('addTask')}</Txt>
           {header}
           <TextInput

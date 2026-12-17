@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Modal, Pressable, StyleSheet, View } from 'react-native';
+import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, weekdayOf } from '@shared/week';
 import { t, WEEKDAY_SHORT } from '@/i18n';
 import { colors, planner, radius } from '@/theme';
@@ -55,11 +56,22 @@ function Body({ value, min, onPick, onClose }: { value: string; min: string; onP
   const rows = Array.from({ length: cells.length / 7 }, (_, r) => cells.slice(r * 7, r * 7 + 7));
   const canGoBack = month > min.slice(0, 7);
   const [y, m] = month.split('-').map(Number);
+  // The pop-up is edge-to-edge like the app: keep the calendar clear of the system bars, and let it
+  // scroll when it is taller than the screen (a phone held sideways).
+  const insets = useSafeAreaInsets();
 
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel={t('cancel')} />
-      <View style={styles.center} pointerEvents="box-none">
+      <ScrollView
+        style={StyleSheet.absoluteFill}
+        contentContainerStyle={[
+          styles.center,
+          { paddingTop: 20 + insets.top, paddingBottom: 20 + insets.bottom, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right },
+        ]}
+      >
+        {/* Tapping beside the calendar still closes it. */}
+        <Pressable style={StyleSheet.absoluteFill} onPress={onClose} accessible={false} />
         <View style={styles.card}>
           <Txt weight="bold" size={18}>{t('datePickTitle')}</Txt>
           <View style={styles.nav}>
@@ -114,14 +126,14 @@ function Body({ value, min, onPick, onClose }: { value: string; min: string; onP
             <Txt weight="medium" color={planner.accent}>{t('cancel')}</Txt>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     </>
   );
 }
 
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
-  center: { flex: 1, justifyContent: 'center', padding: 20 },
+  center: { flexGrow: 1, justifyContent: 'center' },
   card: { backgroundColor: colors.card, borderRadius: radius.lg, padding: 18, gap: 6 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   navButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

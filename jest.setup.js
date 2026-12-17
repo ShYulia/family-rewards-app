@@ -40,3 +40,8 @@ jest.mock('react-native-reanimated', () => {
     FadeOutDown: entering,
   };
 });
+
+// The app's root layout provides the safe-area insets (the system bars). Component tests render
+// screens and sheets on their own, so use the library's official mock: zero insets by default, or
+// the insets a test gives `<SafeAreaProvider initialMetrics={…}>` (three-button / gesture bars).
+jest.mock('react-native-safe-area-context', () => require('react-native-safe-area-context/jest/mock').default);

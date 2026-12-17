@@ -7,6 +7,7 @@ import { shortDate } from '@/lib/dates';
 import { colors, radius } from '@/theme';
 import { Tabs } from './Tabs';
 import { Button, Txt } from './Ui';
+import { SHEET_SCROLL, useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 const MAX_RANGE_DAYS = 28;
 
@@ -30,6 +31,7 @@ export function ExcuseSheet(props: ExcuseSheetProps) {
 }
 
 function ExcuseForm({ familyId, uid, child, allChildren, from, onClose }: ExcuseSheetProps) {
+  const sheet = useSheetInsets();
   const [who, setWho] = useState<'one' | 'both'>('one');
   const [mode, setMode] = useState<'on' | 'off'>('on');
   const [until, setUntil] = useState(from);
@@ -44,8 +46,8 @@ function ExcuseForm({ familyId, uid, child, allChildren, from, onClose }: Excuse
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <View style={styles.wrap}>
-        <View style={styles.sheet}>
+      <View style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={[styles.sheet, SHEET_SCROLL]} contentContainerStyle={[styles.sheetContent, { paddingBottom: sheet.bottom }]} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{t('excuseSheetTitle')}</Txt>
           {allChildren.length > 1 ? (
             <Tabs
@@ -83,7 +85,7 @@ function ExcuseForm({ familyId, uid, child, allChildren, from, onClose }: Excuse
             <Button label={t('save')} color={colors.sad} onPress={save} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
-        </View>
+        </ScrollView>
       </View>
     </>
   );
@@ -92,7 +94,8 @@ function ExcuseForm({ familyId, uid, child, allChildren, from, onClose }: Excuse
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 32, gap: 14 },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 0 },
+  sheetContent: { gap: 14 },
   chips: { gap: 6, paddingVertical: 2 },
   chip: { alignItems: 'center', paddingHorizontal: 10, paddingVertical: 8, borderRadius: radius.sm, backgroundColor: colors.background, minWidth: 52 },
   chipInRange: { backgroundColor: colors.sadSoft },

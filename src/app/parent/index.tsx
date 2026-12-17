@@ -1,7 +1,8 @@
 import Constants from 'expo-constants';
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { router } from 'expo-router';
 import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Butterfly } from '@/components/Art';
 import { ChildCard } from '@/components/ChildCard';
 import { Icon } from '@/components/KidBadge';
@@ -56,6 +57,15 @@ export default function ParentHome() {
   // A reminder is only recorded once its reason is entered (D87).
   const [reasonFor, setReasonFor] = useState<Child | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  // The menu opens just below the butterfly, wherever the status bar or a camera cutout puts it.
+  const insets = useSafeAreaInsets();
+  const menuButton = useRef<ComponentRef<typeof View>>(null);
+  const [menuTop, setMenuTop] = useState<number | null>(null);
+  const openMenu = () => {
+    setMenuTop(null);
+    menuButton.current?.measureInWindow((_x, y, _w, h) => setMenuTop(h > 0 ? y + h + 4 : null));
+    setMenuOpen(true);
+  };
   const hideToast = useCallback(() => setLast(null), []);
 
   function record(kind: EventKind, child: Child) {
@@ -115,7 +125,7 @@ export default function ParentHome() {
               <Icon name="chevronEnd" size={15} color={colors.textSoft} />
             </Pressable>
           </View>
-          <Pressable onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel={t('menu')} style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.6 }]}>
+          <Pressable ref={menuButton} onPress={openMenu} accessibilityRole="button" accessibilityLabel={t('menu')} style={({ pressed }) => [styles.menuButton, pressed && { opacity: 0.6 }]}>
             <Butterfly size={44} />
           </Pressable>
         </View>
@@ -134,12 +144,14 @@ export default function ParentHome() {
           ))}
         </View>
 
+        {/* Each parent's own to-do list (D88, D92) comes first, above the girls' cards, for both parents. */}
+        <ParentTasksCard familyId={familyId} uid={uid} superAdmin={session.superAdmin} assigneeUid={uid} heading={t('parentTasksMine')} members={members} />
+
         {children.data.map((child) => (
           <ChildCard key={child.id} familyId={familyId} child={child} threshold={threshold} uid={uid} onRecord={record} />
         ))}
 
-        {/* Every parent's own to-do list (D88, D92); Mom, the Super Admin, also sees the other parent's. */}
-        <ParentTasksCard familyId={familyId} uid={uid} superAdmin={session.superAdmin} assigneeUid={uid} heading={t('parentTasksMine')} members={members} />
+        {/* Mom, the Super Admin, also sees the other parent's list, after the girls' cards (unchanged). */}
         {session.superAdmin
           ? otherParents.map((p) => (
               <ParentTasksCard
@@ -157,7 +169,7 @@ export default function ParentHome() {
 
       <Modal visible={menuOpen} transparent animationType="fade" onRequestClose={() => setMenuOpen(false)}>
         <Pressable style={styles.backdrop} onPress={() => setMenuOpen(false)} accessibilityLabel={t('cancel')} />
-        <View style={styles.menu}>
+        <View style={[styles.menu, { top: menuTop ?? insets.top + MENU_OFFSET }]}>
           <MenuItem
             label={t('manageChores')}
             onPress={() => {
@@ -241,6 +253,9 @@ function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
+/** Fallback when the butterfly can't be measured: content top padding + butterfly height + a small gap, below the safe top. */
+const MENU_OFFSET = 64;
+
 const styles = StyleSheet.create({
   content: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 60, gap: 14 },
   header: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 4, marginBottom: 2 },
@@ -251,7 +266,7 @@ const styles = StyleSheet.create({
   noticeLine: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 48 },
   lateMark: { width: 20, height: 20, borderRadius: 10, backgroundColor: planner.overdue, alignItems: 'center', justifyContent: 'center' },
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(58,46,66,0.3)' },
-  menu: { position: 'absolute', top: 96, end: 16, minWidth: 240, backgroundColor: colors.card, borderRadius: radius.md, paddingVertical: 6, paddingHorizontal: 4, shadowColor: '#3A2E42', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
+  menu: { position: 'absolute', end: 16, minWidth: 240, backgroundColor: colors.card, borderRadius: radius.md, paddingVertical: 6, paddingHorizontal: 4, shadowColor: '#3A2E42', shadowOpacity: 0.18, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   menuItem: { minHeight: 48, justifyContent: 'center', paddingHorizontal: 16 },
   version: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 8 },
 });

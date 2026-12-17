@@ -3,6 +3,7 @@ import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInp
 import { t } from '@/i18n';
 import { colors, fonts, radius } from '@/theme';
 import { Button, Txt } from './Ui';
+import { SHEET_SCROLL, useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 interface TextSheetProps {
   visible: boolean;
@@ -45,14 +46,15 @@ function TextSheetBody({
   onConfirm,
   onClose,
 }: TextSheetProps) {
+  const sheet = useSheetInsets();
   const [value, setValue] = useState(initialValue);
   const missing = required && value.trim().length === 0;
 
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
-        <View style={styles.sheet}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={[styles.sheet, SHEET_SCROLL]} contentContainerStyle={[styles.sheetContent, { paddingBottom: sheet.bottom }]} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{title}</Txt>
           {body ? <Txt color={colors.textSoft}>{body}</Txt> : null}
           {suggestions && suggestions.length > 0 ? (
@@ -91,7 +93,7 @@ function TextSheetBody({
             <Button label={confirmLabel} color={confirmColor} disabled={missing} onPress={() => { if (!missing) onConfirm(value); }} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </>
   );
@@ -105,9 +107,9 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: radius.lg,
     borderTopRightRadius: radius.lg,
     padding: 20,
-    paddingBottom: 32,
-    gap: 14,
+    paddingBottom: 0,
   },
+  sheetContent: { gap: 14 },
   input: {
     minHeight: 88,
     borderRadius: radius.md,

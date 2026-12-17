@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { t } from '@/i18n';
 import { formatIls, parseIls } from '@/lib/money';
 import { cleanReason, MAX_TEXT } from '@/lib/reason';
 import { colors, fonts, radius } from '@/theme';
 import { Tabs } from './Tabs';
 import { Button, Txt } from './Ui';
+import { SHEET_SCROLL, useSheetInsets } from '@/lib/useSheetBottomPadding';
 
 /** Add money to the balance, or deduct it (D91). Stored as a 'bonus' or a 'purchase' entry. */
 export type MoneyDirection = 'add' | 'subtract';
@@ -31,6 +32,7 @@ export function MoneyEntrySheet(props: MoneyEntrySheetProps) {
 }
 
 function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, onSave, onClose }: MoneyEntrySheetProps) {
+  const sheet = useSheetInsets();
   const [direction, setDirection] = useState<MoneyDirection>(initialDirection);
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
@@ -50,8 +52,8 @@ function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, on
   return (
     <>
       <Pressable style={styles.backdrop} onPress={onClose} />
-      <KeyboardAvoidingView behavior="padding" style={styles.wrap}>
-        <View style={styles.sheet}>
+      <KeyboardAvoidingView behavior="padding" style={[styles.wrap, { paddingTop: sheet.top }]}>
+        <ScrollView style={[styles.sheet, SHEET_SCROLL]} contentContainerStyle={[styles.sheetContent, { paddingBottom: sheet.bottom }]} keyboardShouldPersistTaps="handled">
           <Txt weight="bold" size={19}>{childName}</Txt>
           <Tabs
             tabs={[
@@ -108,7 +110,7 @@ function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, on
             <Button label={t('save')} onPress={save} style={{ flex: 1 }} />
             <Button label={t('cancel')} color={colors.line} textColor={colors.text} onPress={onClose} style={{ flex: 1 }} />
           </View>
-        </View>
+        </ScrollView>
       </KeyboardAvoidingView>
     </>
   );
@@ -117,7 +119,8 @@ function MoneyEntryForm({ childName, initialDirection = 'add', balanceAgorot, on
 const styles = StyleSheet.create({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(74,59,82,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 32, gap: 10 },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, padding: 20, paddingBottom: 0 },
+  sheetContent: { gap: 10 },
   input: {
     height: 54,
     borderRadius: radius.md,

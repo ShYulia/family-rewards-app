@@ -12,7 +12,7 @@ import {
   type TextStyle,
   type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { colors, fonts, radius, shadow } from '@/theme';
 import { FloatingDecor } from './Decor';
 
@@ -28,6 +28,25 @@ export function Txt({
   return <Text {...rest} style={[{ fontFamily: fonts[weight], fontSize: size, color, lineHeight: Math.round(size * 1.35) }, style]} />;
 }
 
+/**
+ * The bottom padding a screen's content needs: its own designed spacing (from `contentStyle`, or the
+ * default) plus the Android navigation bar. Only the content is padded, so the screen's background
+ * still runs behind the bar, while the last item can always scroll fully above it — on three-button
+ * and gesture navigation alike, with the real height of the bar on each device.
+ */
+export function contentBottomPadding(style: StyleProp<ViewStyle>, bottomInset: number): number {
+  const flat = StyleSheet.flatten(style) ?? {};
+  const own = flat.paddingBottom ?? flat.paddingVertical ?? flat.padding ?? 0;
+  return (typeof own === 'number' ? own : 0) + bottomInset;
+}
+
+/**
+ * Every screen of the app. The app is edge-to-edge (Expo SDK 58): it draws behind the status bar and
+ * the navigation bar, so this keeps the top and sides clear of the system bars (and camera cutouts)
+ * and gives the content extra bottom room equal to the navigation bar (`contentBottomPadding`).
+ * A screen that doesn't scroll gets that room on its container, so everything inside it — including
+ * buttons positioned at its bottom — stays above the bar.
+ */
 export function Screen({
   children,
   scroll = true,
@@ -41,15 +60,17 @@ export function Screen({
   background?: string;
   contentStyle?: StyleProp<ViewStyle>;
 }) {
+  const insets = useSafeAreaInsets();
+  const paddingBottom = contentBottomPadding([styles.content, contentStyle], insets.bottom);
   return (
     <SafeAreaView style={[styles.screen, background ? { backgroundColor: background } : null]} edges={['top', 'left', 'right']}>
       {decor ? <FloatingDecor /> : null}
       {scroll ? (
-        <ScrollView contentContainerStyle={[styles.content, contentStyle]} keyboardShouldPersistTaps="handled">
+        <ScrollView contentContainerStyle={[styles.content, contentStyle, { paddingBottom }]} keyboardShouldPersistTaps="handled">
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.content, { flex: 1 }, contentStyle]}>{children}</View>
+        <View style={[styles.content, { flex: 1 }, contentStyle, { paddingBottom }]}>{children}</View>
       )}
     </SafeAreaView>
   );
